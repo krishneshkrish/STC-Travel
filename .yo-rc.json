@@ -1,0 +1,21 @@
+{
+  "@microsoft/generator-sharepoint": {
+    "plusBeta": false,
+    "isCreatingSolution": true,
+    "nodeVersion": "18.20.8",
+    "sdksVersions": {
+      "@microsoft/microsoft-graph-client": "3.0.2",
+      "@microsoft/teams-js": "2.24.0"
+    },
+    "version": "1.20.0",
+    "libraryName": "i-thelp-desk",
+    "libraryId": "64ae553a-0db1-4bfc-8da6-e5bab438475e",
+    "environment": "spo",
+    "packageManager": "npm",
+    "solutionName": "IThelpDesk",
+    "solutionShortDescription": "IThelpDesk description",
+    "skipFeatureDeployment": true,
+    "isDomainIsolated": false,
+    "componentType": "webpart"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/spfx-build/package-solution.schema.json",
+  "solution": {
+    "name": "i-thelp-desk-client-side-solution",
+    "id": "64ae553a-0db1-4bfc-8da6-e5bab438475e",
+    "version": "1.0.0.0",
+    "includeClientSideAssets": true,
+    "skipFeatureDeployment": true,
+    "isDomainIsolated": false,
+    "developer": {
+      "name": "",
+      "websiteUrl": "",
+      "privacyUrl": "",
+      "termsOfUseUrl": "",
+      "mpnId": "Undefined-1.20.0"
+    },
+    "metadata": {
+      "shortDescription": {
+        "default": "IThelpDesk description"
+      },
+      "longDescription": {
+        "default": "IThelpDesk description"
+      },
+      "screenshotPaths": [],
+      "videoUrl": "",
+      "categories": []
+    },
+    "features": [
+      {
+        "title": "i-thelp-desk Feature",
+        "description": "The feature that activates elements of the i-thelp-desk solution.",
+        "id": "5cc896ae-f41a-4e0f-91d0-5b41afd7c83e",
+        "version": "1.0.0.0"
+      }
+    ]
+  },
+  "paths": {
+    "zippedPackage": "solution/it-help-desk.sppkg"
+  }
+}

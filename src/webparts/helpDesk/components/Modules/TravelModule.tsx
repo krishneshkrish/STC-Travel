@@ -1083,7 +1083,12 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
         }
       }
       await spService.updateTravelRequestStatus(Number(travel.id), mdStatus, 'MD approved');
-      addToast(`Travel Request ${travel.travelNumber || travel.id} status set to ${mdStatus}!`, "success");
+      const flowResult = await spService.triggerTravelMDApprovedFlow({ ...travel, status: mdStatus });
+      if (flowResult.success) {
+        addToast(`Travel Request ${travel.travelNumber || travel.id} status set to ${mdStatus} and notification flow triggered!`, "success");
+      } else {
+        addToast(`Status set to ${mdStatus}, but Power Automate trigger failed: ${flowResult.message}`, "error");
+      }
       setRequests(prev => prev.map(item => String(item.id) === String(travel.id) ? { ...item, status: mdStatus } : item));
       await loadRequests();
       if (selectedTravel && String(selectedTravel.id) === String(travel.id)) {

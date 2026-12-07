@@ -5939,6 +5939,61 @@ export class SPService {
   }
 
   /**
+   * Triggers the Power Automate MD Approved notification flow via HTTP POST.
+   */
+  public async triggerTravelMDApprovedFlow(
+    travel: ITravelRequest
+  ): Promise<{ success: boolean; message?: string }> {
+    const flowUrl = (Endpoints as any).Flows?.TravelMDApproved;
+    if (!flowUrl) {
+      return {
+        success: false,
+        message: "Travel MD Approved Flow URL is not configured in Endpoints."
+      };
+    }
+
+    const payload = {
+      travelId: travel.travelNumber || travel.title || `TR-${travel.id}`,
+      id: Number(travel.id),
+      requesterName: travel.requestedBy || travel.employeeName || 'Employee',
+      requesterEmail: travel.authorEmail || '',
+      destination: travel.destination || '',
+      purpose: travel.purpose || '',
+      status: 'MD approved'
+    };
+
+    try {
+      const response = await fetch(flowUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("[SPService] Travel MD Approved flow returned error:", response.status, errorText);
+        return {
+          success: false,
+          message: `Flow returned error ${response.status}: ${errorText || response.statusText}`
+        };
+      }
+
+      return {
+        success: true,
+        message: "MD Approved workflow triggered successfully."
+      };
+    } catch (err: any) {
+      console.error("[SPService] Network error calling Travel MD Approved flow:", err);
+      return {
+        success: false,
+        message: err?.message || "Failed to contact Travel MD Approved flow endpoint."
+      };
+    }
+  }
+
+  /**
    * Retrieves expense line items from the SharePoint 'Expense' list by claimReference.
    */
   public async getExpenseItemsByClaimReference(claimReference: string): Promise<any[]> {

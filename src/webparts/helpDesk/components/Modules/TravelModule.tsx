@@ -428,6 +428,9 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
 
   // Real-time background auto-polling every 6 seconds to capture backend status changes (Power Automate approvals)
   React.useEffect(() => {
+    if (viewingExpenseClaim || showBookingModal || viewState === 'create' || viewState === 'edit' || isSubmittingForm || isUpdatingStatus) {
+      return;
+    }
     const timer = setInterval(() => {
       loadRequests(true).catch(console.warn);
     }, 6000);
@@ -435,7 +438,7 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
     return () => {
       clearInterval(timer);
     };
-  }, [loadRequests]);
+  }, [loadRequests, viewingExpenseClaim, showBookingModal, viewState, isSubmittingForm, isUpdatingStatus]);
 
   // Synchronize expense changes in real time across components
   React.useEffect(() => {

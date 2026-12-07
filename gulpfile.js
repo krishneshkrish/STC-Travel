@@ -9,6 +9,19 @@ build.addSuppression(/Browserslist: browsers data/);
 
 build.lintCmd.enabled = false;
 
+build.configureWebpack.mergeConfig({
+  additionalConfiguration: (generatedConfiguration) => {
+    generatedConfiguration.module.rules.push({
+      test: /\.pdf$/i,
+      type: 'asset/resource',
+      generator: {
+        filename: '[name]_[contenthash][ext]'
+      }
+    });
+    return generatedConfiguration;
+  }
+});
+
 var getTasks = build.rig.getTasks;
 build.rig.getTasks = function () {
   var result = getTasks.call(build.rig);
@@ -19,3 +32,7 @@ build.rig.getTasks = function () {
 };
 
 build.initialize(require('gulp'));
+
+if (build.copyStaticAssets.taskConfig.includeExtensions.indexOf('pdf') === -1) {
+  build.copyStaticAssets.taskConfig.includeExtensions.push('pdf');
+}

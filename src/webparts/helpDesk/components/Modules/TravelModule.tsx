@@ -10,6 +10,9 @@ import { ExpenseService, IExpensePayload, IExpenseItem, ExpenseCategoryKey } fro
 import { DownloadClaimFormModal } from './DownloadClaimFormModal';
 import { LocationAutocomplete } from './LocationAutocomplete';
 import { Endpoints } from '../../constants/endpoints';
+import corporateTourApprovalPdf from '../../assets/Corporate_Tour_Approval.pdf';
+import travelJustificationFormPdf from '../../assets/Travel_Justification_Form.pdf';
+import { fillTourApprovalPdf, fillTravelJustificationPdf } from '../../services/FormFiller';
 
 export interface ITravelModuleProps {
   user: IUserInfo;
@@ -88,6 +91,7 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
   const [isRefreshing, setIsRefreshing] = React.useState<boolean>(false);
   const [downloadModalTravel, setDownloadModalTravel] = React.useState<ITravelRequest | null>(null);
   const [isDetailDownloadMenuOpen, setIsDetailDownloadMenuOpen] = React.useState<boolean>(false);
+  const [detailDownloadAlignLeft, setDetailDownloadAlignLeft] = React.useState<boolean>(false);
   const selectedTravelRef = React.useRef<ITravelRequest | null>(null);
   React.useEffect(() => {
     selectedTravelRef.current = selectedTravel;
@@ -1158,653 +1162,124 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
 
 
 
-  // Helper to format dates cleanly as DD-Mon-YYYY (e.g. 14-Sep-2026)
-  const formatFormDate = (dStr?: string): string => {
-    if (!dStr) return '';
-    try {
-      const parts = dStr.trim().split(/[-/ ]+/);
-      if (parts.length === 3) {
-        const months: { [k: string]: string } = {
-          jan: 'Jan', feb: 'Feb', mar: 'Mar', apr: 'Apr', may: 'May', jun: 'Jun',
-          jul: 'Jul', aug: 'Aug', sep: 'Sep', oct: 'Oct', nov: 'Nov', dec: 'Dec'
-        };
-        const mKey = parts[1].toLowerCase().slice(0, 3);
-        const dayFormatted = ('0' + parts[0]).slice(-2);
-        if (months[mKey]) {
-          const yr = parts[2].length === 2 ? '20' + parts[2] : parts[2];
-          return `${dayFormatted}-${months[mKey]}-${yr}`;
-        }
-        if (parts[2].length === 4) {
-          const mNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-          const mIdx = Number(parts[1]) - 1;
-          if (mIdx >= 0 && mIdx < 12) {
-            return `${dayFormatted}-${mNames[mIdx]}-${parts[2]}`;
-          }
-        }
-      }
-      const d = new Date(dStr);
-      if (!isNaN(d.getTime())) {
-        const mNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        const dayFormatted = ('0' + d.getDate()).slice(-2);
-        return `${dayFormatted}-${mNames[d.getMonth()]}-${d.getFullYear()}`;
-      }
-    } catch {
-      // fallback
+  const sanitizeTravelRequestNumber = (travel?: ITravelRequest): string => {
+    const raw = (travel?.travelNumber || travel?.id || '').trim();
+    return raw ? raw.replace(/\//g, '-') : '';
+  };
+
+  const fetchPdfBlob = async (
+    assetUrl: string,
+    formKind: 'tourApproval' | 'travelJustification',
+    travel: ITravelRequest
+  ): Promise<Blob> => {
+    const response = await fetch(assetUrl);
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
     }
-    return dStr;
-  };
-
-  // Helper to compute total days between departure and return dates
-  const calculateTotalDays = (d1Str?: string, d2Str?: string): number => {
-    if (!d1Str) return 1;
-    if (!d2Str) return 1;
-    try {
-      const parseDate = (s: string): Date | null => {
-        const parts = s.trim().split(/[-/ ]+/);
-        if (parts.length === 3) {
-          const months: { [k: string]: number } = {
-            jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-            jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11
-          };
-          const mKey = parts[1].toLowerCase().slice(0, 3);
-          if (isNaN(Number(parts[1])) && months[mKey] !== undefined) {
-            const yr = Number(parts[2].length === 2 ? '20' + parts[2] : parts[2]);
-            return new Date(yr, months[mKey], Number(parts[0]));
-          }
-          if (parts[2].length === 4) {
-            return new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]));
-          }
-        }
-        const d = new Date(s);
-        return isNaN(d.getTime()) ? null : d;
-      };
-      const d1 = parseDate(d1Str);
-      const d2 = parseDate(d2Str);
-      if (d1 && d2) {
-        const diffMs = Math.abs(d2.getTime() - d1.getTime());
-        const days = Math.round(diffMs / (1000 * 60 * 60 * 24)) + 1;
-        return days > 0 ? days : 1;
-      }
-    } catch {
-      // fallback
+    const templateBytes = await response.arrayBuffer();
+    if (!isStatusMdApproved(travel.status)) {
+      return new Blob([templateBytes], { type: 'application/pdf' });
     }
-    return 1;
+    const filledBytes =
+      formKind === 'tourApproval'
+        ? await fillTourApprovalPdf(templateBytes, travel)
+        : await fillTravelJustificationPdf(templateBytes, travel);
+    return new Blob([new Uint8Array(filledBytes)], { type: 'application/pdf' });
   };
 
-  // Generator 1: Official Corporate Tour Approval Document (exact 1:1 format of shared template)
-  const generateCorporateTourApprovalHtml = (targetTravel: ITravelRequest): string => {
-    const tNumber = targetTravel.travelNumber || targetTravel.id || 'RFMTVMP';
-    const reqBy = targetTravel.requestedBy || targetTravel.employeeName || user.displayName;
-    const company = 'Nest Digital';
-    const division = targetTravel.du || targetTravel.businessUnit || targetTravel.department || 'STC';
-    const designation = targetTravel.designation || kekaProfile?.jobTitle || 'Employee';
-    const purp = targetTravel.purpose || '';
-    const origin = targetTravel.origin || 'Trivandrum';
-    const dest = targetTravel.destination || '';
-    const depDate = formatFormDate(targetTravel.departureDate);
-    const retDate = formatFormDate(targetTravel.returnDate);
-    const mode = targetTravel.modeOfTransport || 'Air';
-    const totalDays = calculateTotalDays(targetTravel.departureDate, targetTravel.returnDate);
-    const trvCo = targetTravel.travelArrangedByCompany !== false;
-    const accCo = targetTravel.accommodationArrangedByCompany !== false;
-    const hasAdv = Boolean(targetTravel.travelAdvanceRequired);
-    const advAmt = targetTravel.advanceAmount;
-    const rupeesDetail = hasAdv && advAmt ? `INR ${Number(advAmt).toLocaleString('en-IN')}` : 'Not Required';
-    const forexDetail = targetTravel.forexExchange && targetTravel.forexExchange !== 'INR' && targetTravel.forexExchange !== 'None' ? targetTravel.forexExchange : 'Not Required';
-    const totalDetail = hasAdv && advAmt ? `INR ${Number(advAmt).toLocaleString('en-IN')}` : 'Not Applicable';
-    const subDate = formatFormDate(targetTravel.created) || formatFormDate(new Date().toISOString());
-
-    return `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Corporate Tour Approval - ${tNumber}</title>
-          <style>
-            * { box-sizing: border-box; }
-            body {
-              font-family: Arial, sans-serif;
-              margin: 20px;
-              color: #000;
-              display: flex;
-              flex-direction: column;
-              align-items: center;
-              background-color: #f8fafc;
-            }
-            .form-container {
-              width: 100%;
-              max-width: 780px;
-              border-collapse: collapse;
-              border: 2px solid #000;
-              background-color: #fff;
-              box-shadow: 0 4px 10px rgba(0,0,0,0.06);
-            }
-            .form-container td, .form-container th {
-              padding: 7px 10px;
-              font-size: 11.5px;
-              border: 1px solid #000;
-              vertical-align: middle;
-              color: #000;
-            }
-            .field-label {
-              font-weight: bold;
-              text-transform: uppercase;
-            }
-            @media print {
-              @page {
-                size: A4 portrait;
-                margin: 12mm 15mm;
-              }
-              body {
-                margin: 0;
-                padding: 0;
-                background-color: #fff !important;
-              }
-              .form-container {
-                box-shadow: none !important;
-                max-width: 100% !important;
-                width: 100% !important;
-                border: 1.5px solid #000 !important;
-              }
-              .no-print { display: none !important; }
-            }
-          </style>
-        </head>
-        <body>
-          <div class="no-print" style="text-align: right; width: 100%; max-width: 780px; margin-bottom: 16px;">
-            <button onclick="window.print();" style="padding: 10px 22px; font-size: 14px; background-color: #0078d4; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; box-shadow: 0 2px 5px rgba(0,120,212,0.3);">
-              🖨️ Print / Save as PDF
-            </button>
-          </div>
-
-          <table class="form-container">
-            <!-- Header Row -->
-            <tr>
-              <td colspan="3" style="text-align: center; font-size: 16px; font-weight: bold; letter-spacing: 1.5px; padding: 12px 10px; border-bottom: 2px solid #000; border-right: none;">
-                CORPORATE TOUR APPROVAL
-              </td>
-              <td style="text-align: right; font-size: 12px; font-weight: bold; padding: 12px 14px; border-bottom: 2px solid #000; border-left: none; white-space: nowrap;">
-                Sl. No: ${tNumber}
-              </td>
-            </tr>
-
-            <!-- Company & Division -->
-            <tr>
-              <td class="field-label" style="width: 18%;">COMPANY</td>
-              <td style="width: 37%;">${company}</td>
-              <td class="field-label" style="width: 18%;">DIVISION</td>
-              <td style="width: 27%;">${division}</td>
-            </tr>
-
-            <!-- Name -->
-            <tr>
-              <td class="field-label">NAME</td>
-              <td colspan="3">${reqBy}</td>
-            </tr>
-
-            <!-- Designation -->
-            <tr>
-              <td class="field-label">DESIGNATION</td>
-              <td colspan="3">${designation}</td>
-            </tr>
-
-            <!-- Purpose of the travel -->
-            <tr>
-              <td class="field-label" style="vertical-align: top; line-height: 1.3;">
-                PURPOSE<br/><span style="text-transform: none; font-weight: bold;">Of the travel</span>
-              </td>
-              <td colspan="3" style="vertical-align: top; min-height: 40px; line-height: 1.4;">
-                ${purp}
-              </td>
-            </tr>
-
-            <!-- Origin & Destination -->
-            <tr>
-              <td class="field-label" style="text-transform: capitalize;">Origin</td>
-              <td>${origin}</td>
-              <td class="field-label" style="text-transform: capitalize;">Destination</td>
-              <td>${dest}</td>
-            </tr>
-
-            <!-- Date of journey & Return -->
-            <tr>
-              <td class="field-label" style="text-transform: capitalize;">Date of journey</td>
-              <td>${depDate}</td>
-              <td class="field-label" style="text-transform: capitalize;">Return</td>
-              <td>${retDate || 'N/A'}</td>
-            </tr>
-
-            <!-- Travel Plan Header -->
-            <tr>
-              <td colspan="4" style="text-align: center; font-weight: bold; font-size: 13px; letter-spacing: 1px; padding: 7px; border-top: 2px solid #000; border-bottom: 1.5px solid #000;">
-                TRAVEL PLAN
-              </td>
-            </tr>
-
-            <!-- Travel Plan Table Headers -->
-            <tr>
-              <td style="text-align: center; font-weight: bold; width: 22%;">Date</td>
-              <td style="text-align: center; font-weight: bold; width: 28%;">Mode of Transport</td>
-              <td style="text-align: center; font-weight: bold; width: 25%;">From</td>
-              <td style="text-align: center; font-weight: bold; width: 25%;">To</td>
-            </tr>
-
-            <!-- Travel Plan Rows -->
-            <tr>
-              <td style="text-align: center;">${depDate}</td>
-              <td style="text-align: center;">${mode}</td>
-              <td style="text-align: center;">${origin}</td>
-              <td style="text-align: center;">${dest}</td>
-            </tr>
-            <tr>
-              <td style="text-align: center;">${retDate || '&nbsp;'}</td>
-              <td style="text-align: center;">${retDate ? mode : '&nbsp;'}</td>
-              <td style="text-align: center;">${retDate ? dest : '&nbsp;'}</td>
-              <td style="text-align: center;">${retDate ? origin : '&nbsp;'}</td>
-            </tr>
-
-            <!-- Total Number of days -->
-            <tr>
-              <td colspan="4" style="text-align: center; font-weight: bold; padding: 7px; font-size: 12px;">
-                Total Number of days : ${totalDays}
-              </td>
-            </tr>
-
-            <!-- Arrangement -->
-            <tr>
-              <td rowspan="2" class="field-label" style="text-transform: capitalize; vertical-align: middle;">Arrangement</td>
-              <td style="border-right: none;">Travel :</td>
-              <td colspan="2" style="border-left: none;">
-                Company <span style="font-weight: bold; font-size: 13px;">${trvCo ? '&#10004;' : ''}</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Self <span style="font-weight: bold; font-size: 13px;">${!trvCo ? '&#10004;' : ''}</span>
-              </td>
-            </tr>
-            <tr>
-              <td style="border-right: none;">Accommodation:</td>
-              <td colspan="2" style="border-left: none;">
-                Company <span style="font-weight: bold; font-size: 13px;">${accCo ? '&#10004;' : ''}</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Self <span style="font-weight: bold; font-size: 13px;">${!accCo ? '&#10004;' : ''}</span>
-              </td>
-            </tr>
-
-            <!-- Tour Advance Required -->
-            <tr>
-              <td colspan="2" style="font-weight: bold; border-bottom: 1px solid #000;">
-                Tour Advance Required : ${hasAdv ? 'Yes' : 'No'}
-              </td>
-              <td colspan="2" style="font-weight: bold; text-align: center; border-bottom: 1px solid #000;">
-                Details
-              </td>
-            </tr>
-            <tr>
-              <td colspan="2">Rupees</td>
-              <td colspan="2">${rupeesDetail}</td>
-            </tr>
-            <tr>
-              <td colspan="2">Forex</td>
-              <td colspan="2">${forexDetail}</td>
-            </tr>
-            <tr>
-              <td colspan="2">Others</td>
-              <td colspan="2">Not Required</td>
-            </tr>
-            <tr>
-              <td colspan="2" class="field-label">TOTAL</td>
-              <td colspan="2" style="font-weight: bold;">${totalDetail}</td>
-            </tr>
-
-            <!-- Date & Request and Approval -->
-            <tr>
-              <td class="field-label" style="text-transform: capitalize;">Date</td>
-              <td>${subDate}</td>
-              <td colspan="2" style="font-weight: bold; text-align: center;">Request and Approval</td>
-            </tr>
-
-            <!-- Recommendation & Traveler Request Block (Blank signature column) -->
-            <tr>
-              <td colspan="2" style="vertical-align: top; height: 140px; padding: 10px;">
-                <div style="text-align: center; font-weight: bold; margin-bottom: 16px;">RECOMMENDATION</div>
-                <div style="font-size: 11.5px; margin-bottom: 8px;">Prefers:</div>
-                <div style="font-size: 11.5px; padding-left: 10px;">&bull;</div>
-              </td>
-              <td colspan="2" style="padding: 0; vertical-align: top;">
-                <div style="padding: 10px; border-bottom: 1px solid #000; min-height: 75px;">
-                  <div style="font-weight: normal; margin-bottom: 24px;">Requested by: ${reqBy}</div>
-                  <div style="font-size: 11.5px;">Traveler's Signature : </div>
-                </div>
-                <div style="padding: 10px; min-height: 65px;">
-                  <div style="font-size: 11.5px; font-weight: normal;">HR-Administration</div>
-                  <div style="font-size: 11px; margin-top: 3px;">(Signature with Date):</div>
-                </div>
-              </td>
-            </tr>
-
-            <!-- Unit Head, Finance, Managing Director Approval Signatures (Blank columns) -->
-            <tr>
-              <td style="width: 25%; height: 95px; vertical-align: top; padding: 8px; font-weight: bold; font-size: 11px;">
-                UNIT HEAD:
-              </td>
-              <td style="width: 25%; height: 95px; vertical-align: top; padding: 8px; font-weight: bold; font-size: 11px;">
-                HEAD-FINANCE
-              </td>
-              <td colspan="2" style="width: 50%; height: 95px; vertical-align: top; padding: 8px; font-weight: bold; font-size: 11px; text-align: center;">
-                Approval from MANAGING DIRECTOR
-              </td>
-            </tr>
-          </table>
-
-          <!-- Footer Distribution Notice -->
-          <div style="text-align: center; font-size: 10.5px; font-weight: bold; letter-spacing: 1.5px; margin-top: 10px; color: #111;">
-            WHITE-ACCOUNTS,&nbsp;&nbsp;&nbsp;&nbsp;PINK-TRAVELS, YELLOW-HRD
-          </div>
-        </body>
-      </html>
-    `;
+  const triggerPdfView = async (
+    assetUrl: string,
+    formKind: 'tourApproval' | 'travelJustification',
+    travel: ITravelRequest
+  ): Promise<void> => {
+    const previewWindow = window.open('', '_blank');
+    try {
+      const pdfBlob = await fetchPdfBlob(assetUrl, formKind, travel);
+      const objectUrl = URL.createObjectURL(pdfBlob);
+      if (previewWindow) {
+        previewWindow.location.href = objectUrl;
+      } else {
+        window.open(objectUrl, '_blank');
+      }
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+    } catch (err) {
+      if (previewWindow && !previewWindow.closed) {
+        previewWindow.close();
+      }
+      console.error('Failed to view PDF:', err);
+      window.open(assetUrl, '_blank', 'noopener,noreferrer');
+    }
   };
 
-  // Embedded official NeST Digital / STC logo for Travel Justification Form
-  const NEST_TJF_LOGO_BASE64 = 'data:image/jpeg;base64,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';
+  const triggerPdfDownload = async (
+    assetUrl: string,
+    fileName: string,
+    formKind: 'tourApproval' | 'travelJustification',
+    travel: ITravelRequest
+  ): Promise<void> => {
+    try {
+      const pdfBlob = await fetchPdfBlob(assetUrl, formKind, travel);
+      const objectUrl = URL.createObjectURL(pdfBlob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (err) {
+      console.error(`Failed to download ${fileName}:`, err);
+      window.open(assetUrl, '_blank', 'noopener,noreferrer');
+    }
+  };
 
-  // Generator 2: Official Travel Justification Form (ITTVM-TJF V1.0 exact 1:1 format of shared template)
-  const generateTravelJustificationHtml = (targetTravel: ITravelRequest): string => {
-    const tNumber = targetTravel.travelNumber || targetTravel.id || '';
-    const reqBy = targetTravel.requestedBy || targetTravel.employeeName || user.displayName;
-    const empCode = targetTravel.employeeId || kekaProfile?.employeeNumber || '';
-    const designation = targetTravel.designation || kekaProfile?.jobTitle || 'Employee';
-    const purp = targetTravel.purpose || '';
-    const benefit = targetTravel.justification || targetTravel.purpose || '';
-    const focus = targetTravel.purpose || '';
-    const objective = targetTravel.purpose || targetTravel.projectName || '';
-    const impact = targetTravel.purpose || '';
-    const dest = targetTravel.destination || '';
-    const depDate = formatFormDate(targetTravel.departureDate);
-    const retDate = formatFormDate(targetTravel.returnDate);
-    const curr = targetTravel.forexExchange || targetTravel.currency || 'INR';
-    const cost = Number(targetTravel.anticipatedCost || targetTravel.estimatedCost || 0).toLocaleString(undefined, { minimumFractionDigits: 2 });
-    const subDate = formatFormDate(targetTravel.created) || formatFormDate(new Date().toISOString());
-    const confMeeting = targetTravel.purpose || targetTravel.projectName || 'Internal Meeting';
+  const getTourApprovalFileName = (travel?: ITravelRequest): string => {
+    const reqNo = sanitizeTravelRequestNumber(travel);
+    return reqNo ? `Tour_Approval_Form_${reqNo}.pdf` : 'Tour_Approval_Form.pdf';
+  };
 
-    return `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Travel Justification Form - ${tNumber}</title>
-          <style>
-            * { box-sizing: border-box; }
-            body {
-              font-family: Arial, sans-serif;
-              margin: 20px;
-              color: #000;
-              display: flex;
-              flex-direction: column;
-              align-items: center;
-              background-color: #f8fafc;
-            }
-            .tjf-container {
-              width: 100%;
-              max-width: 780px;
-              border-collapse: collapse;
-              border: 2px solid #000;
-              background-color: #fff;
-              box-shadow: 0 4px 10px rgba(0,0,0,0.06);
-            }
-            .tjf-container td, .tjf-container th {
-              padding: 7px 10px;
-              font-size: 11.5px;
-              border: 1px solid #000;
-              vertical-align: middle;
-              color: #000;
-            }
-            @media print {
-              @page {
-                size: A4 portrait;
-                margin: 12mm 15mm;
-              }
-              body {
-                margin: 0;
-                padding: 0;
-                background-color: #fff !important;
-              }
-              .tjf-container {
-                box-shadow: none !important;
-                max-width: 100% !important;
-                width: 100% !important;
-                border: 1.5px solid #000 !important;
-              }
-              .no-print { display: none !important; }
-            }
-          </style>
-        </head>
-        <body>
-          <div class="no-print" style="text-align: right; width: 100%; max-width: 780px; margin-bottom: 16px;">
-            <button onclick="window.print();" style="padding: 10px 22px; font-size: 14px; background-color: #0078d4; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; box-shadow: 0 2px 5px rgba(0,120,212,0.3);">
-              🖨️ Print / Save as PDF
-            </button>
-          </div>
+  const getTravelJustificationFileName = (travel?: ITravelRequest): string => {
+    const reqNo = sanitizeTravelRequestNumber(travel);
+    return reqNo ? `Travel_Justification_Form_${reqNo}.pdf` : 'Travel_Justification_Form.pdf';
+  };
 
-          <table class="tjf-container">
-            <!-- Header Block with Code, Title and Corporate NeST Logo -->
-            <tr>
-              <td colspan="4" style="padding: 12px 14px; border-bottom: 2px solid #000;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <div style="font-weight: bold; font-size: 11.5px; width: 140px;">ITTVM-TJF V1.0</div>
-                  <div style="text-align: center; flex: 1;">
-                    <div style="font-size: 15px; font-weight: bold; text-decoration: underline; letter-spacing: 0.5px;">Travel Justification Form</div>
-                    <div style="font-size: 10.5px; margin-top: 3px; font-weight: 500;">(Submit prior to the Travel Request )</div>
-                  </div>
-                  <div style="width: 160px; text-align: right;">
-                    <!-- NeST Logo -->
-                    <img src="${NEST_TJF_LOGO_BASE64}" alt="NeST Digital" style="height: 36px; width: auto; object-fit: contain;" />
-                  </div>
-                </div>
-              </td>
-            </tr>
-
-            <!-- Employee & Requisition Information -->
-            <tr>
-              <td style="width: 25%; font-weight: normal;">Name</td>
-              <td style="width: 35%; font-weight: 500;">${reqBy}</td>
-              <td style="width: 22%; font-weight: normal;">Employee Code</td>
-              <td style="width: 18%; font-weight: 500;">${empCode}</td>
-            </tr>
-            <tr>
-              <td rowspan="2" style="font-weight: normal; vertical-align: top;">Designation</td>
-              <td rowspan="2" style="font-weight: 500; vertical-align: top;">${designation}</td>
-              <td style="font-weight: normal;">Tour approval<br/>reference no:</td>
-              <td style="font-weight: 500;">${tNumber}</td>
-            </tr>
-            <tr>
-              <td style="font-weight: normal;">Date of<br/>Submission</td>
-              <td style="font-weight: 500;">${subDate}</td>
-            </tr>
-
-            <!-- Section 1 Header: Travel Justifications -->
-            <tr>
-              <td colspan="4" style="font-weight: bold; text-decoration: underline; padding: 7px 10px; font-size: 12px; background-color: #fff;">
-                Travel Justifications:
-              </td>
-            </tr>
-
-            <!-- Subsection a: Travel Plan Details -->
-            <tr>
-              <td colspan="4" style="font-weight: bold; text-decoration: underline; padding: 6px 10px; font-size: 11.5px; background-color: #fff;">
-                a) Travel Plan Details:
-              </td>
-            </tr>
-            <tr>
-              <td colspan="2" style="width: 45%;">Anticipated Travel Date</td>
-              <td colspan="2" style="width: 55%; font-weight: 500;">${depDate}${retDate ? ' to ' + retDate : ''}</td>
-            </tr>
-            <tr>
-              <td colspan="2">Conference/Meeting</td>
-              <td colspan="2" style="font-weight: 500;">${confMeeting}</td>
-            </tr>
-            <tr>
-              <td colspan="2">Destination City/Country</td>
-              <td colspan="2" style="font-weight: 500;">${dest}</td>
-            </tr>
-            <tr>
-              <td colspan="2">Total Anticipated cost of<br/>Travel</td>
-              <td colspan="2" style="font-weight: 500;">${curr} ${cost}</td>
-            </tr>
-            <tr>
-              <td colspan="2">Self only Travel/With team (Mention names of<br/>accompanying team members)</td>
-              <td colspan="2" style="font-weight: 500;">Self only Travel</td>
-            </tr>
-
-            <!-- Subsection b: Travel Purpose Description -->
-            <tr>
-              <td colspan="4" style="font-weight: bold; text-decoration: underline; padding: 6px 10px; font-size: 11.5px; background-color: #fff;">
-                b) Travel Purpose Description:
-              </td>
-            </tr>
-            <tr>
-              <td colspan="4" style="padding: 7px 10px;">
-                <div style="font-weight: bold; font-size: 11px; margin-bottom: 5px;">Specific Business Purpose of Travel:</div>
-                <div style="font-size: 11px; min-height: 22px; line-height: 1.4; color: #111;">${purp}</div>
-              </td>
-            </tr>
-            <tr>
-              <td colspan="4" style="padding: 7px 10px;">
-                <div style="font-weight: bold; font-size: 11px; margin-bottom: 5px;">Describe how this trip will benefit the Company:</div>
-                <div style="font-size: 11px; min-height: 22px; line-height: 1.4; color: #111;">${benefit}</div>
-              </td>
-            </tr>
-            <tr>
-              <td colspan="4" style="padding: 7px 10px;">
-                <div style="font-weight: bold; font-size: 11px; margin-bottom: 5px;">What is the focus of the meeting? :</div>
-                <div style="font-size: 11px; min-height: 22px; line-height: 1.4; color: #111;">${focus}</div>
-              </td>
-            </tr>
-            <tr>
-              <td colspan="4" style="padding: 7px 10px;">
-                <div style="font-weight: bold; font-size: 11px; margin-bottom: 5px;">List the activity/objective this Conference/Meeting will help to accomplish?</div>
-                <div style="font-size: 11px; min-height: 22px; line-height: 1.4; color: #111;">${objective}</div>
-              </td>
-            </tr>
-            <tr>
-              <td colspan="4" style="padding: 7px 10px;">
-                <div style="font-weight: bold; font-size: 11px; margin-bottom: 5px;">How will the information obtained during this travel impact your business objective/target?</div>
-                <div style="font-size: 11px; min-height: 22px; line-height: 1.4; color: #111;">${impact}</div>
-              </td>
-            </tr>
-
-            <!-- Employee Signature Block (Blank signature column) -->
-            <tr>
-              <td colspan="4" style="padding: 10px 12px;">
-                <div style="display: flex; justify-content: space-between; align-items: flex-end; min-height: 55px;">
-                  <div>
-                    <div>Employee Name : <strong>${reqBy}</strong></div>
-                    <div style="margin-top: 18px;">Signature : </div>
-                  </div>
-                  <div style="text-align: right;">
-                    <div>Date: ${subDate}</div>
-                  </div>
-                </div>
-              </td>
-            </tr>
-
-            <!-- Approvals Section -->
-            <tr>
-              <td colspan="4" style="text-align: center; font-weight: bold; padding: 7px; border-top: 2px solid #000; border-bottom: 1.5px solid #000; font-size: 12px;">
-                Approved By
-              </td>
-            </tr>
-            <tr>
-              <!-- Left Column: Unit Head & Reporting Manager, and MD -->
-              <td colspan="2" style="width: 50%; vertical-align: top; padding: 9px 12px; height: 100px; border-bottom: 1px solid #000;">
-                <div style="font-weight: normal;">Unit Head/</div>
-                <div style="font-weight: normal;">Reporting Manager</div><br/>
-                <div style="font-size: 11px;">Date:</div><br/>
-                <div style="font-size: 11px;">Signature:</div>
-              </td>
-              <!-- Right Column: Administration spanning full height -->
-              <td colspan="2" rowspan="2" style="width: 50%; vertical-align: top; padding: 9px 12px; height: 200px;">
-                <div style="font-weight: normal;">Administration</div><br/>
-                <div style="font-size: 11px;">(Signature with Date):</div>
-              </td>
-            </tr>
-            <tr>
-              <!-- Bottom Left: Managing Director -->
-              <td colspan="2" style="width: 50%; vertical-align: top; padding: 9px 12px; height: 100px;">
-                <div style="font-weight: normal;">Managing Director</div><br/>
-                <div style="font-size: 11px;">(Signature with Date):</div>
-              </td>
-            </tr>
-          </table>
-        </body>
-      </html>
-    `;
+  // View Trigger: 1. Corporate Tour Approval
+  const handleViewTourApproval = (travel?: ITravelRequest): void => {
+    const targetTravel = travel || selectedTravel;
+    if (!targetTravel) return;
+    void triggerPdfView(corporateTourApprovalPdf, 'tourApproval', targetTravel);
   };
 
   // Download Trigger: 1. Corporate Tour Approval
   const handleDownloadTourApproval = (travel?: ITravelRequest): void => {
     const targetTravel = travel || selectedTravel;
     if (!targetTravel) return;
+    void triggerPdfDownload(corporateTourApprovalPdf, getTourApprovalFileName(targetTravel), 'tourApproval', targetTravel);
+  };
 
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      alert("Please allow popups to download or print the Corporate Tour Approval Form");
-      return;
-    }
-
-    const htmlContent = generateCorporateTourApprovalHtml(targetTravel);
-    printWindow.document.open();
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
+  // View Trigger: 2. Travel Justification Form
+  const handleViewTravelJustification = (travel?: ITravelRequest): void => {
+    const targetTravel = travel || selectedTravel;
+    if (!targetTravel) return;
+    void triggerPdfView(travelJustificationFormPdf, 'travelJustification', targetTravel);
   };
 
   // Download Trigger: 2. Travel Justification Form
   const handleDownloadTravelJustification = (travel?: ITravelRequest): void => {
     const targetTravel = travel || selectedTravel;
     if (!targetTravel) return;
-
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      alert("Please allow popups to download or print the Travel Justification Form");
-      return;
-    }
-
-    const htmlContent = generateTravelJustificationHtml(targetTravel);
-    printWindow.document.open();
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
+    void triggerPdfDownload(travelJustificationFormPdf, getTravelJustificationFileName(targetTravel), 'travelJustification', targetTravel);
   };
 
-  // Download Trigger: 3. Both Forms simultaneously in one print view
+  // Download Trigger: 3. Both Forms
   const handleDownloadBothForms = (travel?: ITravelRequest): void => {
     const targetTravel = travel || selectedTravel;
     if (!targetTravel) return;
-
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      alert("Please allow popups to download or print the travel forms");
-      return;
-    }
-
-    const html1 = generateCorporateTourApprovalHtml(targetTravel);
-    const html2 = generateTravelJustificationHtml(targetTravel);
-    const combinedHtml = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Travel Requisition Forms - ${targetTravel.travelNumber || targetTravel.id}</title>
-          <style>
-            @media print {
-              .page-break { page-break-before: always; }
-            }
-          </style>
-        </head>
-        <body style="margin: 0; padding: 0;">
-          ${html1.replace('</body>', '').replace('</html>', '')}
-          <div class="page-break" style="margin: 30px 0; border-top: 1px dashed #cbd5e1;"></div>
-          ${html2.replace('<!DOCTYPE html>', '').replace('<html>', '').replace(/<head>[\s\S]*?<\/head>/i, '')}
-        </body>
-      </html>
-    `;
-
-    printWindow.document.open();
-    printWindow.document.write(combinedHtml);
-    printWindow.document.close();
+    void triggerPdfDownload(corporateTourApprovalPdf, getTourApprovalFileName(targetTravel), 'tourApproval', targetTravel);
+    window.setTimeout(() => {
+      void triggerPdfDownload(travelJustificationFormPdf, getTravelJustificationFileName(targetTravel), 'travelJustification', targetTravel);
+    }, 300);
   };
-
   // Modal Opener: Presents option to choose which form to download
   const handleDownloadTravelForm = (travel?: ITravelRequest): void => {
     const targetTravel = travel || selectedTravel;
@@ -3391,7 +2866,7 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
       )}
 
       {/* HEADER SECTION */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
         <div>
           <h2 style={{ margin: 0, fontSize: '24px', fontWeight: 700, color: '#0f172a' }}>
             ✈️ Travel Requests Management
@@ -3400,7 +2875,7 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
             Corporate travel bookings, itineraries, approvals, and MD expense eligibility
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
           {/* Refresh Button - available in both List and Detail views */}
           <button
             onClick={handleManualRefresh}
@@ -3564,7 +3039,16 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
               {canDownloadTravelForm && (
                 <div style={{ position: 'relative', display: 'inline-block' }}>
                   <button
-                    onClick={() => setIsDetailDownloadMenuOpen(prev => !prev)}
+                    type="button"
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const containerEl = e.currentTarget.closest('[class*="contentArea"]') || document.documentElement;
+                      const containerRect = containerEl.getBoundingClientRect();
+                      const spaceLeft = rect.right - containerRect.left;
+                      const spaceRight = containerRect.right - rect.left;
+                      setDetailDownloadAlignLeft(spaceLeft < 330 && spaceRight >= spaceLeft);
+                      setIsDetailDownloadMenuOpen(prev => !prev);
+                    }}
                     className={styles.button}
                     style={{
                       backgroundColor: '#0f172a',
@@ -3589,76 +3073,145 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
                       style={{
                         position: 'absolute',
                         top: '100%',
-                        right: 0,
+                        right: detailDownloadAlignLeft ? 'auto' : 0,
+                        left: detailDownloadAlignLeft ? 0 : 'auto',
                         marginTop: '6px',
                         backgroundColor: '#ffffff',
                         border: '1px solid #cbd5e1',
                         borderRadius: '8px',
                         boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
-                        width: '260px',
+                        width: '320px',
+                        maxWidth: 'calc(100vw - 32px)',
                         zIndex: 1000,
                         overflow: 'hidden'
                       }}
                     >
-                      <button
-                        onClick={() => {
-                          setIsDetailDownloadMenuOpen(false);
-                          handleDownloadTourApproval(selectedTravel || undefined);
-                        }}
+                      <div
                         style={{
-                          width: '100%',
-                          textAlign: 'left',
                           padding: '10px 14px',
-                          border: 'none',
                           borderBottom: '1px solid #f1f5f9',
-                          backgroundColor: 'transparent',
-                          cursor: 'pointer',
                           display: 'flex',
                           alignItems: 'center',
-                          gap: '8px',
+                          justifyContent: 'space-between',
+                          gap: '10px',
                           fontSize: '13px',
-                          fontWeight: 500,
                           color: '#0f172a'
                         }}
-                        onMouseEnter={e => (e.currentTarget.style.backgroundColor = '#f8fafc')}
-                        onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}
                       >
-                        <span>📋</span>
-                        <div>
-                          <div style={{ fontWeight: 600 }}>Tour Approval Form</div>
-                          <div style={{ fontSize: '11px', color: '#64748b' }}>Corporate Tour Approval</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                          <span>📋</span>
+                          <div>
+                            <div style={{ fontWeight: 600 }}>Tour Approval Form</div>
+                            <div style={{ fontSize: '11px', color: '#64748b' }}>Corporate Tour Approval</div>
+                          </div>
                         </div>
-                      </button>
-                      <button
-                        onClick={() => {
-                          setIsDetailDownloadMenuOpen(false);
-                          handleDownloadTravelJustification(selectedTravel || undefined);
-                        }}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsDetailDownloadMenuOpen(false);
+                              handleViewTourApproval(selectedTravel || undefined);
+                            }}
+                            style={{
+                              padding: '4px 9px',
+                              borderRadius: '5px',
+                              border: '1px solid #cbd5e1',
+                              backgroundColor: '#f8fafc',
+                              color: '#0f172a',
+                              fontSize: '11.5px',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            View
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsDetailDownloadMenuOpen(false);
+                              handleDownloadTourApproval(selectedTravel || undefined);
+                            }}
+                            style={{
+                              padding: '4px 9px',
+                              borderRadius: '5px',
+                              border: 'none',
+                              backgroundColor: '#0f172a',
+                              color: '#ffffff',
+                              fontSize: '11.5px',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            Download
+                          </button>
+                        </div>
+                      </div>
+                      <div
                         style={{
-                          width: '100%',
-                          textAlign: 'left',
                           padding: '10px 14px',
-                          border: 'none',
                           borderBottom: '1px solid #f1f5f9',
-                          backgroundColor: 'transparent',
-                          cursor: 'pointer',
                           display: 'flex',
                           alignItems: 'center',
-                          gap: '8px',
+                          justifyContent: 'space-between',
+                          gap: '10px',
                           fontSize: '13px',
-                          fontWeight: 500,
                           color: '#0f172a'
                         }}
-                        onMouseEnter={e => (e.currentTarget.style.backgroundColor = '#f8fafc')}
-                        onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}
                       >
-                        <span>📝</span>
-                        <div>
-                          <div style={{ fontWeight: 600 }}>Travel Justification Form</div>
-                          <div style={{ fontSize: '11px', color: '#64748b' }}>ITTVM-TJF V1.0 Form</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                          <span>📝</span>
+                          <div>
+                            <div style={{ fontWeight: 600 }}>Travel Justification Form</div>
+                            <div style={{ fontSize: '11px', color: '#64748b' }}>ITTVM-TJF V1.0 Form</div>
+                          </div>
                         </div>
-                      </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsDetailDownloadMenuOpen(false);
+                              handleViewTravelJustification(selectedTravel || undefined);
+                            }}
+                            style={{
+                              padding: '4px 9px',
+                              borderRadius: '5px',
+                              border: '1px solid #cbd5e1',
+                              backgroundColor: '#f8fafc',
+                              color: '#0f172a',
+                              fontSize: '11.5px',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            View
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsDetailDownloadMenuOpen(false);
+                              handleDownloadTravelJustification(selectedTravel || undefined);
+                            }}
+                            style={{
+                              padding: '4px 9px',
+                              borderRadius: '5px',
+                              border: 'none',
+                              backgroundColor: '#0f172a',
+                              color: '#ffffff',
+                              fontSize: '11.5px',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            Download
+                          </button>
+                        </div>
+                      </div>
                       <button
+                        type="button"
                         onClick={() => {
                           setIsDetailDownloadMenuOpen(false);
                           handleDownloadBothForms(selectedTravel || undefined);
@@ -6310,27 +5863,49 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
                     Official corporate tour approval document with travel itinerary plan, arrangement checkboxes, advance requisition details, and multi-level authorization rows.
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleDownloadTourApproval(downloadModalTravel);
-                    setDownloadModalTravel(null);
-                  }}
-                  style={{
-                    backgroundColor: '#0f172a',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: '6px',
-                    padding: '9px 16px',
-                    fontSize: '12.5px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    boxShadow: '0 2px 4px rgba(15,23,42,0.2)'
-                  }}
-                >
-                  📥 Download Form
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleViewTourApproval(downloadModalTravel);
+                      setDownloadModalTravel(null);
+                    }}
+                    style={{
+                      backgroundColor: '#ffffff',
+                      color: '#0f172a',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '6px',
+                      padding: '9px 14px',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleDownloadTourApproval(downloadModalTravel);
+                      setDownloadModalTravel(null);
+                    }}
+                    style={{
+                      backgroundColor: '#0f172a',
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: '6px',
+                      padding: '9px 16px',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      boxShadow: '0 2px 4px rgba(15,23,42,0.2)'
+                    }}
+                  >
+                    📥 Download Form
+                  </button>
+                </div>
               </div>
 
               {/* Option 2: Travel Justification Form */}
@@ -6358,27 +5933,49 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
                     Official travel justification document (submit prior to travel request) with business purpose, company benefit, meeting focus, and approval blocks.
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleDownloadTravelJustification(downloadModalTravel);
-                    setDownloadModalTravel(null);
-                  }}
-                  style={{
-                    backgroundColor: '#0284c7',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: '6px',
-                    padding: '9px 16px',
-                    fontSize: '12.5px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    boxShadow: '0 2px 4px rgba(2,132,199,0.2)'
-                  }}
-                >
-                  📥 Download Form
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleViewTravelJustification(downloadModalTravel);
+                      setDownloadModalTravel(null);
+                    }}
+                    style={{
+                      backgroundColor: '#ffffff',
+                      color: '#0f172a',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '6px',
+                      padding: '9px 14px',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleDownloadTravelJustification(downloadModalTravel);
+                      setDownloadModalTravel(null);
+                    }}
+                    style={{
+                      backgroundColor: '#0284c7',
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: '6px',
+                      padding: '9px 16px',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      boxShadow: '0 2px 4px rgba(2,132,199,0.2)'
+                    }}
+                  >
+                    📥 Download Form
+                  </button>
+                </div>
               </div>
             </div>
 

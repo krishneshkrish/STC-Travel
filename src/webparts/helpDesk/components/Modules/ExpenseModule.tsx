@@ -533,7 +533,7 @@ export const ExpenseModule: React.FC<IExpenseModuleProps> = ({ user, context, on
 
   // Calculations: Total, Advance Deducted, and Net Payable
   const totalClaim = expenses.reduce((sum, item) => sum + item.amount, 0);
-  const netPayable = totalClaim - advanceDeducted;
+  const netPayable = Math.max(0, totalClaim - advanceDeducted);
 
   // Handle updating advance deduction
   const handleSaveAdvance = (): void => {
@@ -757,9 +757,9 @@ export const ExpenseModule: React.FC<IExpenseModuleProps> = ({ user, context, on
     if (isSubmittingClaim) return;
     setSubmitError(null);
 
-    // Block submit if no approved trip is selected (or if it's an invalid/numeric item ID)
+    // Block submit if no approved trip is selected
     const selectedTravelNumber = (linkedTrip.ref && linkedTrip.ref !== 'N/A') ? linkedTrip.ref.trim() : '';
-    if (!selectedTravelNumber || /^\d+$/.test(selectedTravelNumber) || selectedTravelNumber === 'TRV-001') {
+    if (!selectedTravelNumber || selectedTravelNumber === 'TRV-001') {
       const noTripMsg = 'Please select an approved Travel Request before submitting an expense claim.';
       setSubmitError(noTripMsg);
       addToast(noTripMsg, 'error');
@@ -970,7 +970,12 @@ export const ExpenseModule: React.FC<IExpenseModuleProps> = ({ user, context, on
           {onNavigate && (
             <DefaultButton
               text="← Back to Travel Requests"
-              onClick={() => onNavigate('Travel Requests')}
+              onClick={() => {
+                sessionStorage.removeItem('active_expense_travel_id');
+                sessionStorage.removeItem('active_expense_mode');
+                sessionStorage.removeItem('active_expense_claim_ref');
+                onNavigate('Travel Requests');
+              }}
               styles={{
                 root: {
                   borderRadius: '6px',

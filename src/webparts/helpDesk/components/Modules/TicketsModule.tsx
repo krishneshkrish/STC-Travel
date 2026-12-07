@@ -1635,7 +1635,7 @@ export const TicketsModule: React.FC<ITicketsModuleProps> = ({ user, context }) 
       <div className={styles.grid} style={{ marginBottom: '24px' }}>
         <div className={styles.card}>
           <h3>Total Tickets</h3>
-          <div className={styles.value}>{isLoadingTickets ? '...' : (adminFilterTab === 'all' && totalStoredTickets !== null && totalStoredTickets > 0 ? totalStoredTickets : baseRoleTickets.length)}</div>
+          <div className={styles.value}>{isLoadingTickets ? '...' : (user.role === UserRole.SuperAdmin && adminFilterTab === 'all' && totalStoredTickets !== null && totalStoredTickets > 0 ? totalStoredTickets : baseRoleTickets.length)}</div>
         </div>
         <div className={styles.card}>
           <h3>Open Tickets</h3>

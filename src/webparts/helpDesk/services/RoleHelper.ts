@@ -96,15 +96,15 @@ export class RoleHelper {
 
     if (
       groups.indexOf(this.PURCHASE_REQUESTER_GROUP_ID) !== -1 ||
-      groups.indexOf(this.CUSTOM_PURCHASE_REQUESTER_GROUP_NAME) !== -1 ||
-      groups.indexOf(this.END_USER_GROUP_NAME) !== -1
+      groups.indexOf(this.CUSTOM_PURCHASE_REQUESTER_GROUP_NAME) !== -1
     ) {
       return UserRole.PurchaseRequester;
     }
 
     if (
       groups.indexOf(this.END_USER_GROUP_ID) !== -1 ||
-      groups.indexOf(this.CUSTOM_END_USER_GROUP_NAME) !== -1
+      groups.indexOf(this.CUSTOM_END_USER_GROUP_NAME) !== -1 ||
+      groups.indexOf(this.END_USER_GROUP_NAME) !== -1
     ) {
       return UserRole.EndUser;
     }

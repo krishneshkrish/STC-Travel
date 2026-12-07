@@ -208,7 +208,7 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
   const isStatusMdApproved = (s?: string): boolean => {
     const lower = (s || '').toLowerCase().trim();
     if (!lower || lower.indexOf('reject') !== -1 || lower.indexOf('cancel') !== -1) return false;
-    return lower === 'md approved' || lower.indexOf('md') !== -1;
+    return lower === 'md approved' || lower === 'md_approved' || /\bmd\b/.test(lower);
   };
 
   const isStatusAdminApproved = (s?: string): boolean => {

@@ -30,29 +30,47 @@ interface IExpenseClaimsHubProps {
 }
 
 const ExpenseClaimsHub: React.FC<IExpenseClaimsHubProps> = ({ user, context, onNavigate, onSelectClaim }) => {
-  const [claims, setClaims] = React.useState<IExpensePayload[]>(() => ExpenseService.getAllExpenseClaims());
+  const isElevatedExpenseViewer =
+    user.role === UserRole.TravelPerson ||
+    user.role === UserRole.FinanceTeam ||
+    user.role === UserRole.SuperAdmin;
+
+  const filterVisibleClaims = React.useCallback((allClaims: IExpensePayload[]): IExpensePayload[] => {
+    if (isElevatedExpenseViewer) return allClaims;
+    const currentUserEmail = (user.email || '').toLowerCase().trim();
+    if (!currentUserEmail) return [];
+    return allClaims.filter(c => {
+      const claimEmail = (c.requesterEmail || c.claimant?.email || '').toLowerCase().trim();
+      return !!claimEmail && claimEmail === currentUserEmail;
+    });
+  }, [isElevatedExpenseViewer, user.email]);
+
+  const [claims, setClaims] = React.useState<IExpensePayload[]>(() =>
+    filterVisibleClaims(ExpenseService.getAllExpenseClaims())
+  );
   const [filter, setFilter] = React.useState<'all' | 'pending_travel' | 'pending_finance' | 'approved'>('all');
   const [hubError, setHubError] = React.useState<string | null>(null);
   const [hubSuccess, setHubSuccess] = React.useState<string | null>(null);
   const [processingClaimRef, setProcessingClaimRef] = React.useState<string | null>(null);
 
-  const refreshClaims = (): void => {
-    setClaims(ExpenseService.getAllExpenseClaims());
-  };
+  const refreshClaims = React.useCallback((): void => {
+    setClaims(filterVisibleClaims(ExpenseService.getAllExpenseClaims()));
+  }, [filterVisibleClaims]);
 
   React.useEffect(() => {
     if (context && context.spHttpClient) {
       const spSvc = new SPService(context);
       spSvc.getExpenseClaims()
         .then(spClaims => {
-          if (Array.isArray(spClaims) && spClaims.length > 0) {
-            spClaims.forEach(c => ExpenseService.saveExpenseClaim(c));
-            refreshClaims();
+          if (Array.isArray(spClaims)) {
+            const visibleSpClaims = filterVisibleClaims(spClaims);
+            visibleSpClaims.forEach(c => ExpenseService.saveExpenseClaim(c));
+            setClaims(visibleSpClaims);
           }
         })
         .catch(err => console.warn('[ExpenseClaimsHub] Could not sync Expense list from SharePoint:', err));
     }
-  }, [context]);
+  }, [context, filterVisibleClaims]);
 
   const handleApproveByTravel = async (c: IExpensePayload): Promise<void> => {
     setHubError(null);
@@ -645,8 +663,14 @@ export default function HelpDesk(props: IHelpDeskProps): React.ReactElement {
         }
         return <ClosePurchaseModule user={user} context={props.context} />;
       case 'Reports':
+        if (user.role !== UserRole.SuperAdmin && user.role !== UserRole.PurchaseAdmin) {
+          return <div style={{ padding: '20px', color: '#ef4444', fontWeight: 600 }}>Access Denied: You do not have permissions to access Reports.</div>;
+        }
         return <ReportsModule context={props.context} user={user} />;
       case 'Settings':
+        if (user.role !== UserRole.SuperAdmin) {
+          return <div style={{ padding: '20px', color: '#ef4444', fontWeight: 600 }}>Access Denied: Only Super Admins can access Settings.</div>;
+        }
         return <SettingsModule context={props.context} />;
       case 'FAQs':
         return <FAQsModule context={props.context} user={user} />;
@@ -655,8 +679,17 @@ export default function HelpDesk(props: IHelpDeskProps): React.ReactElement {
     }
   };
 
+  const handleSidebarTabChange = (tab: string): void => {
+    if (tab === 'Expense Claims' || tab === 'Expenses') {
+      sessionStorage.removeItem('active_expense_travel_id');
+      sessionStorage.removeItem('active_expense_mode');
+      sessionStorage.removeItem('active_expense_claim_ref');
+    }
+    setActiveTab(tab);
+  };
+
   return (
-    <AppLayout user={user} activeTab={activeTab} onTabChange={setActiveTab} context={props.context}>
+    <AppLayout user={user} activeTab={activeTab} onTabChange={handleSidebarTabChange} context={props.context}>
       {renderActiveTab()}
     </AppLayout>
   );

@@ -1647,12 +1647,12 @@ export const PurchaseRequestsModule: React.FC<IPurchaseRequestsModuleProps> = ({
 
   const baseRolePRs = React.useMemo(() => {
     let result = [...prs];
-    if (user.role === UserRole.PurchaseAdmin || user.role === UserRole.PurchasePerson) {
+    if (user.role === UserRole.SuperAdmin || user.role === UserRole.PurchaseAdmin || user.role === UserRole.PurchasePerson) {
       if (adminFilterTab === 'my-prs') {
-        result = result.filter(p => !p.authorEmail || p.authorEmail.toLowerCase() === user.email.toLowerCase());
+        result = result.filter(p => !!p.authorEmail && !!user.email && p.authorEmail.toLowerCase() === user.email.toLowerCase());
       }
     } else {
-      result = result.filter(p => !p.authorEmail || p.authorEmail.toLowerCase() === user.email.toLowerCase());
+      result = result.filter(p => !!p.authorEmail && !!user.email && p.authorEmail.toLowerCase() === user.email.toLowerCase());
     }
     return result;
   }, [prs, user, adminFilterTab]);
@@ -3162,7 +3162,7 @@ export const PurchaseRequestsModule: React.FC<IPurchaseRequestsModuleProps> = ({
           <button className={styles.primaryButton} onClick={() => setViewState('create')}>+ Create Request</button>
         </div>
 
-        {(user.role === UserRole.PurchaseAdmin || user.role === UserRole.PurchasePerson) && (
+        {(user.role === UserRole.SuperAdmin || user.role === UserRole.PurchaseAdmin || user.role === UserRole.PurchasePerson) && (
           <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
             <button
               onClick={() => setAdminFilterTab('all')}
@@ -3194,7 +3194,7 @@ export const PurchaseRequestsModule: React.FC<IPurchaseRequestsModuleProps> = ({
                 boxShadow: adminFilterTab === 'my-prs' ? '0 2px 4px rgba(0, 120, 212, 0.25)' : 'none'
               }}
             >
-              👤 Created by Me ({prs.filter(p => !p.authorEmail || p.authorEmail.toLowerCase() === user.email.toLowerCase()).length})
+              👤 Created by Me ({prs.filter(p => !!p.authorEmail && !!user.email && p.authorEmail.toLowerCase() === user.email.toLowerCase()).length})
             </button>
           </div>
         )}

@@ -543,7 +543,7 @@ export class SPService {
       expandFields += `,${agentField}`;
     }
 
-    let ticketsUrl = `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/items?$select=${selectFields}&$expand=${expandFields}&$orderby=Created desc`;
+    let ticketsUrl = `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/items?$top=5000&$select=${selectFields}&$expand=${expandFields}&$orderby=Created desc`;
 
     if (filterEmail) {
       const cleanEmail = filterEmail.replace(/'/g, "''");
@@ -5045,13 +5045,12 @@ export class SPService {
               mapped.push(this.mapRawTravelItem(items[i], fieldMap));
             }
 
-            try {
-              localStorage.setItem('nest_local_travel_requests', JSON.stringify(mapped));
-            } catch {
-              // ignore
-            }
-
             if (isElevated || !userEmail) {
+              try {
+                localStorage.setItem('nest_local_travel_requests', JSON.stringify(mapped));
+              } catch {
+                // ignore
+              }
               return mapped;
             }
 
@@ -5073,6 +5072,11 @@ export class SPService {
               ) {
                 filtered.push(r);
               }
+            }
+            try {
+              localStorage.setItem('nest_local_travel_requests', JSON.stringify(filtered));
+            } catch {
+              // ignore
             }
             return filtered;
           }

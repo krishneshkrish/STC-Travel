@@ -183,7 +183,7 @@ export const AppLayout: React.FC<IAppLayoutProps> = ({ user, activeTab, onTabCha
           setIsUpdating(false);
         }
       }
-    }, 600000); // Check every 10 seconds
+    }, 10000); // Check every 10 seconds
 
     return () => {
       window.removeEventListener('mousemove', handleActivity);

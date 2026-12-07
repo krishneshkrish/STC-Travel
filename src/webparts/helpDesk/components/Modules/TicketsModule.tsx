@@ -151,13 +151,8 @@ export const SLATimer: React.FC<{
       const now = new Date().getTime();
       const diff = targetDueTime - now;
       if (diff <= 0) {
-        if (status === 'Assigned' || status === 'In Progress') {
-          setTimeLeft(0);
-          setIsBreached(false);
-        } else {
-          setTimeLeft(Math.abs(diff));
-          setIsBreached(true);
-        }
+        setTimeLeft(Math.abs(diff));
+        setIsBreached(true);
       } else {
         setTimeLeft(diff);
         setIsBreached(false);
@@ -316,7 +311,7 @@ export const TicketsModule: React.FC<ITicketsModuleProps> = ({ user, context }) 
         const spService = new SPService(context);
         const [spTickets, totalCount] = await Promise.all([
           spService.getUserTickets(
-            user.role === UserRole.EndUser || user.role === UserRole.PurchaseRequester || user.role === UserRole.PurchaseAdmin || user.role === UserRole.PurchasePerson ? user.email : undefined
+            user.role === UserRole.SuperAdmin || user.role === UserRole.ServiceDeskAgent ? undefined : user.email
           ),
           spService.getTicketsTotalCount()
         ]);
@@ -394,7 +389,7 @@ export const TicketsModule: React.FC<ITicketsModuleProps> = ({ user, context }) 
       } else if (agentFilterTab === 'my-tickets') {
         result = result.filter(t => t.requesterEmail && t.requesterEmail.toLowerCase() === user.email.toLowerCase());
       }
-    } else if (user.role === UserRole.EndUser || user.role === UserRole.PurchaseRequester || user.role === UserRole.PurchaseAdmin || user.role === UserRole.PurchasePerson) {
+    } else {
       result = result.filter(t => t.requesterEmail && t.requesterEmail.toLowerCase() === user.email.toLowerCase());
     }
     return result;
@@ -404,7 +399,11 @@ export const TicketsModule: React.FC<ITicketsModuleProps> = ({ user, context }) 
     let result = [...baseRoleTickets];
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      result = result.filter(t => t.id.toLowerCase().indexOf(q) !== -1 || t.title.toLowerCase().indexOf(q) !== -1);
+      result = result.filter(t =>
+        t.id.toLowerCase().indexOf(q) !== -1 ||
+        (t.ticketIdDisplay && t.ticketIdDisplay.toLowerCase().indexOf(q) !== -1) ||
+        t.title.toLowerCase().indexOf(q) !== -1
+      );
     }
     if (statusFilter !== 'All') result = result.filter(t => t.status === statusFilter);
     if (categoryFilter !== 'All') result = result.filter(t => t.category === categoryFilter);
@@ -488,7 +487,7 @@ export const TicketsModule: React.FC<ITicketsModuleProps> = ({ user, context }) 
 
       // Refresh list
       const spTickets = await spService.getUserTickets(
-        user.role === UserRole.EndUser || user.role === UserRole.PurchaseRequester || user.role === UserRole.PurchaseAdmin || user.role === UserRole.PurchasePerson ? user.email : undefined
+        user.role === UserRole.SuperAdmin || user.role === UserRole.ServiceDeskAgent ? undefined : user.email
       );
       const mappedTickets: ITicket[] = spTickets.map(mapSharePointTicket);
 

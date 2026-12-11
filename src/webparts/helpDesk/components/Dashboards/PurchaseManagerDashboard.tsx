@@ -71,6 +71,26 @@ export const PurchaseManagerDashboard: React.FC<IPurchaseManagerDashboardProps> 
   }, [context]);
 
   React.useEffect(() => {
+    const handlePrUpdated = (): void => {
+      loadDashboardData().catch(console.warn);
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('nest_pr_updated', handlePrUpdated);
+    }
+    const intervalId = setInterval(() => {
+      if (!selectedPR && !isEditingBudget) {
+        spService.getPurchaseRequests().then(setPrs).catch(console.warn);
+      }
+    }, 15000);
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('nest_pr_updated', handlePrUpdated);
+      }
+      clearInterval(intervalId);
+    };
+  }, [context, spService, selectedPR, isEditingBudget]);
+
+  React.useEffect(() => {
     const approved = prs.filter(p => {
       const s = (p.status || '').toLowerCase();
       return s === 'purchase initiated' || s === 'closed';

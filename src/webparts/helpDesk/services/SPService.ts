@@ -2879,7 +2879,7 @@ export class SPService {
       }
     }
 
-    const itemsUrl = `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/items?$select=${selectFields.join(',')}&$expand=${expandFields.join(',')}&$orderby=Created desc`;
+    const itemsUrl = `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/items?$top=5000&$select=${selectFields.join(',')}&$expand=${expandFields.join(',')}&$orderby=Created desc`;
 
     const response = await this.context.spHttpClient.get(
       itemsUrl,
@@ -3127,15 +3127,15 @@ export class SPService {
     if (fieldMap.materialType && fieldMap.materialType !== 'Title') {
       body[fieldMap.materialType] = prData.materialType;
     }
-    if (fieldMap.division) body[fieldMap.division] = prData.division;
-    if (fieldMap.department) body[fieldMap.department] = prData.department;
-    if (fieldMap.businessUnit) body[fieldMap.businessUnit] = prData.businessUnit;
-    if (fieldMap.totalValue) body[fieldMap.totalValue] = Math.round(prData.totalValue * 100) / 100;
-    if (fieldMap.currency) body[fieldMap.currency] = prData.currency;
-    if (fieldMap.purpose) body[fieldMap.purpose] = prData.purpose;
-    if (fieldMap.requestType) body[fieldMap.requestType] = prData.requestType;
-    if (fieldMap.requiredBy) body[fieldMap.requiredBy] = prData.requiredBy || null;
-    if (fieldMap.quoteAmount) {
+    if (fieldMap.division && fieldMap.division !== 'Title') body[fieldMap.division] = prData.division;
+    if (fieldMap.department && fieldMap.department !== 'Title') body[fieldMap.department] = prData.department;
+    if (fieldMap.businessUnit && fieldMap.businessUnit !== 'Title') body[fieldMap.businessUnit] = prData.businessUnit;
+    if (fieldMap.totalValue && fieldMap.totalValue !== 'Title') body[fieldMap.totalValue] = Math.round(prData.totalValue * 100) / 100;
+    if (fieldMap.currency && fieldMap.currency !== 'Title') body[fieldMap.currency] = prData.currency;
+    if (fieldMap.purpose && fieldMap.purpose !== 'Title') body[fieldMap.purpose] = prData.purpose;
+    if (fieldMap.requestType && fieldMap.requestType !== 'Title') body[fieldMap.requestType] = prData.requestType;
+    if (fieldMap.requiredBy && fieldMap.requiredBy !== 'Title') body[fieldMap.requiredBy] = prData.requiredBy || null;
+    if (fieldMap.quoteAmount && fieldMap.quoteAmount !== 'Title') {
       body[fieldMap.quoteAmount] = prData.quoteAmount !== undefined && prData.quoteAmount !== null ? Math.round(prData.quoteAmount * 100) / 100 : null;
     }
 
@@ -3146,26 +3146,7 @@ export class SPService {
 
     console.log('📌 updatePurchaseRequest - Payload sent to SharePoint:', body);
 
-    const spOpts: ISPHttpClientOptions = {
-      body: JSON.stringify(body),
-      headers: {
-        'Accept': 'application/json;odata=nometadata',
-        'Content-type': 'application/json;odata=nometadata',
-        'IF-MATCH': '*',
-        'X-HTTP-Method': 'MERGE'
-      }
-    };
-
-    const response = await this.context.spHttpClient.post(
-      itemUrl,
-      SPHttpClient.configurations.v1,
-      spOpts
-    );
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Error updating purchase request: ${errorText}`);
-    }
+    await this.mergeItem(itemUrl, body);
 
     if (file) {
       try {

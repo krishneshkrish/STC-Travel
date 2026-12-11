@@ -22,6 +22,7 @@ export interface IKekaEmployee {
 export class KekaService {
   private context: WebPartContext;
   private static cache: { [email: string]: IKekaEmployee } = {};
+  private static directReportsCache: { [email: string]: IKekaEmployee[] } = {};
 
   constructor(context: WebPartContext) {
     this.context = context;
@@ -168,5 +169,98 @@ export class KekaService {
     }
 
     return '';
+  }
+
+  /**
+   * Fetches employees reporting under the given manager (via Keka/Graph directReports)
+   * with in-memory and sessionStorage caching.
+   */
+  public async getDirectReports(managerEmail?: string): Promise<IKekaEmployee[]> {
+    const targetEmail = (
+      managerEmail ||
+      this.context.pageContext.user.email ||
+      this.context.pageContext.user.loginName ||
+      ''
+    ).toLowerCase().trim();
+
+    if (targetEmail && KekaService.directReportsCache[targetEmail]) {
+      return KekaService.directReportsCache[targetEmail];
+    }
+
+    const cacheKey = `keka_subordinates_${targetEmail}`;
+    if (targetEmail && typeof sessionStorage !== 'undefined') {
+      const cachedStr = sessionStorage.getItem(cacheKey);
+      if (cachedStr) {
+        try {
+          const parsed = JSON.parse(cachedStr) as IKekaEmployee[];
+          if (Array.isArray(parsed)) {
+            KekaService.directReportsCache[targetEmail] = parsed;
+            return parsed;
+          }
+        } catch {
+          // ignore cache parse error
+        }
+      }
+    }
+
+    const reports: IKekaEmployee[] = [];
+    try {
+      const client: MSGraphClientV3 = await this.context.msGraphClientFactory.getClient('3');
+      const currentUserEmail = (this.context.pageContext.user.email || this.context.pageContext.user.loginName || '').toLowerCase().trim();
+      const endpoint = (!targetEmail || targetEmail === currentUserEmail)
+        ? '/me/directReports'
+        : `/users/${encodeURIComponent(targetEmail)}/directReports`;
+
+      const res = await client.api(endpoint)
+        .select('id,displayName,mail,userPrincipalName,jobTitle,department,officeLocation,employeeId')
+        .get();
+
+      if (res && Array.isArray(res.value)) {
+        res.value.forEach((u: any) => {
+          const empEmail = (u.mail || u.userPrincipalName || '').toLowerCase().trim();
+          if (empEmail || u.displayName) {
+            reports.push({
+              id: u.id,
+              employeeNumber: u.employeeId || '',
+              displayName: u.displayName || empEmail,
+              email: empEmail,
+              jobTitle: u.jobTitle || '',
+              department: u.department || '',
+              location: u.officeLocation || ''
+            });
+          }
+        });
+      }
+    } catch (err) {
+      console.warn('[KekaService] Could not fetch direct reports from Graph:', err);
+    }
+
+    if (targetEmail) {
+      KekaService.directReportsCache[targetEmail] = reports;
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.setItem(cacheKey, JSON.stringify(reports));
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+
+    return reports;
+  }
+
+  /**
+   * Returns lowercase email addresses of all employees working under the given manager.
+   */
+  public async getSubordinateEmails(managerEmail?: string): Promise<string[]> {
+    const reports = await this.getDirectReports(managerEmail);
+    const emails: string[] = [];
+    reports.forEach(r => {
+      if (r.email) {
+        const e = r.email.toLowerCase().trim();
+        if (emails.indexOf(e) === -1) emails.push(e);
+      }
+    });
+    return emails;
   }
 }

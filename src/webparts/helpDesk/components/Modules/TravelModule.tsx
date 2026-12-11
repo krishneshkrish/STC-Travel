@@ -121,6 +121,7 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
 
   // Form states mapping directly to SharePoint List Columns (24 columns)
   const [tripType, setTripType] = React.useState<string>('Domestic');
+  const [travelType, setTravelType] = React.useState<string>('Business');
   const [modeOfTransport, setModeOfTransport] = React.useState<string>('Flight');
   const [origin, setOrigin] = React.useState<string>('');
   const [destination, setDestination] = React.useState<string>('');
@@ -164,6 +165,24 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
     user.role === UserRole.SuperAdmin ||
     user.role === UserRole.PurchaseAdmin ||
     user.role === UserRole.FinanceTeam;
+
+  const isReportingManager = user.role === UserRole.ReportingManager;
+  const isProjectManager = user.role === UserRole.ProjectManager;
+  const isManagerRole = isReportingManager || isProjectManager;
+  const isHR = user.role === UserRole.HR;
+
+  const [kekaSubordinateEmails, setKekaSubordinateEmails] = React.useState<string[]>([]);
+
+  React.useEffect(() => {
+    if (!isManagerRole || !context) {
+      setKekaSubordinateEmails([]);
+      return;
+    }
+    const kekaSvc = new KekaService(context);
+    kekaSvc.getSubordinateEmails(user.email)
+      .then(emails => setKekaSubordinateEmails(emails))
+      .catch(err => console.warn('[TravelModule] Could not load Keka direct reports:', err));
+  }, [isManagerRole, context, user.email]);
 
   const userRoleLower = (user && user.role ? String(user.role) : '').toLowerCase().trim();
   const isTravelPerson =
@@ -365,8 +384,30 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
     }
     try {
       const spService = new SPService(context);
-      const isElevated = isTravelPersonOrAdmin;
-      const data = await spService.getTravelRequests(user.email, isElevated);
+      const isElevated = isTravelPersonOrAdmin || isManagerRole || isHR;
+      const rawData = await spService.getTravelRequests(user.email, isElevated);
+      const currentEmail = (user.email || '').toLowerCase().trim();
+      const currentName = (user.displayName || '').toLowerCase().trim();
+      const data = isTravelPersonOrAdmin
+        ? rawData
+        : rawData.filter(r => {
+            const author = (r.authorEmail || '').toLowerCase().trim();
+            const reqBy = (r.requestedBy || r.employeeName || '').toLowerCase().trim();
+            const isOwn = (!!currentEmail && author === currentEmail) || (!!currentName && reqBy === currentName);
+            if (isOwn) return true;
+            if (isManagerRole) {
+              const repMgr = (r.reportingManager || '').toLowerCase().trim();
+              if (author && kekaSubordinateEmails.indexOf(author) !== -1) return true;
+              if (repMgr && ((currentEmail && repMgr === currentEmail) || (currentName && repMgr === currentName))) return true;
+              return false;
+            }
+            if (isHR) {
+              const tTrip = (r.tripType || '').toLowerCase().trim();
+              const tCat = (r.travelType || '').toLowerCase().trim();
+              return tTrip === 'international' && tCat === 'deputation';
+            }
+            return true;
+          });
       setRequests(data);
 
       // Fetch Expense Claims from SharePoint list 'Expense'
@@ -423,7 +464,7 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
       }
       setIsRefreshing(false);
     }
-  }, [context, user.email, isTravelPersonOrAdmin]);
+  }, [context, user.email, user.displayName, isTravelPersonOrAdmin, isManagerRole, isHR, kekaSubordinateEmails]);
 
   // Initial load
   React.useEffect(() => {
@@ -680,6 +721,7 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
     const tTrip = travel.tripType || 'Domestic';
     const isIntl = tTrip.toLowerCase() === 'international';
     setTripType(tTrip);
+    setTravelType(travel.travelType || 'Business');
     setModeOfTransport(travel.modeOfTransport || 'Flight');
     setOrigin(travel.origin || '');
     setDestination(travel.destination || '');
@@ -763,6 +805,7 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
       if (editingTravel) {
         const updateInput: Partial<ITravelRequestInput> = {
           tripType,
+          travelType,
           modeOfTransport,
           origin,
           destination,
@@ -822,6 +865,7 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
         title: `TR-${Date.now().toString().slice(-4)}`,
         requestedBy: kekaProfile?.displayName || user.displayName,
         tripType,
+        travelType,
         modeOfTransport,
         origin,
         destination,
@@ -888,6 +932,7 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
     setEditingTravel(null);
     setFormVendor('');
     setTripType('Domestic');
+    setTravelType('Business');
     setModeOfTransport('Flight');
     setOrigin('');
     setDestination('');
@@ -5331,6 +5376,23 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
                   >
                     <option value="Domestic">Domestic</option>
                     <option value="International">International</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                    Travel Purpose Type *
+                  </label>
+                  <select
+                    value={travelType}
+                    onChange={e => setTravelType(e.target.value)}
+                    style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                  >
+                    <option value="Business">Business</option>
+                    <option value="Deputation">Deputation</option>
+                    <option value="Training">Training</option>
+                    <option value="Conference">Conference</option>
+                    <option value="Other">Other</option>
                   </select>
                 </div>
 

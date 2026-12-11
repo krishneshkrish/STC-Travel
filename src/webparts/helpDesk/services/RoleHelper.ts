@@ -7,6 +7,9 @@ export enum UserRole {
   PurchasePerson = 'Purchase Person',
   TravelPerson = 'Travel Person',
   FinanceTeam = 'Finance Team',
+  ReportingManager = 'Reporting Manager',
+  ProjectManager = 'Project Manager',
+  HR = 'HR',
   Unauthorized = 'Unauthorized'
 }
 
@@ -18,6 +21,9 @@ export class RoleHelper {
   private static readonly PURCHASE_PERSON_GROUP_NAME = 'HelpDesk_PurchasePersons';
   private static readonly TRAVEL_PERSON_GROUP_NAME = 'HelpDesk_TravelPersons';
   private static readonly FINANCE_TEAM_GROUP_NAME = 'HelpDesk_FinanceTeam';
+  private static readonly REPORTING_MANAGER_GROUP_NAME = 'HelpDesk_ReportingManagers';
+  private static readonly PROJECT_MANAGER_GROUP_NAME = 'HelpDesk_ProjectManagers';
+  private static readonly HR_GROUP_NAME = 'HelpDesk_HR';
   private static readonly END_USER_GROUP_NAME = 'HelpDesk_EndUsers';
 
   // Entra ID (Azure AD) Custom Group Names
@@ -27,6 +33,9 @@ export class RoleHelper {
   private static readonly CUSTOM_PURCHASE_PERSON_GROUP_NAME = 'STC_HelpDesk_PurchasePersons';
   private static readonly CUSTOM_TRAVEL_PERSON_GROUP_NAME = 'STC_HelpDesk_TravelPersons';
   private static readonly CUSTOM_FINANCE_TEAM_GROUP_NAME = 'STC_HelpDesk_FinanceTeam';
+  private static readonly CUSTOM_REPORTING_MANAGER_GROUP_NAME = 'STC_HelpDesk_ReportingManagers';
+  private static readonly CUSTOM_PROJECT_MANAGER_GROUP_NAME = 'STC_HelpDesk_ProjectManagers';
+  private static readonly CUSTOM_HR_GROUP_NAME = 'STC_HelpDesk_HR';
   private static readonly CUSTOM_PURCHASE_REQUESTER_GROUP_NAME = 'STC_HelpDesk_EndUsers_PurchaseRequester';
   private static readonly CUSTOM_END_USER_GROUP_NAME = 'STC_HelpDesk_EndUsers';
 
@@ -92,6 +101,27 @@ export class RoleHelper {
       groups.indexOf(this.FINANCE_TEAM_GROUP_NAME) !== -1
     ) {
       return UserRole.FinanceTeam;
+    }
+
+    if (
+      groups.indexOf(this.CUSTOM_HR_GROUP_NAME) !== -1 ||
+      groups.indexOf(this.HR_GROUP_NAME) !== -1
+    ) {
+      return UserRole.HR;
+    }
+
+    if (
+      groups.indexOf(this.CUSTOM_REPORTING_MANAGER_GROUP_NAME) !== -1 ||
+      groups.indexOf(this.REPORTING_MANAGER_GROUP_NAME) !== -1
+    ) {
+      return UserRole.ReportingManager;
+    }
+
+    if (
+      groups.indexOf(this.CUSTOM_PROJECT_MANAGER_GROUP_NAME) !== -1 ||
+      groups.indexOf(this.PROJECT_MANAGER_GROUP_NAME) !== -1
+    ) {
+      return UserRole.ProjectManager;
     }
 
     if (

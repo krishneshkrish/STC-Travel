@@ -348,16 +348,21 @@ export const PurchaseRequestsModule: React.FC<IPurchaseRequestsModuleProps> = ({
     }
   }, [context]);
 
-  const fetchPRs = React.useCallback(async (): Promise<void> => {
-    setIsLoading(true);
+  const fetchPRs = React.useCallback(async (silent: boolean = false): Promise<void> => {
+    if (!silent) setIsLoading(true);
     try {
       const spService = new SPService(context);
       const fetched = await spService.getPurchaseRequests();
       setPrs(fetched);
+      setSelectedPR(prev => {
+        if (!prev) return null;
+        const matched = fetched.find(p => String(p.id) === String(prev.id));
+        return matched ? matched : prev;
+      });
     } catch (error) {
       console.error("Error fetching purchase requests:", error);
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, [context]);
 
@@ -365,6 +370,15 @@ export const PurchaseRequestsModule: React.FC<IPurchaseRequestsModuleProps> = ({
     if (viewState === 'list') {
       fetchPRs().catch(console.error);
     }
+  }, [viewState, fetchPRs]);
+
+  // Background polling so Super Admin / Purchase Admin / Purchase Person see employee PR edits
+  React.useEffect(() => {
+    if (viewState !== 'list' && viewState !== 'detail') return;
+    const intervalId = setInterval(() => {
+      fetchPRs(true).catch(console.error);
+    }, 10000);
+    return () => clearInterval(intervalId);
   }, [viewState, fetchPRs]);
 
   const getPRDisplayId = (pr: IPurchaseRequest): string => {
@@ -404,8 +418,8 @@ export const PurchaseRequestsModule: React.FC<IPurchaseRequestsModuleProps> = ({
     const statusLower = (pr.status || '').toLowerCase().trim();
     
     // Only allow editing if the request has not reached or passed any approval status.
-    // The initial editable statuses before approval are: "", "created", and "request submitted".
-    const allowedStatuses = ['', 'created', 'request submitted'];
+    // The initial editable statuses before approval are: "", "created", "submitted", and "request submitted".
+    const allowedStatuses = ['', 'created', 'submitted', 'request submitted'];
     const isStatusAllowed = allowedStatuses.indexOf(statusLower) > -1;
     
     // New rule: only the user who created the PR can edit it.
@@ -479,7 +493,7 @@ export const PurchaseRequestsModule: React.FC<IPurchaseRequestsModuleProps> = ({
       }
     }
 
-    const prRequestType = isAuthorizedToSelectRequestType ? requestType : 'IT';
+    const prRequestType = isAuthorizedToSelectRequestType ? requestType : (selectedPR.requestType || 'IT');
 
     setIsSubmitting(true);
     try {
@@ -504,7 +518,13 @@ export const PurchaseRequestsModule: React.FC<IPurchaseRequestsModuleProps> = ({
         quoteAmount: finalQuoteAmount
       }, selectedFile || undefined);
 
-      await spService.logUserAction(`Updated Purchase Request ID: ${prId} (Material: ${materialType})`);
+      await spService.logUserAction(`Updated Purchase Request ID: ${prId} (Material: ${finalMaterialType})`);
+
+      // Refresh PR list immediately and notify dashboards
+      await fetchPRs(true);
+      if (typeof window !== 'undefined' && window.dispatchEvent) {
+        window.dispatchEvent(new CustomEvent('nest_pr_updated', { detail: { id: prId } }));
+      }
 
       // Reset form
       resetForm();
@@ -3159,7 +3179,17 @@ export const PurchaseRequestsModule: React.FC<IPurchaseRequestsModuleProps> = ({
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
           <h1 style={{ margin: 0, fontSize: '28px' }}>Purchase Requests</h1>
-          <button className={styles.primaryButton} onClick={() => setViewState('create')}>+ Create Request</button>
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+            <button
+              className={styles.button}
+              onClick={() => fetchPRs().catch(console.error)}
+              disabled={isLoading}
+              style={{ padding: '8px 14px', borderRadius: '6px', cursor: 'pointer' }}
+            >
+              🔄 Refresh
+            </button>
+            <button className={styles.primaryButton} onClick={() => setViewState('create')}>+ Create Request</button>
+          </div>
         </div>
 
         {(user.role === UserRole.SuperAdmin || user.role === UserRole.PurchaseAdmin || user.role === UserRole.PurchasePerson) && (

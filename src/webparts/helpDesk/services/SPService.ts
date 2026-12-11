@@ -4912,6 +4912,7 @@ export class SPService {
         assignIfFound('travelNumber', ['TravelRequestNo', 'TravelNumber', 'TravelId', 'TravelRef']);
         assignIfFound('requestedBy', ['RequestedBy', 'EmployeeName', 'RequesterName', 'Name']);
         assignIfFound('tripType', ['TripType', 'Trip']);
+        assignIfFound('travelType', ['Travel Type', 'TravelType', 'Travel_x0020_Type', 'TripCategory']);
         assignIfFound('modeOfTransport', ['Mode of Transport', 'ModeofTransport', 'Mode_x0020_of_x0020_Transport', 'TransportMode']);
         assignIfFound('travelClass', ['Class/Category', 'Class_x002f_Category', 'Class', 'Category']);
         assignIfFound('destination', ['Destination', 'To']);
@@ -5426,6 +5427,7 @@ export class SPService {
       employeeId: (fieldMap.employeeId && item[fieldMap.employeeId]) || '',
       designation: getVal(item, ['Designation', 'JobTitle', 'Role', 'designation']) || '',
       tripType: tType,
+      travelType: (fieldMap.travelType && item[fieldMap.travelType]) || item.TravelType || '',
       modeOfTransport: mode,
       travelClass: (fieldMap.travelClass && item[fieldMap.travelClass]) || 'Economy',
       destination: dest,
@@ -5551,6 +5553,7 @@ export class SPService {
     assignCol(fieldMap.travelNumber, travelNumberValue);
     assignCol(fieldMap.requestedBy, travelData.requestedBy || travelData.employeeName || this.context.pageContext.user.displayName || '');
     assignCol(fieldMap.tripType, travelData.tripType || 'Domestic');
+    if (travelData.travelType && fieldMap.travelType) assignCol(fieldMap.travelType, travelData.travelType);
     assignCol(fieldMap.modeOfTransport, travelData.modeOfTransport || 'Flight');
     if (travelData.travelClass) assignCol(fieldMap.travelClass, travelData.travelClass);
     assignCol(fieldMap.destination, travelData.destination || '');
@@ -6200,6 +6203,7 @@ export class SPService {
     };
 
     if (travelData.tripType) assignCol(fieldMap.tripType, travelData.tripType);
+    if (travelData.travelType && fieldMap.travelType) assignCol(fieldMap.travelType, travelData.travelType);
     if (travelData.modeOfTransport) assignCol(fieldMap.modeOfTransport, travelData.modeOfTransport);
     if (travelData.travelClass) assignCol(fieldMap.travelClass, travelData.travelClass);
     if (travelData.destination) assignCol(fieldMap.destination, travelData.destination);

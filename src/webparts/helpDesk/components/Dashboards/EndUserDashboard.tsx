@@ -28,7 +28,12 @@ export const EndUserDashboard: React.FC<IEndUserDashboardProps> = ({ user, conte
           <h3>Travel</h3>
           <p>Submit and track domestic & international travel requests, approvals, and bookings</p>
         </div>
-        {user.role !== UserRole.EndUser && user.role !== UserRole.FinanceTeam && user.role !== UserRole.TravelPerson && (
+        {user.role !== UserRole.EndUser &&
+          user.role !== UserRole.FinanceTeam &&
+          user.role !== UserRole.TravelPerson &&
+          user.role !== UserRole.ReportingManager &&
+          user.role !== UserRole.ProjectManager &&
+          user.role !== UserRole.HR && (
           <div className={styles.quickActionCard} onClick={() => onNavigate('Purchase Requests')}>
             <div className={styles.cardIcon}>🛒</div>
             <h3>Purchase Request</h3>

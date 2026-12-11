@@ -21,6 +21,7 @@ import { TravelModule } from './Modules/TravelModule';
 import { ExpenseModule } from './Modules/ExpenseModule';
 import { ExpenseService, IExpensePayload } from '../services/ExpenseService';
 import { SPService } from '../services/SPService';
+import { KekaService } from '../services/KekaService';
 
 interface IExpenseClaimsHubProps {
   user: IUserInfo;
@@ -34,16 +35,35 @@ const ExpenseClaimsHub: React.FC<IExpenseClaimsHubProps> = ({ user, context, onN
     user.role === UserRole.TravelPerson ||
     user.role === UserRole.FinanceTeam ||
     user.role === UserRole.SuperAdmin;
+  const isManagerExpenseViewer =
+    user.role === UserRole.ReportingManager ||
+    user.role === UserRole.ProjectManager;
+
+  const [subordinateEmails, setSubordinateEmails] = React.useState<string[]>([]);
+
+  React.useEffect(() => {
+    if (!isManagerExpenseViewer || !context) {
+      setSubordinateEmails([]);
+      return;
+    }
+    const kekaSvc = new KekaService(context);
+    kekaSvc.getSubordinateEmails(user.email)
+      .then(emails => setSubordinateEmails(emails))
+      .catch(err => console.warn('[ExpenseClaimsHub] Could not load Keka subordinate emails:', err));
+  }, [isManagerExpenseViewer, context, user.email]);
 
   const filterVisibleClaims = React.useCallback((allClaims: IExpensePayload[]): IExpensePayload[] => {
     if (isElevatedExpenseViewer) return allClaims;
     const currentUserEmail = (user.email || '').toLowerCase().trim();
-    if (!currentUserEmail) return [];
+    if (!currentUserEmail && subordinateEmails.length === 0) return [];
     return allClaims.filter(c => {
       const claimEmail = (c.requesterEmail || c.claimant?.email || '').toLowerCase().trim();
-      return !!claimEmail && claimEmail === currentUserEmail;
+      if (!claimEmail) return false;
+      if (currentUserEmail && claimEmail === currentUserEmail) return true;
+      if (isManagerExpenseViewer && subordinateEmails.indexOf(claimEmail) !== -1) return true;
+      return false;
     });
-  }, [isElevatedExpenseViewer, user.email]);
+  }, [isElevatedExpenseViewer, isManagerExpenseViewer, subordinateEmails, user.email]);
 
   const [claims, setClaims] = React.useState<IExpensePayload[]>(() =>
     filterVisibleClaims(ExpenseService.getAllExpenseClaims())
@@ -648,7 +668,14 @@ export default function HelpDesk(props: IHelpDeskProps): React.ReactElement {
           />
         );
       case 'Purchase Requests':
-        if (user.role === UserRole.EndUser || user.role === UserRole.FinanceTeam || user.role === UserRole.TravelPerson) {
+        if (
+          user.role === UserRole.EndUser ||
+          user.role === UserRole.FinanceTeam ||
+          user.role === UserRole.TravelPerson ||
+          user.role === UserRole.ReportingManager ||
+          user.role === UserRole.ProjectManager ||
+          user.role === UserRole.HR
+        ) {
           return <div style={{ padding: '20px', color: '#ef4444', fontWeight: 600 }}>Access Denied: You do not have permissions to access Purchase Requests.</div>;
         }
         return <PurchaseRequestsModule user={user} context={props.context} />;

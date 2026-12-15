@@ -648,7 +648,7 @@ export default function HelpDesk(props: IHelpDeskProps): React.ReactElement {
           />
         );
       case 'Purchase Requests':
-        if (user.role === UserRole.EndUser || user.role === UserRole.FinanceTeam || user.role === UserRole.TravelPerson) {
+        if (user.role === UserRole.EndUser || user.role === UserRole.FinanceTeam || user.role === UserRole.TravelPerson || user.role === UserRole.HR) {
           return <div style={{ padding: '20px', color: '#ef4444', fontWeight: 600 }}>Access Denied: You do not have permissions to access Purchase Requests.</div>;
         }
         return <PurchaseRequestsModule user={user} context={props.context} />;

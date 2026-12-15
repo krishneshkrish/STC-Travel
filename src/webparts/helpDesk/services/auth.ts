@@ -10,7 +10,7 @@
 
 export const DEV_ROLE_STORAGE_KEY = 'stc_dev_role';
 
-export type DevTestRoleLabel = 'Submitter' | 'TravelDesk' | 'Finance';
+export type DevTestRoleLabel = 'Submitter' | 'TravelDesk' | 'Finance' | 'HR';
 
 const DEV_ROLE_TO_ENTRA_GROUP: {
   [normalizedKey: string]: { label: DevTestRoleLabel; group: string };
@@ -24,7 +24,9 @@ const DEV_ROLE_TO_ENTRA_GROUP: {
   'travel person': { label: 'TravelDesk', group: 'STC_HelpDesk_TravelPersons' },
   finance: { label: 'Finance', group: 'STC_HelpDesk_FinanceTeam' },
   financeteam: { label: 'Finance', group: 'STC_HelpDesk_FinanceTeam' },
-  'finance team': { label: 'Finance', group: 'STC_HelpDesk_FinanceTeam' }
+  'finance team': { label: 'Finance', group: 'STC_HelpDesk_FinanceTeam' },
+  hr: { label: 'HR', group: 'STC_HelpDesk_HR' },
+  'hr team': { label: 'HR', group: 'STC_HelpDesk_HR' }
 };
 
 export const isDevOverrideAllowed = (): boolean =>
@@ -47,7 +49,7 @@ export const getDevGroupsOverride = (): { label: DevTestRoleLabel; groups: strin
     const mapped = DEV_ROLE_TO_ENTRA_GROUP[normalized];
     if (!mapped) {
       console.warn(
-        `[auth.ts] Unknown ${DEV_ROLE_STORAGE_KEY} value "${raw}". Valid values: Submitter, TravelDesk, Finance.`
+        `[auth.ts] Unknown ${DEV_ROLE_STORAGE_KEY} value "${raw}". Valid values: Submitter, TravelDesk, Finance, HR.`
       );
       return null;
     }

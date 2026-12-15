@@ -13,6 +13,7 @@ import { Endpoints } from '../../constants/endpoints';
 import corporateTourApprovalPdf from '../../assets/Corporate_Tour_Approval.pdf';
 import travelJustificationFormPdf from '../../assets/Travel_Justification_Form.pdf';
 import { fillTourApprovalPdf, fillTravelJustificationPdf } from '../../services/FormFiller';
+import { HRTravelModule } from './Travel/hr/HRTravelModule';
 
 export interface ITravelModuleProps {
   user: IUserInfo;
@@ -20,7 +21,7 @@ export interface ITravelModuleProps {
   onNavigate?: (tab: string) => void;
 }
 
-export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNavigate }) => {
+const LegacyTravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNavigate }) => {
   const [viewState, setViewState] = React.useState<'list' | 'detail'>('list');
   const [showCreateModal, setShowCreateModal] = React.useState<boolean>(false);
   const [selectedTravel, setSelectedTravel] = React.useState<ITravelRequest | null>(null);
@@ -7556,4 +7557,11 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
       )}
     </div>
   );
+};
+
+export const TravelModule: React.FC<ITravelModuleProps> = (props) => {
+  if (props.user.role === UserRole.HR) {
+    return <HRTravelModule user={props.user} context={props.context} />;
+  }
+  return <LegacyTravelModule {...props} />;
 };

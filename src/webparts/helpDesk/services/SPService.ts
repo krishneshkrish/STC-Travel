@@ -149,6 +149,16 @@ export interface ITravelRequest {
   bookingDetails?: string;
   origin?: string;
   travelType?: string;
+  typeOfTravel?: string; // BRD v1.1: TypeOfTravel ('Business' | 'Deputation')
+  totalCost?: number; // BRD v1.1: TotalCost (International only)
+  hrDocuments?: string; // BRD v1.1: HRDocuments
+  visibleInTravelDesk?: boolean; // BRD v1.1: VisibleInTravelDesk
+  originalAnticipatedCost?: number; // BRD v1.1: OriginalAnticipatedCost
+  originalAdvanceAmount?: number; // BRD v1.1: OriginalAdvanceAmount
+  raisedMode?: string; // BRD v1.1: RaisedMode
+  onBehalfEmployee?: string; // BRD v1.1: OnBehalfEmployee
+  groupEmployees?: string; // BRD v1.1: GroupEmployees
+  auditTrail?: string; // BRD v1.1: AuditTrail
   project?: string;
   justification?: string;
 }
@@ -5324,7 +5334,18 @@ export class SPService {
         bookingDetails: bookingStr,
         created: createdDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
         updated: modifiedDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-        authorEmail: (item.Author && item.Author.EMail) || ''
+        authorEmail: (item.Author && item.Author.EMail) || '',
+        origin: String(item.Origin || item.origin || item.FromLocation || '').trim() || undefined,
+        typeOfTravel: String(item.TypeOfTravel || item.Type_x0020_of_x0020_Travel || item.TravelCategory || '').trim() || undefined,
+        totalCost: item.TotalCost !== undefined && item.TotalCost !== null && !isNaN(Number(item.TotalCost)) ? Number(item.TotalCost) : undefined,
+        hrDocuments: item.HRDocuments !== undefined && item.HRDocuments !== null ? String(item.HRDocuments) : undefined,
+        visibleInTravelDesk: item.VisibleInTravelDesk !== undefined && item.VisibleInTravelDesk !== null ? toBool(item.VisibleInTravelDesk, false) : undefined,
+        originalAnticipatedCost: item.OriginalAnticipatedCost !== undefined && item.OriginalAnticipatedCost !== null && !isNaN(Number(item.OriginalAnticipatedCost)) ? Number(item.OriginalAnticipatedCost) : undefined,
+        originalAdvanceAmount: item.OriginalAdvanceAmount !== undefined && item.OriginalAdvanceAmount !== null && !isNaN(Number(item.OriginalAdvanceAmount)) ? Number(item.OriginalAdvanceAmount) : undefined,
+        raisedMode: item.RaisedMode !== undefined && item.RaisedMode !== null ? String(item.RaisedMode).trim() : undefined,
+        onBehalfEmployee: item.OnBehalfEmployee !== undefined && item.OnBehalfEmployee !== null ? String(item.OnBehalfEmployee).trim() : undefined,
+        groupEmployees: item.GroupEmployees !== undefined && item.GroupEmployees !== null ? String(item.GroupEmployees) : undefined,
+        auditTrail: item.AuditTrail !== undefined && item.AuditTrail !== null ? String(item.AuditTrail) : undefined
       };
     }
 
@@ -5471,7 +5492,30 @@ export class SPService {
       bookingDetails: booking,
       created: createdDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
       updated: modifiedDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-      authorEmail: (item.Author && item.Author.EMail) || ''
+      authorEmail: (item.Author && item.Author.EMail) || '',
+      origin: getVal(item, ['Origin', 'FromLocation', 'From']) || undefined,
+      typeOfTravel: getVal(item, ['TypeOfTravel', 'Type of Travel', 'Type_x0020_of_x0020_Travel']) || undefined,
+      totalCost: (() => {
+        const tc = getVal(item, ['TotalCost', 'Total Cost', 'Total_x0020_Cost']);
+        return tc !== undefined && tc !== null && !isNaN(Number(tc)) ? Number(tc) : undefined;
+      })(),
+      hrDocuments: getVal(item, ['HRDocuments', 'HR Documents', 'HR_x0020_Documents']) || undefined,
+      visibleInTravelDesk: (() => {
+        const vis = getVal(item, ['VisibleInTravelDesk', 'Visible In Travel Desk']);
+        return vis !== undefined && vis !== null ? toBool(vis, false) : undefined;
+      })(),
+      originalAnticipatedCost: (() => {
+        const oc = getVal(item, ['OriginalAnticipatedCost', 'Original Anticipated Cost']);
+        return oc !== undefined && oc !== null && !isNaN(Number(oc)) ? Number(oc) : undefined;
+      })(),
+      originalAdvanceAmount: (() => {
+        const oa = getVal(item, ['OriginalAdvanceAmount', 'Original Advance Amount']);
+        return oa !== undefined && oa !== null && !isNaN(Number(oa)) ? Number(oa) : undefined;
+      })(),
+      raisedMode: getVal(item, ['RaisedMode', 'Raised Mode']) || undefined,
+      onBehalfEmployee: getVal(item, ['OnBehalfEmployee', 'On Behalf Employee']) || undefined,
+      groupEmployees: getVal(item, ['GroupEmployees', 'Group Employees']) || undefined,
+      auditTrail: getVal(item, ['AuditTrail', 'Audit Trail']) || undefined
     };
   }
 

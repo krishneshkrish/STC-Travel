@@ -107,12 +107,53 @@ export const setDummyRole = (role: DummyRoleKey): void => {
   }
 };
 
+export const ALL_DUMMY_ROLES: DummyRoleKey[] = [
+  'SuperAdmin',
+  'PurchaseAdmin',
+  'ServiceDeskAgent',
+  'PurchasePerson',
+  'PurchaseRequester',
+  'TravelPerson',
+  'FinanceTeam',
+  'HR',
+  'ProjectManager',
+  'ReportingManager',
+  'EndUser'
+];
+
+const DUMMY_ROLE_ALIASES: Record<string, DummyRoleKey> = {
+  superadmin: 'SuperAdmin',
+  admin: 'SuperAdmin',
+  purchaseadmin: 'PurchaseAdmin',
+  adminhead: 'PurchaseAdmin',
+  servicedeskagent: 'ServiceDeskAgent',
+  agent: 'ServiceDeskAgent',
+  purchaseperson: 'PurchasePerson',
+  purchaserequester: 'PurchaseRequester',
+  travelperson: 'TravelPerson',
+  traveldesk: 'TravelPerson',
+  financeteam: 'FinanceTeam',
+  finance: 'FinanceTeam',
+  hr: 'HR',
+  projectmanager: 'ProjectManager',
+  pm: 'ProjectManager',
+  reportingmanager: 'ReportingManager',
+  rm: 'ReportingManager',
+  enduser: 'EndUser',
+  submitter: 'EndUser'
+};
+
 export const getDummyRole = (): DummyRoleKey => {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      const stored = window.localStorage.getItem(DUMMY_ROLE_STORAGE_KEY) as DummyRoleKey | null;
-      if (stored && DUMMY_ROLE_CONFIG[stored]) {
-        return stored;
+      const raw = window.localStorage.getItem(DUMMY_ROLE_STORAGE_KEY);
+      if (raw) {
+        const normalized = raw.trim().toLowerCase().replace(/[\s_-]+/g, '');
+        const matched = DUMMY_ROLE_ALIASES[normalized];
+        if (matched) {
+          return matched;
+        }
+        console.warn(`[dummyAuth.ts] Unknown ${DUMMY_ROLE_STORAGE_KEY} value "${raw}". Falling back to ${activeDummyRole}.`);
       }
     }
   } catch {

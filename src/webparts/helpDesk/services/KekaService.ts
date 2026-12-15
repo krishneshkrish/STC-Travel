@@ -1,5 +1,6 @@
 import { WebPartContext } from '@microsoft/sp-webpart-base';
 import { MSGraphClientV3 } from '@microsoft/sp-http';
+import { Endpoints } from '../constants/endpoints';
 
 export interface IKekaEmployee {
   id?: string;
@@ -63,7 +64,37 @@ export class KekaService {
         }
       }
 
-      // 2. Fetch profile and manager info via MS Graph (as baseline / fallback when Keka API keys are being provisioned)
+      // 2. Try Keka proxy (Power Automate URL in production, or local dev proxy if configured)
+      const isLocalDev =
+        typeof DEBUG !== 'undefined' && DEBUG && process.env.NODE_ENV !== 'production';
+      const kekaEndpoint =
+        Endpoints.Flows.KekaLookup || (isLocalDev ? 'http://localhost:3001/keka' : '');
+
+      if (kekaEndpoint && targetEmail) {
+        try {
+          const kekaRes = await window.fetch(kekaEndpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: targetEmail, action: 'employee' })
+          });
+          if (kekaRes.ok) {
+            const kekaData = await kekaRes.json();
+            if (kekaData && (kekaData.displayName || kekaData.email)) {
+              const kekaProfile: IKekaEmployee = {
+                ...defaultProfile,
+                ...kekaData
+              };
+              KekaService.cache[targetEmail] = kekaProfile;
+              sessionStorage.setItem(cacheKey, JSON.stringify(kekaProfile));
+              return kekaProfile;
+            }
+          }
+        } catch {
+          // Proxy not running or unreachable — continue smoothly to MS Graph fallback
+        }
+      }
+
+      // 3. Fetch profile and manager info via MS Graph (baseline / fallback when Keka is unavailable)
       try {
         const client: MSGraphClientV3 = await this.context.msGraphClientFactory.getClient('3');
         const userRes = await client.api('/me')

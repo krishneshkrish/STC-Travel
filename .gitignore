@@ -32,3 +32,8 @@ obj
 
 # Styles Generated Code
 *.scss.ts
+
+# Local environment secrets
+.env
+.env.*
+!.env.example

@@ -1,5 +1,5 @@
 import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb } from 'pdf-lib';
-import { ITravelRequest } from './SPService';
+import { ITravelRequest } from './TravelSPService';
 
 export interface ITravelFormFieldMapping {
   readonly tourApproval: {

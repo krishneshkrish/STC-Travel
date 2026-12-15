@@ -4,7 +4,7 @@ import { IUserInfo } from '../services/AuthService';
 import { UserRole } from '../services/RoleHelper';
 import { WebPartContext } from '@microsoft/sp-webpart-base';
 import { SPService } from '../services/SPService';
-import { getActiveDevRoleLabel } from '../services/auth';
+import { ALL_DUMMY_ROLES, DummyRoleKey, getDummyRole, setDummyRole } from '../services/dummyAuth';
 
 export interface IAppLayoutProps {
   user: IUserInfo;
@@ -353,7 +353,7 @@ export const AppLayout: React.FC<IAppLayoutProps> = ({ user, activeTab, onTabCha
 
       {/* Dev-only role override banner (stripped from --ship production builds) */}
       {typeof DEBUG !== 'undefined' && DEBUG && process.env.NODE_ENV !== 'production' && (() => {
-        const devRoleLabel = getActiveDevRoleLabel();
+        const devRoleLabel = getDummyRole();
         if (!devRoleLabel) return null;
         return (
           <div
@@ -369,7 +369,30 @@ export const AppLayout: React.FC<IAppLayoutProps> = ({ user, activeTab, onTabCha
               justifyContent: 'space-between'
             }}
           >
-            <span>DEV ROLE: {devRoleLabel}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <span>DEV ROLE: {devRoleLabel}</span>
+              <select
+                value={devRoleLabel}
+                onChange={(e) => {
+                  setDummyRole(e.target.value as DummyRoleKey);
+                  window.location.reload();
+                }}
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  padding: '2px 6px',
+                  borderRadius: '4px',
+                  border: '1px solid #d97706',
+                  backgroundColor: '#fffbeb',
+                  color: '#92400e',
+                  cursor: 'pointer'
+                }}
+              >
+                {ALL_DUMMY_ROLES.map((r) => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+              </select>
+            </div>
             <span style={{ fontWeight: 500, fontSize: '11px' }}>
               UI override only — SharePoint REST calls use your real account
             </span>

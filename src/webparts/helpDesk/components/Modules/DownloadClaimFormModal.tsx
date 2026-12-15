@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { IExpensePayload } from '../../services/ExpenseService';
-import { ITravelRequest } from '../../services/SPService';
+import { ITravelRequest } from '../../services/TravelSPService';
 import { IKekaEmployee } from '../../services/KekaService';
 import { ClaimFormGenerator } from '../../services/ClaimFormGenerator';
 

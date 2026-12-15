@@ -1,5 +1,5 @@
 import { IExpensePayload, IExpenseItem } from './ExpenseService';
-import { ITravelRequest } from './SPService';
+import { ITravelRequest } from './TravelSPService';
 import { IKekaEmployee } from './KekaService';
 
 // Embedded official NeST Digital / STC banner logo as base64 data URI

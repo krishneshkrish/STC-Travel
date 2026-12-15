@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ITravelRequest } from '../../../../services/SPService';
+import { ITravelRequest } from '../../../../services/TravelSPService';
 import {
   ITravelTransactionItem,
   getEffectiveTypeOfTravel,
@@ -268,8 +268,8 @@ export const TravelStatusTimeline: React.FC<ITravelStatusTimelineProps> = ({
                     boxShadow: isDone
                       ? '0 0 0 1.5px #16a34a'
                       : isCurrent
-                      ? '0 0 0 3px #bfdbfe'
-                      : '0 0 0 1.5px #cbd5e1',
+                        ? '0 0 0 3px #bfdbfe'
+                        : '0 0 0 1.5px #cbd5e1',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',

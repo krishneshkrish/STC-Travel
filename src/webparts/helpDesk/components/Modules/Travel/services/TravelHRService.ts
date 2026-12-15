@@ -1,6 +1,6 @@
 import { WebPartContext } from '@microsoft/sp-webpart-base';
 import { SPHttpClient, ISPHttpClientOptions } from '@microsoft/sp-http';
-import { SPService, ITravelRequest } from '../../../../services/SPService';
+import { TravelSPService, ITravelRequest } from '../../../../services/TravelSPService';
 import {
   ITravelAttachment,
   ITravelAuditEntry,
@@ -54,12 +54,12 @@ interface IOptionalColumnInfo {
  */
 export class TravelHRService {
   private context: WebPartContext;
-  private spService: SPService;
+  private spService: TravelSPService;
   private cachedOptionalCols: IOptionalColumnInfo | null = null;
 
   constructor(context: WebPartContext) {
     this.context = context;
-    this.spService = new SPService(context);
+    this.spService = new TravelSPService(context);
   }
 
   public async loadAllTravelRequests(userEmail?: string): Promise<ITravelRequest[]> {

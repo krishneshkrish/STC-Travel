@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { WebPartContext } from '@microsoft/sp-webpart-base';
 import { IUserInfo } from '../../../../services/AuthService';
-import { ITravelRequest } from '../../../../services/SPService';
+import { ITravelRequest } from '../../../../services/TravelSPService';
 import { TravelHRService } from '../services/TravelHRService';
 import {
   ITravelAttachment,

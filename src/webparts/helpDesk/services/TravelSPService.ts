@@ -48,6 +48,16 @@ export interface ITravelRequest {
   travelType?: string;
   project?: string;
   justification?: string;
+  hrDocuments?: string;
+  auditTrail?: string;
+  originalAnticipatedCost?: number;
+  totalCost?: number;
+  originalAdvanceAmount?: number;
+  raisedMode?: string;
+  onBehalfEmployee?: string;
+  groupEmployees?: string;
+  visibleInTravelDesk?: boolean;
+  typeOfTravel?: string;
 }
 
 export interface ITravelRequestInput {
@@ -1097,7 +1107,7 @@ export class TravelSPService {
     assignCol(fieldMap.modeOfTransport, travelData.modeOfTransport || 'Flight');
     if (travelData.travelClass) assignCol(fieldMap.travelClass, travelData.travelClass);
     assignCol(fieldMap.destination, travelData.destination || '');
-    
+
     if (travelData.departureDate) {
       try {
         assignCol(fieldMap.departureDate, new Date(travelData.departureDate).toISOString());
@@ -1129,7 +1139,7 @@ export class TravelSPService {
     assignCol(fieldMap.du, travelData.du || '');
     assignCol(fieldMap.businessUnit, travelData.businessUnit || '');
     assignCol(fieldMap.reportingManager, travelData.reportingManager || '');
-    
+
     assignBoolCol(fieldMap.travelAdvanceRequired, travelData.travelAdvanceRequired, false);
 
     if (fieldMap.advanceAmount && fieldMap.advanceAmount !== fieldMap.travelAdvanceRequired && travelData.advanceAmount !== undefined && travelData.advanceAmount !== null) {

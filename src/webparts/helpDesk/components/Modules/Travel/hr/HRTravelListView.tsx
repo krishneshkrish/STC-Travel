@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ITravelRequest } from '../../../../services/SPService';
+import { ITravelRequest } from '../../../../services/TravelSPService';
 import {
   TravelWorkflowStatus,
   getEffectiveTypeOfTravel,

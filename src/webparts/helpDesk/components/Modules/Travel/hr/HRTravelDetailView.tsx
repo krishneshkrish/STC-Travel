@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { IUserInfo } from '../../../../services/AuthService';
-import { ITravelRequest } from '../../../../services/SPService';
+import { ITravelRequest } from '../../../../services/TravelSPService';
 import { UserRole } from '../../../../services/RoleHelper';
 import {
   ITravelAttachment,
@@ -572,8 +572,8 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
                     {isSubmittingAction
                       ? 'Submitting...'
                       : queuedFiles.length > 0
-                      ? '✓ Upload Doc & Forward to Finance'
-                      : '✓ Approve & Forward to Finance'}
+                        ? '✓ Upload Doc & Forward to Finance'
+                        : '✓ Approve & Forward to Finance'}
                   </button>
 
                   <button

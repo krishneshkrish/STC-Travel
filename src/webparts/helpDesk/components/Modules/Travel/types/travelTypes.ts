@@ -1,4 +1,4 @@
-import { ITravelRequest } from '../../../../services/SPService';
+import { ITravelRequest } from '../../../../services/TravelSPService';
 
 export const TravelWorkflowStatus = {
   PendingReportingManager: 'Pending Reporting Manager',

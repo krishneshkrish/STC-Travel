@@ -1,6 +1,7 @@
-﻿import * as React from 'react';
+import * as React from 'react';
 import { IHelpDeskProps } from './IHelpDeskProps';
 import { AuthService, IUserInfo } from '../services/AuthService';
+import { DummyAuthService } from '../services/dummyAuth';
 import { LoadingScreen } from './LoadingScreen';
 import { AppLayout } from './AppLayout';
 import { UserRole } from '../services/RoleHelper';
@@ -37,7 +38,8 @@ export default function HelpDesk(props: IHelpDeskProps): React.ReactElement {
   React.useEffect(() => {
     const fetchUser = async (): Promise<void> => {
       try {
-        const authService = new AuthService(props.context);
+        const isLocalDev = typeof DEBUG !== 'undefined' && DEBUG && process.env.NODE_ENV !== 'production';
+        const authService = isLocalDev ? new DummyAuthService(props.context) : new AuthService(props.context);
         const userInfo = await authService.getCurrentUserInfo();
         setUser(userInfo);
       } catch (error) {

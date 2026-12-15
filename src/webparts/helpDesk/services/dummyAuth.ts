@@ -1,0 +1,164 @@
+import { WebPartContext } from '@microsoft/sp-webpart-base';
+import { IUserInfo } from './AuthService';
+import { RoleHelper, UserRole } from './RoleHelper';
+
+export const DUMMY_ROLE_STORAGE_KEY = 'stc_dummy_role';
+
+export type DummyRoleKey =
+  | 'SuperAdmin'
+  | 'PurchaseAdmin'
+  | 'ServiceDeskAgent'
+  | 'PurchasePerson'
+  | 'PurchaseRequester'
+  | 'TravelPerson'
+  | 'FinanceTeam'
+  | 'HR'
+  | 'ProjectManager'
+  | 'ReportingManager'
+  | 'EndUser';
+
+interface IDummyRoleConfig {
+  groups: string[];
+  displayName: string;
+  email: string;
+  department?: string;
+}
+
+const DUMMY_ROLE_CONFIG: Record<DummyRoleKey, IDummyRoleConfig> = {
+  SuperAdmin: {
+    groups: ['STC_HelpDesk_Admins'],
+    displayName: 'Local Super Admin',
+    email: 'admin.tester@nestgroup.net',
+    department: 'Administration'
+  },
+  PurchaseAdmin: {
+    groups: ['STC_HelpDesk_Admin_Head'],
+    displayName: 'Local Admin Head',
+    email: 'adminhead.tester@nestgroup.net',
+    department: 'Administration'
+  },
+  ServiceDeskAgent: {
+    groups: ['STC_HelpDesk_Agents'],
+    displayName: 'Local Service Desk Agent',
+    email: 'agent.tester@nestgroup.net',
+    department: 'IT Support'
+  },
+  PurchasePerson: {
+    groups: ['STC_HelpDesk_PurchasePersons'],
+    displayName: 'Local Purchase Person',
+    email: 'purchase.tester@nestgroup.net',
+    department: 'Procurement'
+  },
+  PurchaseRequester: {
+    groups: ['STC_HelpDesk_EndUsers_PurchaseRequester'],
+    displayName: 'Local Purchase Requester',
+    email: 'pr.requester@nestgroup.net',
+    department: 'Engineering'
+  },
+  TravelPerson: {
+    groups: ['STC_HelpDesk_TravelPersons'],
+    displayName: 'Local Travel Desk',
+    email: 'travel.tester@nestgroup.net',
+    department: 'Travel Desk'
+  },
+  FinanceTeam: {
+    groups: ['STC_HelpDesk_FinanceTeam'],
+    displayName: 'Local Finance Team',
+    email: 'finance.tester@nestgroup.net',
+    department: 'Finance'
+  },
+  HR: {
+    groups: ['STC_HelpDesk_HR', 'STC_HelpDesk_EndUsers'],
+    displayName: 'Local HR Tester',
+    email: 'hr.tester@nestgroup.net',
+    department: 'HR'
+  },
+  ProjectManager: {
+    groups: ['STC_HelpDesk_ProjectManagers', 'STC_HelpDesk_EndUsers'],
+    displayName: 'Local Project Manager',
+    email: 'pm.tester@nestgroup.net',
+    department: 'Project Management'
+  },
+  ReportingManager: {
+    groups: ['STC_HelpDesk_ReportingManagers', 'STC_HelpDesk_EndUsers'],
+    displayName: 'Local Reporting Manager',
+    email: 'rm.tester@nestgroup.net',
+    department: 'Management'
+  },
+  EndUser: {
+    groups: ['STC_HelpDesk_EndUsers'],
+    displayName: 'Local End User',
+    email: 'enduser.tester@nestgroup.net',
+    department: 'General'
+  }
+};
+
+// Default to Admin level (SuperAdmin) for local testing
+let activeDummyRole: DummyRoleKey = 'SuperAdmin';
+
+export const setDummyRole = (role: DummyRoleKey): void => {
+  activeDummyRole = role;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(DUMMY_ROLE_STORAGE_KEY, role);
+    }
+  } catch {
+    // ignore storage errors
+  }
+};
+
+export const getDummyRole = (): DummyRoleKey => {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const stored = window.localStorage.getItem(DUMMY_ROLE_STORAGE_KEY) as DummyRoleKey | null;
+      if (stored && DUMMY_ROLE_CONFIG[stored]) {
+        return stored;
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return activeDummyRole;
+};
+
+export const getDummyUserInfo = (
+  displayNameOverride?: string,
+  emailOverride?: string
+): IUserInfo => {
+  const roleKey = getDummyRole();
+  const config = DUMMY_ROLE_CONFIG[roleKey] || DUMMY_ROLE_CONFIG.SuperAdmin;
+  const role: UserRole = RoleHelper.determineRole(config.groups);
+
+  return {
+    displayName: displayNameOverride || config.displayName,
+    email: emailOverride || config.email,
+    groups: config.groups,
+    role,
+    department: config.department
+  };
+};
+
+/**
+ * Drop-in local testing replacement for AuthService (does not modify AuthService.ts, auth.ts, or RoleHelper.ts).
+ */
+export class DummyAuthService {
+  private context: WebPartContext;
+
+  constructor(context: WebPartContext) {
+    this.context = context;
+  }
+
+  public async getCurrentUserInfo(): Promise<IUserInfo> {
+    const roleKey = getDummyRole();
+    const config = DUMMY_ROLE_CONFIG[roleKey] || DUMMY_ROLE_CONFIG.SuperAdmin;
+    const displayName = this.context?.pageContext?.user?.displayName || config.displayName;
+    const email =
+      this.context?.pageContext?.user?.email ||
+      this.context?.pageContext?.user?.loginName ||
+      config.email;
+
+    const userInfo = getDummyUserInfo(displayName, email);
+    console.warn(`[DummyAuthService] Active dummy role: ${roleKey} -> ${userInfo.role} (${userInfo.groups.join(', ')})`);
+    return userInfo;
+  }
+}

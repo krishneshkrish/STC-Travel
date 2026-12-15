@@ -1,0 +1,203 @@
+import * as React from 'react';
+import { WebPartContext } from '@microsoft/sp-webpart-base';
+import { ITravelRoleActionProps } from './TravelRoleActionRegistry';
+import {
+  isHrRequired,
+  RM_REJECT_REQUIRES_REASON,
+  TRAVEL_STATUS
+} from '../../../constants/travelStatuses';
+import { UserRole } from '../../../services/RoleHelper';
+import { ReportingManagerService } from '../../../services/travel/ReportingManagerService';
+import styles from './travel.module.scss';
+
+export interface IReportingManagerPanelProps extends ITravelRoleActionProps {
+  context: WebPartContext;
+}
+
+export const ReportingManagerPanel: React.FC<IReportingManagerPanelProps> = ({
+  request,
+  currentUser,
+  context,
+  onChanged
+}) => {
+  const [anticipatedCost, setAnticipatedCost] = React.useState<string>(
+    String(request.anticipatedCost || 0)
+  );
+  const [advanceAmount, setAdvanceAmount] = React.useState<string>(
+    String(request.advanceAmount || 0)
+  );
+  const [rejectReason, setRejectReason] = React.useState<string>('');
+  const [showRejectBox, setShowRejectBox] = React.useState<boolean>(false);
+  const [submitting, setSubmitting] = React.useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setAnticipatedCost(String(request.anticipatedCost || 0));
+    setAdvanceAmount(String(request.advanceAmount || 0));
+    setErrorMsg(null);
+    setShowRejectBox(false);
+    setRejectReason('');
+  }, [request.id, request.anticipatedCost, request.advanceAmount]);
+
+  if (currentUser.role !== UserRole.ReportingManager) {
+    return null;
+  }
+
+  if (request.status !== TRAVEL_STATUS.PendingReportingManager) {
+    return (
+      <div className={`${styles.alert} ${styles.alertInfo}`}>
+        This request is currently in <strong>{request.status}</strong>. No Reporting Manager
+        action is required.
+      </div>
+    );
+  }
+
+  const hrNeeded = isHrRequired(
+    request.tripType,
+    request.typeOfTravel || request.travelType || 'Business'
+  );
+  const approveLabel = hrNeeded
+    ? 'Approve \u2192 Travel + HR'
+    : 'Approve \u2192 Travel + Finance';
+  const routeHint = hrNeeded
+    ? 'Routes to Travel Desk + HR.'
+    : 'Domestic + Business: HR approval is skipped (routes to Travel Desk + Finance).';
+
+  const handleApprove = async (): Promise<void> => {
+    if (submitting) return;
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      const service = new ReportingManagerService(context);
+      await service.approveTravelAsReportingManager(
+        request.id,
+        {
+          anticipatedCost: parseFloat(anticipatedCost),
+          advanceAmount: parseFloat(advanceAmount)
+        },
+        currentUser
+      );
+      onChanged();
+    } catch (err) {
+      setErrorMsg((err as Error).message || 'Failed to approve request.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleReject = async (): Promise<void> => {
+    if (submitting) return;
+    if (RM_REJECT_REQUIRES_REASON && !rejectReason.trim()) {
+      setErrorMsg('Please enter a rejection reason.');
+      return;
+    }
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      const service = new ReportingManagerService(context);
+      await service.rejectTravelAsReportingManager(request.id, rejectReason, currentUser);
+      onChanged();
+    } catch (err) {
+      setErrorMsg((err as Error).message || 'Failed to reject request.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div>
+      <div className={`${styles.alert} ${styles.alertWarn}`}>
+        <strong>Reporting Manager Action:</strong> Verify Anticipated Travel Cost &amp; Travel
+        Advance Cost (INR). Edit if needed before approving.
+        <div style={{ fontSize: '11px', marginTop: '4px' }}>{routeHint}</div>
+      </div>
+
+      {errorMsg && <div className={`${styles.alert} ${styles.alertError}`}>{errorMsg}</div>}
+
+      <div className={styles.formGrid2}>
+        <div>
+          <label className={styles.formLabel}>
+            Anticipated Travel Cost ({request.currency || 'INR'})
+          </label>
+          <input
+            type="number"
+            className={styles.formControl}
+            value={anticipatedCost}
+            onChange={(e) => setAnticipatedCost(e.target.value)}
+            disabled={submitting}
+          />
+        </div>
+        <div>
+          <label className={styles.formLabel}>Travel Advance Cost (INR)</label>
+          <input
+            type="number"
+            className={styles.formControl}
+            value={advanceAmount}
+            onChange={(e) => setAdvanceAmount(e.target.value)}
+            disabled={submitting}
+          />
+        </div>
+      </div>
+
+      {showRejectBox && (
+        <div style={{ marginBottom: '12px' }}>
+          <label className={styles.formLabel}>
+            Rejection Reason {RM_REJECT_REQUIRES_REASON ? '*' : '(Optional)'}
+          </label>
+          <textarea
+            rows={2}
+            className={styles.formControl}
+            placeholder="Enter reason for rejecting this Travel Request..."
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            disabled={submitting}
+          />
+        </div>
+      )}
+
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className={styles.btnSuccess}
+          onClick={handleApprove}
+          disabled={submitting}
+        >
+          {submitting ? 'Processing...' : approveLabel}
+        </button>
+
+        {!showRejectBox ? (
+          <button
+            type="button"
+            className={styles.btnDanger}
+            onClick={() => setShowRejectBox(true)}
+            disabled={submitting}
+          >
+            Reject
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              className={styles.btnDanger}
+              onClick={handleReject}
+              disabled={submitting}
+            >
+              Confirm Reject
+            </button>
+            <button
+              type="button"
+              className={styles.btnSecondary}
+              onClick={() => {
+                setShowRejectBox(false);
+                setErrorMsg(null);
+              }}
+              disabled={submitting}
+            >
+              Cancel
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};

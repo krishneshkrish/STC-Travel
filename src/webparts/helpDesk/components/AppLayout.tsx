@@ -228,7 +228,14 @@ export const AppLayout: React.FC<IAppLayoutProps> = ({ user, activeTab, onTabCha
     items.push('My Travel Requests');
     items.push('Expense Claims');
 
-    if (user.role !== UserRole.EndUser && user.role !== UserRole.FinanceTeam && user.role !== UserRole.TravelPerson) {
+    if (
+      user.role !== UserRole.EndUser &&
+      user.role !== UserRole.FinanceTeam &&
+      user.role !== UserRole.TravelPerson &&
+      user.role !== UserRole.ReportingManager &&
+      user.role !== UserRole.HR &&
+      user.role !== UserRole.ProjectManager
+    ) {
       items.push('Purchase Requests');
     }
 

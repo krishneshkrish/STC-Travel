@@ -32,6 +32,8 @@ export const Endpoints = {
     TravelMDApproved: 'https://4d4c66181f48eecebf24b6b734cf09.d8.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/01/workflows/5f5282841cb349248555bed80ee2f6a4/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=a7Bdk-FrfYH7ZP_FBOA3sFLyvw8RkT0t67hQbt_Ce0E',
     ExpenseClaim: 'https://4d4c66181f48eecebf24b6b734cf09.d8.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/24/workflows/82939599c2f2451ca3d160772d7d241b/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=JQgSRwttuXwa4fCDReueD5M0QtvE7q7wHFnwXD2aMTU',
     FinanceExpenseApproval: 'https://4d4c66181f48eecebf24b6b734cf09.d8.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/24/workflows/82939599c2f2451ca3d160772d7d241b/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=JQgSRwttuXwa4fCDReueD5M0QtvE7q7wHFnwXD2aMTU',
+    // Paste the Power Automate HTTP trigger URL for HRMS employee/manager/team lookup here
+    KekaLookup: '',
     KekaEmployeeLookupFlow: 'PASTE_FLOW_URL_HERE'
   }
 };

@@ -10,7 +10,13 @@
 
 export const DEV_ROLE_STORAGE_KEY = 'stc_dev_role';
 
-export type DevTestRoleLabel = 'Submitter' | 'TravelDesk' | 'Finance';
+export type DevTestRoleLabel =
+  | 'Submitter'
+  | 'TravelDesk'
+  | 'Finance'
+  | 'ReportingManager'
+  | 'HR'
+  | 'ProjectManager';
 
 const DEV_ROLE_TO_ENTRA_GROUP: {
   [normalizedKey: string]: { label: DevTestRoleLabel; group: string };
@@ -24,7 +30,14 @@ const DEV_ROLE_TO_ENTRA_GROUP: {
   'travel person': { label: 'TravelDesk', group: 'STC_HelpDesk_TravelPersons' },
   finance: { label: 'Finance', group: 'STC_HelpDesk_FinanceTeam' },
   financeteam: { label: 'Finance', group: 'STC_HelpDesk_FinanceTeam' },
-  'finance team': { label: 'Finance', group: 'STC_HelpDesk_FinanceTeam' }
+  'finance team': { label: 'Finance', group: 'STC_HelpDesk_FinanceTeam' },
+  reportingmanager: { label: 'ReportingManager', group: 'STC_HelpDesk_ReportingManagers' },
+  'reporting manager': { label: 'ReportingManager', group: 'STC_HelpDesk_ReportingManagers' },
+  rm: { label: 'ReportingManager', group: 'STC_HelpDesk_ReportingManagers' },
+  hr: { label: 'HR', group: 'STC_HelpDesk_HR' },
+  projectmanager: { label: 'ProjectManager', group: 'STC_HelpDesk_ProjectManagers' },
+  'project manager': { label: 'ProjectManager', group: 'STC_HelpDesk_ProjectManagers' },
+  pm: { label: 'ProjectManager', group: 'STC_HelpDesk_ProjectManagers' }
 };
 
 export const isDevOverrideAllowed = (): boolean =>

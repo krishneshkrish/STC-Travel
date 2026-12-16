@@ -12,6 +12,7 @@ import { DirectorySource } from '../../../types/directory';
 import { EmployeeDirectoryService } from '../../../services/directory/EmployeeDirectoryService';
 import { mapProfileToTravelColumns } from '../../../services/directory/EmployeeDirectoryMapper';
 import { IProjectData } from '../../../services/TravelSPService';
+import { LocationAutocomplete } from '../LocationAutocomplete';
 import {
   GraphTeamMemberProvider,
   GroupTravelService
@@ -512,25 +513,32 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
             <label className={styles.formLabel}>Travel Class</label>
             <input
               className={styles.formControl}
+              placeholder="e.g. Economy, 2AC, Sleeper"
               value={travelClass}
               onChange={(e) => setTravelClass(e.target.value)}
             />
           </div>
           <div>
             <label className={styles.formLabel}>Origin *</label>
-            <input
+            <LocationAutocomplete
               className={styles.formControl}
+              placeholder="e.g. Kochi, Kerala"
               value={origin}
-              onChange={(e) => setOrigin(e.target.value)}
+              onChange={setOrigin}
+              countrycodes={tripType === 'International' ? '' : 'in'}
               required
             />
           </div>
           <div>
             <label className={styles.formLabel}>Destination *</label>
-            <input
+            <LocationAutocomplete
               className={styles.formControl}
+              placeholder={
+                tripType === 'International' ? 'e.g. Munich, Germany' : 'e.g. Bengaluru, Karnataka'
+              }
               value={destination}
-              onChange={(e) => setDestination(e.target.value)}
+              onChange={setDestination}
+              countrycodes={tripType === 'International' ? '' : 'in'}
               required
             />
           </div>
@@ -650,6 +658,7 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
           <textarea
             rows={2}
             className={styles.formControl}
+            placeholder="Describe the business purpose of this travel..."
             value={purpose}
             onChange={(e) => setPurpose(e.target.value)}
             required
@@ -664,6 +673,7 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
             <input
               type="number"
               className={styles.formControl}
+              placeholder="e.g. 24000"
               value={anticipatedCost}
               onChange={(e) => setAnticipatedCost(e.target.value)}
               required
@@ -690,6 +700,7 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
                 <input
                   type="number"
                   className={styles.formControl}
+                  placeholder="e.g. 3500"
                   value={totalCost}
                   onChange={(e) => setTotalCost(e.target.value)}
                   required
@@ -735,6 +746,7 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
                 type="number"
                 className={styles.formControl}
                 style={{ maxWidth: '240px' }}
+                placeholder="e.g. 5000"
                 value={advanceAmount}
                 onChange={(e) => setAdvanceAmount(e.target.value)}
               />

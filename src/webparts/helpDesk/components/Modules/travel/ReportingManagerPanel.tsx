@@ -122,6 +122,7 @@ export const ReportingManagerPanel: React.FC<IReportingManagerPanelProps> = ({
           <input
             type="number"
             className={styles.formControl}
+            placeholder="Enter anticipated cost"
             value={anticipatedCost}
             onChange={(e) => setAnticipatedCost(e.target.value)}
             disabled={submitting}
@@ -132,6 +133,7 @@ export const ReportingManagerPanel: React.FC<IReportingManagerPanelProps> = ({
           <input
             type="number"
             className={styles.formControl}
+            placeholder="Enter advance amount"
             value={advanceAmount}
             onChange={(e) => setAdvanceAmount(e.target.value)}
             disabled={submitting}

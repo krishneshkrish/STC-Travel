@@ -24,7 +24,7 @@ export interface ITeamMemberProvider {
  * Extended Travel Request model with revamped fields from BRD v1.1.
  * Extends the existing ITravelRequest interface so legacy consumers remain compatible.
  */
-export interface ITravelRequestExt extends ITravelRequest {
+export interface ITravelRequestExt extends Omit<ITravelRequest, 'hrDocuments' | 'groupEmployees'> {
   typeOfTravel: TypeOfTravel | string;
   totalCost?: number;
   originalAnticipatedCost?: number;

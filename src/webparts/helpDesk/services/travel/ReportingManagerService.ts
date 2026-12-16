@@ -3,7 +3,7 @@ import { WebPartContext } from '@microsoft/sp-webpart-base';
 import { SPHttpClient } from '@microsoft/sp-http';
 import { TravelSPService, ITravelRequest } from '../TravelSPService';
 import { IUserInfo } from '../AuthService';
-import { ITravelRequestExt } from '../../types/travel';
+import { IGroupEmployee, ITravelRequestExt } from '../../types/travel';
 import {
   buildReportingManagerApprovalPayload,
   buildReportingManagerRejectionPayload,
@@ -24,10 +24,19 @@ const LOCAL_EXT_STORAGE_KEY = 'helpdesk_travel_ext_cache';
 
 export function toTravelRequestExt(base: ITravelRequest & Record<string, any>): ITravelRequestExt {
   const localMeta = readLocalExtMeta(base.id);
-  let parsedGroup = base.groupEmployees;
-  if (typeof base.GroupEmployees === 'string') {
+  let parsedGroup: IGroupEmployee[] | undefined = Array.isArray(base.groupEmployees)
+    ? base.groupEmployees
+    : undefined;
+  const rawGroupStr =
+    typeof base.GroupEmployees === 'string'
+      ? base.GroupEmployees
+      : typeof base.groupEmployees === 'string'
+      ? base.groupEmployees
+      : undefined;
+  if (rawGroupStr) {
     try {
-      parsedGroup = JSON.parse(base.GroupEmployees);
+      const parsed = JSON.parse(rawGroupStr);
+      if (Array.isArray(parsed)) parsedGroup = parsed;
     } catch {
       parsedGroup = [];
     }
@@ -59,7 +68,14 @@ export function toTravelRequestExt(base: ITravelRequest & Record<string, any>): 
         : base.OriginalAdvanceAmount !== undefined
         ? Number(base.OriginalAdvanceAmount)
         : localMeta?.originalAdvanceAmount,
-    hrDocuments: Array.isArray(base.hrDocuments) ? base.hrDocuments : localMeta?.hrDocuments || [],
+    hrDocuments: Array.isArray(base.hrDocuments)
+      ? base.hrDocuments
+      : typeof base.hrDocuments === 'string' && base.hrDocuments.trim()
+      ? base.hrDocuments
+          .split(',')
+          .map((d: string) => d.trim())
+          .filter(Boolean)
+      : localMeta?.hrDocuments || [],
     visibleInTravelDesk:
       typeof base.visibleInTravelDesk === 'boolean'
         ? base.visibleInTravelDesk

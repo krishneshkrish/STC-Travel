@@ -48,6 +48,16 @@ export interface ITravelRequest {
   travelType?: string;
   project?: string;
   justification?: string;
+  hrDocuments?: string;
+  auditTrail?: string;
+  originalAnticipatedCost?: number;
+  totalCost?: number;
+  originalAdvanceAmount?: number;
+  raisedMode?: string;
+  onBehalfEmployee?: string;
+  groupEmployees?: string;
+  visibleInTravelDesk?: boolean;
+  typeOfTravel?: string;
 }
 
 export interface ITravelRequestInput {
@@ -81,6 +91,7 @@ export interface ITravelRequestInput {
   employeeId?: string;
   designation?: string;
   travelType?: string;
+  typeOfTravel?: string;
   origin?: string;
   project?: string;
   justification?: string;
@@ -459,6 +470,7 @@ export class TravelSPService {
         assignIfFound('travelNumber', ['TravelRequestNo', 'TravelNumber', 'TravelId', 'TravelRef']);
         assignIfFound('requestedBy', ['RequestedBy', 'EmployeeName', 'RequesterName', 'Name']);
         assignIfFound('tripType', ['TripType', 'Trip']);
+        assignIfFound('typeOfTravel', ['TypeOfTravel']);
         assignIfFound('travelType', ['TypeOfTravel', 'Type of Travel', 'TypeofTravel', 'Type_x0020_of_x0020_Travel', 'TravelType']);
         assignIfFound('modeOfTransport', ['Mode of Transport', 'ModeofTransport', 'Mode_x0020_of_x0020_Transport', 'TransportMode']);
         assignIfFound('travelClass', ['Class/Category', 'Class_x002f_Category', 'Class', 'Category']);
@@ -771,6 +783,7 @@ export class TravelSPService {
       const tNum = String(item.field_1 || item.Title || defaultTravelNum).trim();
       const reqBy = String(item.field_2 || (item.Author && item.Author.Title) || 'Employee').trim();
       const tType = String(item.field_3 || 'Domestic').trim();
+      const typeOfTravel = String(item.TypeOfTravel || '').trim();
       const mode = String(item.field_4 || 'Flight').trim();
       const trClass = item.field_5 ? String(item.field_5).trim() : 'Economy';
       const dest = String(item.field_6 || '').trim();
@@ -865,6 +878,7 @@ export class TravelSPService {
         employeeId: '',
         designation: String(item.Designation || item.designation || item.jobTitle || '').trim(),
         tripType: tType,
+        typeOfTravel: typeOfTravel,
         travelType: travelTypeStr || undefined,
         origin: originStr || undefined,
         modeOfTransport: mode,
@@ -919,6 +933,7 @@ export class TravelSPService {
     const reqBy = getVal(item, [fieldMap.requestedBy, 'RequestedBy', 'EmployeeName', 'RequesterName']) || (item.Author && item.Author.Title) || 'Employee';
     const repMgr = getVal(item, [fieldMap.reportingManager, 'Reportingmanager', 'Reporting manager', 'Manager']) || '';
     const tType = getVal(item, [fieldMap.tripType, 'TripType']) || 'Domestic';
+    const typeOfTravel = String(getVal(item, [fieldMap.typeOfTravel, 'TypeOfTravel']) || '').trim();
     const mode = getVal(item, [fieldMap.modeOfTransport, 'ModeofTransport', 'Mode of Transport']) || 'Flight';
     const dest = getVal(item, [fieldMap.destination, 'Destination']) || '';
     const depDateRaw = getVal(item, [fieldMap.departureDate, 'DepartureDate', 'FromDate']);
@@ -1025,6 +1040,7 @@ export class TravelSPService {
       employeeId: (fieldMap.employeeId && item[fieldMap.employeeId]) || '',
       designation: getVal(item, ['Designation', 'JobTitle', 'Role', 'designation']) || '',
       tripType: tType,
+      typeOfTravel: typeOfTravel,
       travelType: fallbackTravelType || undefined,
       origin: fallbackOrigin || undefined,
       modeOfTransport: mode,
@@ -1164,8 +1180,9 @@ export class TravelSPService {
     assignCol(fieldMap.travelNumber, travelNumberValue);
     assignCol(fieldMap.requestedBy, travelData.requestedBy || travelData.employeeName || this.context.pageContext.user.displayName || '');
     assignCol(fieldMap.tripType, travelData.tripType || 'Domestic');
-    if (travelData.travelType) {
-      assignCol(fieldMap.travelType || 'TypeOfTravel', travelData.travelType);
+    const travelTypeValue = travelData.typeOfTravel || travelData.travelType;
+    if (travelTypeValue) {
+      assignCol(fieldMap.typeOfTravel || fieldMap.travelType || 'TypeOfTravel', travelTypeValue);
     }
     assignCol(fieldMap.modeOfTransport, travelData.modeOfTransport || 'Flight');
     if (travelData.travelClass) assignCol(fieldMap.travelClass, travelData.travelClass);
@@ -1173,7 +1190,7 @@ export class TravelSPService {
       assignCol(fieldMap.origin || 'Origin', travelData.origin);
     }
     assignCol(fieldMap.destination, travelData.destination || '');
-    
+
     if (travelData.departureDate) {
       try {
         assignCol(fieldMap.departureDate, new Date(travelData.departureDate).toISOString());
@@ -1198,7 +1215,7 @@ export class TravelSPService {
     assignCol(fieldMap.du, travelData.du || '');
     assignCol(fieldMap.businessUnit, travelData.businessUnit || '');
     assignCol(fieldMap.reportingManager, travelData.reportingManager || '');
-    
+
     assignBoolCol(fieldMap.travelAdvanceRequired, travelData.travelAdvanceRequired, false);
 
     if (
@@ -1674,7 +1691,10 @@ export class TravelSPService {
     };
 
     if (travelData.tripType) assignCol(fieldMap.tripType, travelData.tripType);
-    if (travelData.travelType) assignCol(fieldMap.travelType, travelData.travelType);
+    const travelTypeValue = travelData.typeOfTravel || travelData.travelType;
+    if (travelTypeValue) {
+      assignCol(fieldMap.typeOfTravel || fieldMap.travelType || 'TypeOfTravel', travelTypeValue);
+    }
     if (travelData.modeOfTransport) assignCol(fieldMap.modeOfTransport, travelData.modeOfTransport);
     if (travelData.travelClass) assignCol(fieldMap.travelClass, travelData.travelClass);
     if (travelData.origin) assignCol(fieldMap.origin, travelData.origin);

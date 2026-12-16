@@ -103,8 +103,8 @@ export const StatusTimeline: React.FC<IStatusTimelineProps> = ({
       ? [
           {
             key: TRAVEL_STATUS.PendingHRReview,
-            title: 'Travel Desk + HR Review',
-            desc: 'Visible in Travel Desk; HR uploads supporting documents',
+            title: 'HR Review',
+            desc: 'HR reviews and uploads supporting documents',
             state: resolveState(2),
             timestamp: findAuditTime(audit, TRAVEL_STATUS.PendingFinanceReview)
           }
@@ -115,7 +115,7 @@ export const StatusTimeline: React.FC<IStatusTimelineProps> = ({
       title: 'Finance Team',
       desc: hrRequired
         ? 'Verify cost, advance & HR documents'
-        : 'Visible in Travel Desk; Finance verifies cost & advance',
+        : 'Verify cost & advance',
       state: resolveState(3),
       timestamp: findAuditTime(audit, TRAVEL_STATUS.PendingPurchaseAdmin)
     },

@@ -1,5 +1,4 @@
 import { WebPartContext } from '@microsoft/sp-webpart-base';
-import { MSGraphClientV3 } from '@microsoft/sp-http';
 import { IUserInfo } from './AuthService';
 import { RoleHelper, UserRole } from './RoleHelper';
 
@@ -193,33 +192,14 @@ export class DummyAuthService {
   public async getCurrentUserInfo(): Promise<IUserInfo> {
     const roleKey = getDummyRole();
     const config = DUMMY_ROLE_CONFIG[roleKey] || DUMMY_ROLE_CONFIG.SuperAdmin;
-    let displayName = this.context?.pageContext?.user?.displayName || config.displayName;
-    let email =
+    const displayName = this.context?.pageContext?.user?.displayName || config.displayName;
+    const email =
       this.context?.pageContext?.user?.email ||
       this.context?.pageContext?.user?.loginName ||
       config.email;
 
-    // When testing as ReportingManager, impersonate the current user's actual Graph manager (/me/manager)
-    if (roleKey === 'ReportingManager' && this.context && this.context.msGraphClientFactory) {
-      try {
-        const client: MSGraphClientV3 = await this.context.msGraphClientFactory.getClient('3');
-        const mgr = await client
-          .api('/me/manager')
-          .select('id,displayName,mail,userPrincipalName')
-          .get();
-        if (mgr && (mgr.displayName || mgr.mail || mgr.userPrincipalName)) {
-          displayName = mgr.displayName || displayName;
-          email = (mgr.mail || mgr.userPrincipalName || email).toLowerCase().trim();
-        }
-      } catch (err) {
-        console.warn('[DummyAuthService] Graph /me/manager unavailable, using fallback identity:', err);
-      }
-    }
-
     const userInfo = getDummyUserInfo(displayName, email);
-    console.warn(
-      `[DummyAuthService] Active dummy role: ${roleKey} -> ${userInfo.role} (${userInfo.displayName} <${userInfo.email}>)`
-    );
+    console.warn(`[DummyAuthService] Active dummy role: ${roleKey} -> ${userInfo.role} (${userInfo.groups.join(', ')})`);
     return userInfo;
   }
 }

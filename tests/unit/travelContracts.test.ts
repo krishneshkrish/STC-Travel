@@ -1,8 +1,11 @@
 import * as assert from 'assert';
 import {
+  getInitialTravelStatus,
   getNextStatusAfterReportingManager,
   isHrRequired,
-  TRAVEL_STATUS
+  MANAGER_RAISED_SKIPS_RM_STEP,
+  TRAVEL_STATUS,
+  wasReportingManagerStepSkipped
 } from '../../src/webparts/helpDesk/constants/travelStatuses';
 import { appendAuditEntry, parseAuditTrail } from '../../src/webparts/helpDesk/services/AuditTrailHelper';
 import {
@@ -153,5 +156,78 @@ assert.strictEqual(
   ),
   true
 );
+
+// 6. CR-1: getInitialTravelStatus (all 16 combinations: 4 raisers x 2 TripTypes x 2 TypeOfTravel)
+assert.strictEqual(MANAGER_RAISED_SKIPS_RM_STEP, true);
+
+const cr1Cases: Array<{
+  role: string;
+  tripType: 'Domestic' | 'International';
+  typeOfTravel: 'Business' | 'Deputation';
+  expected: string;
+}> = [
+  // EndUser -> always Pending Reporting Manager
+  { role: UserRole.EndUser, tripType: 'Domestic', typeOfTravel: 'Business', expected: TRAVEL_STATUS.PendingReportingManager },
+  { role: UserRole.EndUser, tripType: 'Domestic', typeOfTravel: 'Deputation', expected: TRAVEL_STATUS.PendingReportingManager },
+  { role: UserRole.EndUser, tripType: 'International', typeOfTravel: 'Business', expected: TRAVEL_STATUS.PendingReportingManager },
+  { role: UserRole.EndUser, tripType: 'International', typeOfTravel: 'Deputation', expected: TRAVEL_STATUS.PendingReportingManager },
+  // TravelPerson (On-Behalf) -> always Pending Reporting Manager
+  { role: UserRole.TravelPerson, tripType: 'Domestic', typeOfTravel: 'Business', expected: TRAVEL_STATUS.PendingReportingManager },
+  { role: UserRole.TravelPerson, tripType: 'Domestic', typeOfTravel: 'Deputation', expected: TRAVEL_STATUS.PendingReportingManager },
+  { role: UserRole.TravelPerson, tripType: 'International', typeOfTravel: 'Business', expected: TRAVEL_STATUS.PendingReportingManager },
+  { role: UserRole.TravelPerson, tripType: 'International', typeOfTravel: 'Deputation', expected: TRAVEL_STATUS.PendingReportingManager },
+  // ReportingManager -> skips RM step (Finance for Domestic+Business, HR otherwise)
+  { role: UserRole.ReportingManager, tripType: 'Domestic', typeOfTravel: 'Business', expected: TRAVEL_STATUS.PendingFinanceReview },
+  { role: UserRole.ReportingManager, tripType: 'Domestic', typeOfTravel: 'Deputation', expected: TRAVEL_STATUS.PendingHRReview },
+  { role: UserRole.ReportingManager, tripType: 'International', typeOfTravel: 'Business', expected: TRAVEL_STATUS.PendingHRReview },
+  { role: UserRole.ReportingManager, tripType: 'International', typeOfTravel: 'Deputation', expected: TRAVEL_STATUS.PendingHRReview },
+  // ProjectManager -> skips RM step (Finance for Domestic+Business, HR otherwise)
+  { role: UserRole.ProjectManager, tripType: 'Domestic', typeOfTravel: 'Business', expected: TRAVEL_STATUS.PendingFinanceReview },
+  { role: UserRole.ProjectManager, tripType: 'Domestic', typeOfTravel: 'Deputation', expected: TRAVEL_STATUS.PendingHRReview },
+  { role: UserRole.ProjectManager, tripType: 'International', typeOfTravel: 'Business', expected: TRAVEL_STATUS.PendingHRReview },
+  { role: UserRole.ProjectManager, tripType: 'International', typeOfTravel: 'Deputation', expected: TRAVEL_STATUS.PendingHRReview }
+];
+
+for (const tc of cr1Cases) {
+  assert.strictEqual(
+    getInitialTravelStatus({
+      raisedByRole: tc.role,
+      tripType: tc.tripType,
+      typeOfTravel: tc.typeOfTravel
+    }),
+    tc.expected
+  );
+  // When rollback flag is false, every combination returns Pending Reporting Manager
+  assert.strictEqual(
+    getInitialTravelStatus({
+      raisedByRole: tc.role,
+      tripType: tc.tripType,
+      typeOfTravel: tc.typeOfTravel,
+      skipsRmStep: false
+    }),
+    TRAVEL_STATUS.PendingReportingManager
+  );
+}
+
+// 7. CR-1: wasReportingManagerStepSkipped & self-approval guard
+const skippedAudit = parseAuditTrail(
+  appendAuditEntry(null, {
+    actorName: 'PM User',
+    actorEmail: 'pm@helpdesk.local',
+    actorRole: UserRole.ProjectManager,
+    action: 'Reporting Manager step skipped: request raised by a Project Manager (Group)',
+    toStatus: TRAVEL_STATUS.PendingFinanceReview
+  })
+);
+assert.strictEqual(wasReportingManagerStepSkipped(skippedAudit), true);
+assert.strictEqual(wasReportingManagerStepSkipped(parsed), false);
+
+assert.throws(() => {
+  buildReportingManagerApprovalPayload(
+    makeBaseRequest({ authorEmail: 'rm.tester@helpdesk.local', requestedBy: 'Local Reporting Manager' }),
+    {},
+    rmActor
+  );
+}, /Cannot approve your own Travel Request/);
 
 console.log('All Travel contracts unit tests passed!');

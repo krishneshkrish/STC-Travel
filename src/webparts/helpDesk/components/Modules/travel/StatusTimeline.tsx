@@ -1,6 +1,10 @@
 import * as React from 'react';
 import { IAuditEntry } from '../../../services/AuditTrailHelper';
-import { isHrRequired, TRAVEL_STATUS } from '../../../constants/travelStatuses';
+import {
+  isHrRequired,
+  TRAVEL_STATUS,
+  wasReportingManagerStepSkipped
+} from '../../../constants/travelStatuses';
 import styles from './travel.module.scss';
 
 export interface IStatusTimelineProps {
@@ -49,6 +53,7 @@ export const StatusTimeline: React.FC<IStatusTimelineProps> = ({
   }
 
   const hrRequired = isHrRequired(tripType, typeOfTravel);
+  const rmSkipped = wasReportingManagerStepSkipped(audit);
   const isRejected = status === TRAVEL_STATUS.Rejected;
   const isCancelled = status === TRAVEL_STATUS.Cancelled;
 
@@ -81,28 +86,30 @@ export const StatusTimeline: React.FC<IStatusTimelineProps> = ({
       state: 'done',
       timestamp: audit.length > 0 ? new Date(audit[0].timestamp).toLocaleString() : undefined
     },
-    {
-      key: TRAVEL_STATUS.PendingReportingManager,
-      title: 'Reporting Manager',
-      desc: 'Verify / edit Anticipated Cost & Travel Advance Cost',
-      state: resolveState(1),
-      timestamp: findAuditTime(audit, TRAVEL_STATUS.PendingHRReview) ||
-        findAuditTime(audit, TRAVEL_STATUS.PendingFinanceReview)
-    },
-    hrRequired
-      ? {
-          key: TRAVEL_STATUS.PendingHRReview,
-          title: 'Travel Desk + HR Review',
-          desc: 'Visible in Travel Desk; HR uploads supporting documents',
-          state: resolveState(2),
-          timestamp: findAuditTime(audit, TRAVEL_STATUS.PendingFinanceReview)
-        }
-      : {
-          key: 'hr-skipped',
-          title: 'HR Skipped',
-          desc: 'Domestic + Business travel skips HR approval',
-          state: 'skipped'
-        },
+    ...(!rmSkipped
+      ? [
+          {
+            key: TRAVEL_STATUS.PendingReportingManager,
+            title: 'Reporting Manager',
+            desc: 'Verify / edit Anticipated Cost & Travel Advance Cost',
+            state: resolveState(1),
+            timestamp:
+              findAuditTime(audit, TRAVEL_STATUS.PendingHRReview) ||
+              findAuditTime(audit, TRAVEL_STATUS.PendingFinanceReview)
+          }
+        ]
+      : []),
+    ...(hrRequired
+      ? [
+          {
+            key: TRAVEL_STATUS.PendingHRReview,
+            title: 'Travel Desk + HR Review',
+            desc: 'Visible in Travel Desk; HR uploads supporting documents',
+            state: resolveState(2),
+            timestamp: findAuditTime(audit, TRAVEL_STATUS.PendingFinanceReview)
+          }
+        ]
+      : []),
     {
       key: TRAVEL_STATUS.PendingFinanceReview,
       title: 'Finance Team',

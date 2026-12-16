@@ -62,6 +62,18 @@ export function buildReportingManagerApprovalPayload(
     throw new Error('Only users with the Reporting Manager role can approve at this stage.');
   }
 
+  // CR-1 guard: a Reporting Manager cannot approve a request they raised themselves
+  const actorEmail = (actor.email || '').trim().toLowerCase();
+  const actorName = (actor.displayName || '').trim().toLowerCase();
+  const authorEmail = (current.authorEmail || '').trim().toLowerCase();
+  const requestedBy = (current.requestedBy || '').trim().toLowerCase();
+  if (
+    (actorEmail && authorEmail && actorEmail === authorEmail) ||
+    (actorName && requestedBy && requestedBy === actorName)
+  ) {
+    throw new Error('Cannot approve your own Travel Request.');
+  }
+
   if (current.status !== TRAVEL_STATUS.PendingReportingManager) {
     throw new Error(
       `Cannot approve: request status is "${current.status}", expected "${TRAVEL_STATUS.PendingReportingManager}".`

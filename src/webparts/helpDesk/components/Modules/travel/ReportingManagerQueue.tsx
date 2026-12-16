@@ -1,9 +1,14 @@
 import * as React from 'react';
+import { WebPartContext } from '@microsoft/sp-webpart-base';
+import { IUserInfo } from '../../../services/AuthService';
 import { ITravelRequestExt } from '../../../types/travel';
 import { TRAVEL_STATUS } from '../../../constants/travelStatuses';
+import { TravelCreateModal } from './TravelCreateModal';
 import styles from './travel.module.scss';
 
 export interface IReportingManagerQueueProps {
+  user: IUserInfo;
+  context: WebPartContext;
   requests: ITravelRequestExt[];
   loading: boolean;
   onSelectRequest: (request: ITravelRequestExt) => void;
@@ -22,11 +27,14 @@ export function getStatusPillClass(status: string): string {
 }
 
 export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
+  user,
+  context,
   requests,
   loading,
   onSelectRequest,
   onRefresh
 }) => {
+  const [showCreateModal, setShowCreateModal] = React.useState<boolean>(false);
   const [searchQuery, setSearchQuery] = React.useState<string>('');
   const [statusFilter, setStatusFilter] = React.useState<string>(
     TRAVEL_STATUS.PendingReportingManager
@@ -60,9 +68,18 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
             Review and verify Anticipated Travel Cost and Travel Advance Cost before approving.
           </p>
         </div>
-        <button type="button" className={styles.btnSecondary} onClick={onRefresh}>
-          Refresh
-        </button>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={styles.btnPrimary}
+            onClick={() => setShowCreateModal(true)}
+          >
+            + New Travel Request
+          </button>
+          <button type="button" className={styles.btnSecondary} onClick={onRefresh}>
+            Refresh
+          </button>
+        </div>
       </div>
 
       <div className={styles.statsGrid}>
@@ -223,6 +240,19 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
           </div>
         )}
       </div>
+
+      {showCreateModal && (
+        <TravelCreateModal
+          mode="self"
+          user={user}
+          context={context}
+          onClose={() => setShowCreateModal(false)}
+          onCreated={() => {
+            setShowCreateModal(false);
+            onRefresh();
+          }}
+        />
+      )}
     </div>
   );
 };

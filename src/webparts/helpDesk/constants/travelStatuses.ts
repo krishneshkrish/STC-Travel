@@ -21,6 +21,13 @@ export type TypeOfTravel = 'Business' | 'Deputation';
 export type RaisedMode = 'Self' | 'OnBehalf' | 'Group';
 
 /**
+ * CR-1 rollback switch: when true, Travel Requests raised by a Reporting Manager
+ * or Project Manager skip the Reporting Manager step.
+ * Set to false to restore the original behaviour where all requests start at Pending Reporting Manager.
+ */
+export const MANAGER_RAISED_SKIPS_RM_STEP = true;
+
+/**
  * Open Question #1: Whether Reporting Manager must enter a reason when rejecting.
  * Guarded behind a named constant so it can be toggled without refactoring.
  */
@@ -56,4 +63,48 @@ export function getNextStatusAfterReportingManager(
   return isHrRequired(tripType, typeOfTravel)
     ? TRAVEL_STATUS.PendingHRReview
     : TRAVEL_STATUS.PendingFinanceReview;
+}
+
+export function isManagerRaiserRole(role: string): boolean {
+  const normalized = (role || '').trim().toLowerCase();
+  return normalized === 'reporting manager' || normalized === 'project manager';
+}
+
+export interface IInitialTravelStatusInput {
+  raisedByRole: string;
+  tripType: string;
+  typeOfTravel: string;
+  skipsRmStep?: boolean;
+}
+
+/**
+ * Computes the initial status for a newly created Travel Request (CR-1).
+ * Reporting Manager / Project Manager skip the Reporting Manager step when
+ * MANAGER_RAISED_SKIPS_RM_STEP is true (routing to HR or Finance).
+ * End User and Travel Desk (On-Behalf) always start at Pending Reporting Manager.
+ */
+export function getInitialTravelStatus(input: IInitialTravelStatusInput): TravelStatus {
+  const skipEnabled =
+    input.skipsRmStep !== undefined ? input.skipsRmStep : MANAGER_RAISED_SKIPS_RM_STEP;
+
+  if (skipEnabled && isManagerRaiserRole(input.raisedByRole)) {
+    return getNextStatusAfterReportingManager(input.tripType, input.typeOfTravel);
+  }
+
+  return TRAVEL_STATUS.PendingReportingManager;
+}
+
+/**
+ * Reads the creation audit trail to detect whether the Reporting Manager step
+ * was skipped (CR-1) without requiring an extra SharePoint column.
+ */
+export function wasReportingManagerStepSkipped(
+  audit: Array<{ action?: string }> | null | undefined
+): boolean {
+  if (!audit || audit.length === 0) return false;
+  return audit.some(
+    (entry) =>
+      typeof entry.action === 'string' &&
+      entry.action.toLowerCase().indexOf('reporting manager step skipped') !== -1
+  );
 }

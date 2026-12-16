@@ -11,7 +11,10 @@ import { ReportingManagerPanel } from './travel/ReportingManagerPanel';
 import { ReportingManagerQueue } from './travel/ReportingManagerQueue';
 import { ProjectManagerView } from './travel/ProjectManagerView';
 import { TravelDetailView } from './travel/TravelDetailView';
+import { DevTravelModule } from './travel/DevTravelModule';
 import styles from './travel/travel.module.scss';
+
+export { EndUserTravelModule, isTravelApprovedForExpense } from './travel/DevTravelModule';
 
 export interface ITravelModuleProps {
   user: IUserInfo;
@@ -22,7 +25,7 @@ export interface ITravelModuleProps {
 const isLocalDev =
   typeof DEBUG !== 'undefined' && DEBUG && process.env.NODE_ENV !== 'production';
 
-export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context }) => {
+export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNavigate }) => {
   const [activeUser, setActiveUser] = React.useState<IUserInfo>(user);
   const [requests, setRequests] = React.useState<ITravelRequestExt[]>([]);
   const [selectedRequest, setSelectedRequest] = React.useState<ITravelRequestExt | null>(null);
@@ -203,14 +206,7 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context }) =>
           onCreated={() => loadRequests().catch(console.error)}
         />
       ) : (
-        <div className={styles.cardPad}>
-          <h2 className={styles.pageTitle}>Travel Requests</h2>
-          <p className={styles.pageSub}>
-            Role view for <strong>{activeUser.role}</strong> is owned by the parallel Travel team.
-            Switch to <strong>Reporting Manager</strong> or <strong>Project Manager</strong> to
-            test those flows.
-          </p>
-        </div>
+        <DevTravelModule user={activeUser} context={context} onNavigate={onNavigate} />
       )}
     </div>
   );

@@ -91,6 +91,11 @@ export const AdminDashboard: React.FC<IAdminDashboardProps> = ({ user, context, 
               <h3>Travel</h3>
               <p>Submit and track domestic & international travel requests, approvals, and bookings</p>
             </div>
+            <div className={styles.quickActionCard} onClick={() => onNavigate('My Travel Requests')}>
+              <div className={styles.cardIcon}>🧳</div>
+              <h3>My Travel Requests</h3>
+              <p>Raise and manage your own personal travel requests as an End User</p>
+            </div>
             <div className={styles.quickActionCard} onClick={() => onNavigate('Purchase Requests')}>
               <div className={styles.cardIcon}>🛒</div>
               <h3>Purchase Request</h3>

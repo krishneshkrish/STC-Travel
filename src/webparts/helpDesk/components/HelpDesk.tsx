@@ -18,8 +18,30 @@ import { SettingsModule } from './Modules/SettingsModule';
 import { FAQsModule } from './Modules/FAQsModule';
 import { UploadQuoteModule } from './Modules/UploadQuoteModule';
 import { ClosePurchaseModule } from './Modules/ClosePurchaseModule';
-import { TravelModule } from './Modules/TravelModule';
+import { TravelModule, EndUserTravelModule } from './Modules/TravelModule';
 import { ExpenseModule } from './Modules/ExpenseModule';
+
+const resolveInitialTabFromUrl = (): string => {
+  try {
+    if (typeof window === 'undefined') return 'Dashboard';
+    const params = new URLSearchParams(window.location.search || '');
+    const viewParam = (params.get('view') || params.get('tab') || params.get('travelView') || '').toLowerCase().trim();
+    const hash = (window.location.hash || '').toLowerCase().trim();
+    if (
+      viewParam === 'enduser-travel' ||
+      viewParam === 'mytravelrequests' ||
+      viewParam === 'my-travel-requests' ||
+      viewParam === 'my-requests' ||
+      hash === '#enduser-travel' ||
+      hash === '#my-travel-requests'
+    ) {
+      return 'My Travel Requests';
+    }
+  } catch {
+    // ignore URL parsing errors
+  }
+  return 'Dashboard';
+};
 
 interface IExpenseClaimsHubProps {
   user: IUserInfo;
@@ -33,7 +55,7 @@ const ExpenseClaimsHub: React.FC<IExpenseClaimsHubProps> = ({ user, context, onN
 export default function HelpDesk(props: IHelpDeskProps): React.ReactElement {
   const [user, setUser] = React.useState<IUserInfo | null>(null);
   const [loading, setLoading] = React.useState<boolean>(true);
-  const [activeTab, setActiveTab] = React.useState<string>('Dashboard');
+  const [activeTab, setActiveTab] = React.useState<string>(() => resolveInitialTabFromUrl());
 
   React.useEffect(() => {
     const fetchUser = async (): Promise<void> => {
@@ -86,6 +108,10 @@ export default function HelpDesk(props: IHelpDeskProps): React.ReactElement {
         return <EndUserDashboard user={user} context={props.context} onNavigate={setActiveTab} />;
       case 'Tickets / IT Support':
         return <TicketsModule user={user} context={props.context} />;
+      case 'My Travel Requests':
+      case 'EndUserTravel':
+      case 'enduser-travel':
+        return <EndUserTravelModule user={user} context={props.context} onNavigate={setActiveTab} />;
       case 'Travel':
       case 'Travel Requests':
         return <TravelModule user={user} context={props.context} onNavigate={setActiveTab} />;

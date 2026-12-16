@@ -43,6 +43,7 @@ const getNavItemIcon = (item: string, isActive: boolean): React.ReactNode => {
       );
     case 'Travel':
     case 'Travel Requests':
+    case 'My Travel Requests':
       return (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={strokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
           <path d="M22 2L11 13"></path>
@@ -222,8 +223,9 @@ export const AppLayout: React.FC<IAppLayoutProps> = ({ user, activeTab, onTabCha
   const getNavItems = (): string[] => {
     const items = ['Dashboard', 'Tickets / IT Support'];
 
-    // Travel Requests is applicable for every user
+    // Travel Requests & End User My Travel Requests entry point are applicable for every role
     items.push('Travel Requests');
+    items.push('My Travel Requests');
     items.push('Expense Claims');
 
     if (user.role !== UserRole.EndUser && user.role !== UserRole.FinanceTeam && user.role !== UserRole.TravelPerson && user.role !== UserRole.HR) {

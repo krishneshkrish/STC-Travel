@@ -1,4 +1,4 @@
-﻿/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable require-atomic-updates */
 /* eslint-disable max-lines */
 import { WebPartContext } from '@microsoft/sp-webpart-base';
@@ -99,6 +99,8 @@ export interface ITravelRequestInput {
   advanceRequired?: number;
   estimatedCost?: number;
   currency?: string;
+  authorEmail?: string;
+  authorName?: string;
 }
 
 export interface IProjectData {
@@ -389,6 +391,36 @@ export class TravelSPService {
         }
       });
 
+      const findField = (predicates: string[]): string | undefined => {
+        for (let i = 0; i < predicates.length; i++) {
+          const pNorm = predicates[i].toLowerCase().replace(/[\s_x0020/]/g, '');
+          for (let j = 0; j < fields.length; j++) {
+            const f = fields[j];
+            const intName = (f.InternalName || '').toLowerCase().replace(/[\s_x0020/]/g, '');
+            const title = (f.Title || '').toLowerCase().replace(/[\s_x0020/]/g, '');
+            if (intName === pNorm || title === pNorm) return f.InternalName;
+          }
+        }
+        for (let i = 0; i < predicates.length; i++) {
+          const pNorm = predicates[i].toLowerCase().replace(/[\s_x0020/]/g, '');
+          if (pNorm.length < 6 || pNorm === 'advance' || pNorm === 'travel') continue;
+          for (let j = 0; j < fields.length; j++) {
+            const f = fields[j];
+            const intName = (f.InternalName || '').toLowerCase().replace(/[\s_x0020/]/g, '');
+            const title = (f.Title || '').toLowerCase().replace(/[\s_x0020/]/g, '');
+            if (intName.indexOf(pNorm) !== -1 || title.indexOf(pNorm) !== -1) return f.InternalName;
+          }
+        }
+        return undefined;
+      };
+
+      const assignIfFound = (logicalKey: string, predicates: string[]): void => {
+        const foundName = findField(predicates);
+        if (foundName) {
+          map[logicalKey] = foundName;
+        }
+      };
+
       // Detect if this list uses the field_1..field_24 schema from imported Excel
       let hasFieldSchema = false;
       for (let i = 0; i < fields.length; i++) {
@@ -424,6 +456,8 @@ export class TravelSPService {
         map.status = 'field_23';
         map.advanceAmount = 'field_24';
         map.bookingDetails = 'field_24';
+        map.travelType = 'TypeOfTravel';
+        map.origin = 'Origin';
 
         for (let fn = 1; fn <= 24; fn++) {
           const colName = `field_${fn}`;
@@ -433,42 +467,14 @@ export class TravelSPService {
         }
         console.log(`[SPService] Successfully bound field_1..field_24 schema to TravelRequest at ${activeSiteUrl}`);
       } else {
-        const findField = (predicates: string[]): string | undefined => {
-          for (let i = 0; i < predicates.length; i++) {
-            const pNorm = predicates[i].toLowerCase().replace(/[\s_x0020/]/g, '');
-            for (let j = 0; j < fields.length; j++) {
-              const f = fields[j];
-              const intName = (f.InternalName || '').toLowerCase().replace(/[\s_x0020/]/g, '');
-              const title = (f.Title || '').toLowerCase().replace(/[\s_x0020/]/g, '');
-              if (intName === pNorm || title === pNorm) return f.InternalName;
-            }
-          }
-          for (let i = 0; i < predicates.length; i++) {
-            const pNorm = predicates[i].toLowerCase().replace(/[\s_x0020/]/g, '');
-            if (pNorm.length < 6 || pNorm === 'advance' || pNorm === 'travel') continue;
-            for (let j = 0; j < fields.length; j++) {
-              const f = fields[j];
-              const intName = (f.InternalName || '').toLowerCase().replace(/[\s_x0020/]/g, '');
-              const title = (f.Title || '').toLowerCase().replace(/[\s_x0020/]/g, '');
-              if (intName.indexOf(pNorm) !== -1 || title.indexOf(pNorm) !== -1) return f.InternalName;
-            }
-          }
-          return undefined;
-        };
-
-        const assignIfFound = (logicalKey: string, predicates: string[]): void => {
-          const foundName = findField(predicates);
-          if (foundName) {
-            map[logicalKey] = foundName;
-          }
-        };
-
         assignIfFound('travelNumber', ['TravelRequestNo', 'TravelNumber', 'TravelId', 'TravelRef']);
         assignIfFound('requestedBy', ['RequestedBy', 'EmployeeName', 'RequesterName', 'Name']);
         assignIfFound('tripType', ['TripType', 'Trip']);
         assignIfFound('typeOfTravel', ['TypeOfTravel']);
+        assignIfFound('travelType', ['TypeOfTravel', 'Type of Travel', 'TypeofTravel', 'Type_x0020_of_x0020_Travel', 'TravelType']);
         assignIfFound('modeOfTransport', ['Mode of Transport', 'ModeofTransport', 'Mode_x0020_of_x0020_Transport', 'TransportMode']);
         assignIfFound('travelClass', ['Class/Category', 'Class_x002f_Category', 'Class', 'Category']);
+        assignIfFound('origin', ['Origin', 'FromLocation', 'From']);
         assignIfFound('destination', ['Destination', 'To']);
         assignIfFound('departureDate', ['DepartureDate', 'FromDate', 'TravelDate', 'StartDate']);
         assignIfFound('returnDate', ['ReturnDate', 'ToDate', 'EndDate']);
@@ -522,10 +528,13 @@ export class TravelSPService {
       map.vendor = 'field_22';
       map.status = 'field_23';
       map.bookingDetails = 'field_24';
+      map.travelType = 'TypeOfTravel';
+      map.origin = 'Origin';
 
       for (let fn = 1; fn <= 24; fn++) {
         validCols.push(`field_${fn}`);
       }
+      validCols.push('TypeOfTravel', 'Origin');
     }
 
     this.resolvedTravelRequestFieldMap = map;
@@ -657,8 +666,12 @@ export class TravelSPService {
         const currentList = uniqueTitles[lIdx];
         try {
           if (!isNaN(numId) && numId > 0 && numId < 100000) {
-            const url = `${currentSite}/_api/web/lists/getByTitle('${currentList}')/items(${numId})`;
-            const response = await this.context.spHttpClient.get(url, SPHttpClient.configurations.v1);
+            let url = `${currentSite}/_api/web/lists/getByTitle('${currentList}')/items(${numId})?$expand=Author&$select=*,Author/Title,Author/EMail`;
+            let response = await this.context.spHttpClient.get(url, SPHttpClient.configurations.v1);
+            if (!response.ok) {
+              url = `${currentSite}/_api/web/lists/getByTitle('${currentList}')/items(${numId})`;
+              response = await this.context.spHttpClient.get(url, SPHttpClient.configurations.v1);
+            }
             if (response.ok) {
               const item = await response.json();
               const raw = item.d || item;
@@ -681,8 +694,12 @@ export class TravelSPService {
           }
 
           for (let f = 0; f < filterParts.length; f++) {
-            const filterUrl = `${currentSite}/_api/web/lists/getByTitle('${currentList}')/items?$filter=${encodeURIComponent(filterParts[f])}`;
-            const filterResp = await this.context.spHttpClient.get(filterUrl, SPHttpClient.configurations.v1);
+            let filterUrl = `${currentSite}/_api/web/lists/getByTitle('${currentList}')/items?$filter=${encodeURIComponent(filterParts[f])}&$expand=Author&$select=*,Author/Title,Author/EMail`;
+            let filterResp = await this.context.spHttpClient.get(filterUrl, SPHttpClient.configurations.v1);
+            if (!filterResp.ok) {
+              filterUrl = `${currentSite}/_api/web/lists/getByTitle('${currentList}')/items?$filter=${encodeURIComponent(filterParts[f])}`;
+              filterResp = await this.context.spHttpClient.get(filterUrl, SPHttpClient.configurations.v1);
+            }
             if (filterResp.ok) {
               const filterData = await filterResp.json();
               const list = filterData.value || (filterData.d && filterData.d.results) || [];
@@ -824,6 +841,32 @@ export class TravelSPService {
         }
       }
 
+      const extractFieldText = (val: any): string => {
+        if (val === undefined || val === null) return '';
+        if (typeof val === 'object') return String(val.Value || val.Title || val.ValueText || '').trim();
+        return String(val).trim();
+      };
+      let travelTypeStr = extractFieldText(
+        (fieldMap.travelType && item[fieldMap.travelType]) ||
+        item.TypeOfTravel ||
+        item.TypeofTravel ||
+        item.Type_x0020_of_x0020_Travel ||
+        item.TravelType
+      );
+      if (!travelTypeStr && purp) {
+        const ttMatch = purp.match(/Type of Travel:\s*(Business|Deputation)/i);
+        if (ttMatch && ttMatch[1]) travelTypeStr = ttMatch[1];
+      }
+      let originStr = extractFieldText(
+        (fieldMap.origin && item[fieldMap.origin]) ||
+        item.Origin ||
+        item.FromLocation
+      );
+      if (!originStr && purp) {
+        const origMatch = purp.match(/Origin:\s*([^|\]]+)/i);
+        if (origMatch && origMatch[1]) originStr = origMatch[1].trim();
+      }
+
       console.log(`[SPService] Mapped ticket ${tNum} (ID: ${item.Id}) with backend status: "${statusStr}" (field_23)`);
 
       return {
@@ -836,6 +879,8 @@ export class TravelSPService {
         designation: String(item.Designation || item.designation || item.jobTitle || '').trim(),
         tripType: tType,
         typeOfTravel: typeOfTravel,
+        travelType: travelTypeStr || undefined,
+        origin: originStr || undefined,
         modeOfTransport: mode,
         travelClass: trClass,
         destination: dest,
@@ -944,6 +989,7 @@ export class TravelSPService {
     ) {
       const knownStatuses = [
         'MD Approved', 'MD approved',
+        'Approved',
         'Admin Approved', 'Admin approved',
         'Finance Approved', 'Finance approved',
         'Reporting manager Approved', 'Reporting manager approved', 'Rep.manager approved', 'Manager Approved',
@@ -974,6 +1020,16 @@ export class TravelSPService {
 
     const cost = Number(costRaw) || 0;
     const advAmt = advAmtRaw !== undefined ? Number(advAmtRaw) : undefined;
+    let fallbackTravelType = String(getVal(item, [fieldMap.travelType, 'TypeOfTravel', 'Type of Travel', 'TypeofTravel', 'TravelType']) || '').trim();
+    if (!fallbackTravelType && purpose) {
+      const ttMatch = String(purpose).match(/Type of Travel:\s*(Business|Deputation)/i);
+      if (ttMatch && ttMatch[1]) fallbackTravelType = ttMatch[1];
+    }
+    let fallbackOrigin = String(getVal(item, [fieldMap.origin, 'Origin', 'FromLocation']) || '').trim();
+    if (!fallbackOrigin && purpose) {
+      const origMatch = String(purpose).match(/Origin:\s*([^|\]]+)/i);
+      if (origMatch && origMatch[1]) fallbackOrigin = origMatch[1].trim();
+    }
 
     return {
       id: String(item.Id),
@@ -985,6 +1041,8 @@ export class TravelSPService {
       designation: getVal(item, ['Designation', 'JobTitle', 'Role', 'designation']) || '',
       tripType: tType,
       typeOfTravel: typeOfTravel,
+      travelType: fallbackTravelType || undefined,
+      origin: fallbackOrigin || undefined,
       modeOfTransport: mode,
       travelClass: (fieldMap.travelClass && item[fieldMap.travelClass]) || 'Economy',
       destination: dest,
@@ -1021,7 +1079,19 @@ export class TravelSPService {
     try {
       const list: ITravelRequest[] = JSON.parse(raw);
       if (isElevated || !userEmail) return list;
-      return list.filter(r => (r.authorEmail || '').toLowerCase() === userEmail.toLowerCase());
+      const lowerUser = userEmail.toLowerCase().trim();
+      const userPrefix = lowerUser.split('@')[0].replace(/[._-]/g, ' ');
+      return list.filter(r => {
+        const author = (r.authorEmail || '').toLowerCase().trim();
+        const reqBy = (r.requestedBy || r.employeeName || '').toLowerCase().trim();
+        return (
+          author === lowerUser ||
+          author.indexOf(lowerUser) !== -1 ||
+          reqBy === lowerUser ||
+          reqBy.indexOf(lowerUser) !== -1 ||
+          (Boolean(userPrefix) && reqBy.indexOf(userPrefix) !== -1)
+        );
+      });
     } catch {
       return [];
     }
@@ -1110,9 +1180,15 @@ export class TravelSPService {
     assignCol(fieldMap.travelNumber, travelNumberValue);
     assignCol(fieldMap.requestedBy, travelData.requestedBy || travelData.employeeName || this.context.pageContext.user.displayName || '');
     assignCol(fieldMap.tripType, travelData.tripType || 'Domestic');
-    assignCol(fieldMap.typeOfTravel, travelData.typeOfTravel || travelData.travelType || '');
+    const travelTypeValue = travelData.typeOfTravel || travelData.travelType;
+    if (travelTypeValue) {
+      assignCol(fieldMap.typeOfTravel || fieldMap.travelType || 'TypeOfTravel', travelTypeValue);
+    }
     assignCol(fieldMap.modeOfTransport, travelData.modeOfTransport || 'Flight');
     if (travelData.travelClass) assignCol(fieldMap.travelClass, travelData.travelClass);
+    if (travelData.origin) {
+      assignCol(fieldMap.origin || 'Origin', travelData.origin);
+    }
     assignCol(fieldMap.destination, travelData.destination || '');
 
     if (travelData.departureDate) {
@@ -1130,14 +1206,7 @@ export class TravelSPService {
       }
     }
 
-    // Preserve advance amount note in purpose if list doesn't have an AdvanceAmount column
-    let purposeText = travelData.purpose || '';
-    if (travelData.travelAdvanceRequired && travelData.advanceAmount) {
-      if (purposeText.indexOf('Advance Requested') === -1) {
-        purposeText = `${purposeText ? purposeText + ' | ' : ''}Advance Requested: â‚¹${travelData.advanceAmount}`.trim();
-      }
-    }
-    assignCol(fieldMap.purpose, purposeText);
+    assignCol(fieldMap.purpose, travelData.purpose || '');
 
     assignCol(fieldMap.projectCode, travelData.projectCode || '');
     assignCol(fieldMap.projectName, travelData.projectName || travelData.project || '');
@@ -1149,7 +1218,13 @@ export class TravelSPService {
 
     assignBoolCol(fieldMap.travelAdvanceRequired, travelData.travelAdvanceRequired, false);
 
-    if (fieldMap.advanceAmount && fieldMap.advanceAmount !== fieldMap.travelAdvanceRequired && travelData.advanceAmount !== undefined && travelData.advanceAmount !== null) {
+    if (
+      Boolean(travelData.travelAdvanceRequired) &&
+      fieldMap.advanceAmount &&
+      fieldMap.advanceAmount !== fieldMap.travelAdvanceRequired &&
+      travelData.advanceAmount !== undefined &&
+      travelData.advanceAmount !== null
+    ) {
       assignNumCol(fieldMap.advanceAmount, travelData.advanceAmount);
     }
 
@@ -1263,6 +1338,8 @@ export class TravelSPService {
           businessUnit: travelData.businessUnit,
           reportingManager: travelData.reportingManager,
           tripType: travelData.tripType,
+          travelType: travelData.travelType,
+          origin: travelData.origin,
           modeOfTransport: travelData.modeOfTransport,
           travelClass: travelData.travelClass,
           destination: travelData.destination,
@@ -1273,7 +1350,7 @@ export class TravelSPService {
           projectName: travelData.projectName || travelData.project,
           subproject: travelData.subproject,
           travelAdvanceRequired: Boolean(travelData.travelAdvanceRequired),
-          advanceAmount: travelData.advanceAmount !== undefined ? Number(travelData.advanceAmount) : undefined,
+          advanceAmount: travelData.travelAdvanceRequired && travelData.advanceAmount !== undefined ? Number(travelData.advanceAmount) : undefined,
           travelArrangedByCompany: travelData.travelArrangedByCompany !== undefined ? travelData.travelArrangedByCompany : true,
           accommodationArrangedByCompany: Boolean(travelData.accommodationArrangedByCompany),
           anticipatedCost: costVal,
@@ -1281,10 +1358,10 @@ export class TravelSPService {
           forexExchange: travelData.forexExchange || travelData.currency || 'INR',
           currency: travelData.forexExchange || travelData.currency || 'INR',
           vendor: travelData.vendor,
-          status: travelData.status || 'Submitted',
+          status: travelData.status || 'Request submitted',
           created: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
           updated: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-          authorEmail: this.context.pageContext.user.email || ''
+          authorEmail: travelData.authorEmail || (this.context && this.context.pageContext && this.context.pageContext.user && (this.context.pageContext.user.email || this.context.pageContext.user.loginName)) || ''
         };
         this.saveLocalStoredTravelRequest(localItem);
         throw new Error(`Failed to save Travel Request to SharePoint backend (${siteUrl}): ${errMsg}`);
@@ -1310,7 +1387,12 @@ export class TravelSPService {
 
     // Add initial transaction
     try {
-      await this.addTravelTransaction(newId, travelData.status || 'Request submitted', 'Travel request submitted.');
+      await this.addTravelTransaction(
+        newId,
+        travelData.status || 'Request submitted',
+        'Travel request submitted.',
+        travelData.authorName || travelData.requestedBy || travelData.employeeName
+      );
     } catch (txErr) {
       console.warn("[SPService] Could not log initial transaction to SP:", txErr);
     }
@@ -1318,7 +1400,7 @@ export class TravelSPService {
     return createdItem;
   }
 
-  public async updateTravelRequestStatus(id: number, status: string, comment?: string, bookingDetails?: string, vendor?: string): Promise<void> {
+  public async updateTravelRequestStatus(id: number, status: string, comment?: string, bookingDetails?: string, vendor?: string, authorName?: string): Promise<void> {
     const siteUrl = await this.getTravelRequestSiteUrl();
     const listTitle = await this.getTravelRequestListTitle();
     const fieldMap = await this.getTravelRequestFieldMap();
@@ -1355,22 +1437,54 @@ export class TravelSPService {
     let attempts = 0;
     const maxAttempts = 4;
     let mergePayload = { ...body };
+    const numId = Number(id);
+    const isRealItem = !isNaN(numId) && numId > 0 && numId < 100000;
 
-    while (attempts < maxAttempts && Object.keys(mergePayload).length > 0) {
-      attempts++;
-      try {
-        await this.mergeItem(url, mergePayload, headers);
-        break;
-      } catch (err: any) {
-        const errMsg = String(err.message || err);
-        const match = errMsg.match(/The property '([^']+)' does not exist/i);
-        if (match && match[1] && Object.prototype.hasOwnProperty.call(mergePayload, match[1])) {
-          console.warn(`[SPService] Removing invalid property '${match[1]}' and retrying status update...`);
-          delete mergePayload[match[1]];
-          continue;
+    if (isRealItem) {
+      if (Object.keys(mergePayload).length === 0) {
+        throw new Error(`No valid SharePoint columns available to update status for Travel Request #${id}.`);
+      }
+
+      let spUpdateSucceeded = false;
+      while (attempts < maxAttempts && Object.keys(mergePayload).length > 0) {
+        attempts++;
+        try {
+          await this.mergeItem(url, mergePayload, headers);
+          spUpdateSucceeded = true;
+          break;
+        } catch (err: any) {
+          const errMsg = String(err.message || err);
+          const match = errMsg.match(/The property '([^']+)' does not exist/i);
+          if (match && match[1] && Object.prototype.hasOwnProperty.call(mergePayload, match[1])) {
+            console.warn(`[SPService] Removing invalid property '${match[1]}' and retrying status update...`);
+            delete mergePayload[match[1]];
+            continue;
+          }
+          console.error(`[SPService] Failed to update status in SharePoint (${siteUrl}):`, err);
+          throw err;
         }
-        console.warn(`[SPService] Failed to update status in SharePoint (${siteUrl}):`, err);
-        break;
+      }
+
+      if (!spUpdateSucceeded) {
+        throw new Error(`Failed to update Travel Request #${id} status in SharePoint (${siteUrl}): no valid properties remained to update.`);
+      }
+    } else {
+      while (attempts < maxAttempts && Object.keys(mergePayload).length > 0) {
+        attempts++;
+        try {
+          await this.mergeItem(url, mergePayload, headers);
+          break;
+        } catch (err: any) {
+          const errMsg = String(err.message || err);
+          const match = errMsg.match(/The property '([^']+)' does not exist/i);
+          if (match && match[1] && Object.prototype.hasOwnProperty.call(mergePayload, match[1])) {
+            console.warn(`[SPService] Removing invalid property '${match[1]}' and retrying status update...`);
+            delete mergePayload[match[1]];
+            continue;
+          }
+          console.warn(`[SPService] Failed to update status in SharePoint (${siteUrl}):`, err);
+          break;
+        }
       }
     }
 
@@ -1399,7 +1513,7 @@ export class TravelSPService {
 
     // Add transaction audit entry (with booking details in comment if provided)
     const txComment = bookingDetails ? `${comment ? comment + ' | ' : ''}Booking Details: ${bookingDetails}` : comment;
-    await this.addTravelTransaction(id, status, txComment);
+    await this.addTravelTransaction(id, status, txComment, authorName);
   }
 
   /**
@@ -1577,11 +1691,13 @@ export class TravelSPService {
     };
 
     if (travelData.tripType) assignCol(fieldMap.tripType, travelData.tripType);
-    if (travelData.typeOfTravel || travelData.travelType) {
-      assignCol(fieldMap.typeOfTravel, travelData.typeOfTravel || travelData.travelType);
+    const travelTypeValue = travelData.typeOfTravel || travelData.travelType;
+    if (travelTypeValue) {
+      assignCol(fieldMap.typeOfTravel || fieldMap.travelType || 'TypeOfTravel', travelTypeValue);
     }
     if (travelData.modeOfTransport) assignCol(fieldMap.modeOfTransport, travelData.modeOfTransport);
     if (travelData.travelClass) assignCol(fieldMap.travelClass, travelData.travelClass);
+    if (travelData.origin) assignCol(fieldMap.origin, travelData.origin);
     if (travelData.destination) assignCol(fieldMap.destination, travelData.destination);
     if (travelData.departureDate) {
       try {
@@ -1606,7 +1722,12 @@ export class TravelSPService {
     if (travelData.businessUnit) assignCol(fieldMap.businessUnit, travelData.businessUnit);
     if (travelData.reportingManager) assignCol(fieldMap.reportingManager, travelData.reportingManager);
     if (travelData.travelAdvanceRequired !== undefined) assignBoolCol(fieldMap.travelAdvanceRequired, travelData.travelAdvanceRequired);
-    if (fieldMap.advanceAmount && fieldMap.advanceAmount !== fieldMap.travelAdvanceRequired && travelData.advanceAmount !== undefined) {
+    if (
+      Boolean(travelData.travelAdvanceRequired) &&
+      fieldMap.advanceAmount &&
+      fieldMap.advanceAmount !== fieldMap.travelAdvanceRequired &&
+      travelData.advanceAmount !== undefined
+    ) {
       assignNumCol(fieldMap.advanceAmount, travelData.advanceAmount);
     }
     if (travelData.travelArrangedByCompany !== undefined) assignBoolCol(fieldMap.travelArrangedByCompany, travelData.travelArrangedByCompany);
@@ -1702,8 +1823,10 @@ export class TravelSPService {
     }
     if (item) {
       if (travelData.tripType) item.tripType = travelData.tripType;
+      if (travelData.travelType) item.travelType = travelData.travelType;
       if (travelData.modeOfTransport) item.modeOfTransport = travelData.modeOfTransport;
       if (travelData.travelClass) item.travelClass = travelData.travelClass;
+      if (travelData.origin) item.origin = travelData.origin;
       if (travelData.destination) item.destination = travelData.destination;
       if (travelData.departureDate) item.departureDate = travelData.departureDate;
       if (travelData.returnDate) item.returnDate = travelData.returnDate;
@@ -1733,36 +1856,121 @@ export class TravelSPService {
     }
   }
 
-  public async getTravelTransactions(travelId: number | string): Promise<any[]> {
-    const siteUrl = Endpoints.SiteUrl;
+  public async verifySharePointExpenseList(): Promise<void> {
+    const travelSiteUrl = await this.getTravelRequestSiteUrl();
+    const sitesToTry: string[] = [];
+    const addSite = (s?: string): void => {
+      if (s && sitesToTry.indexOf(s) === -1) sitesToTry.push(s);
+    };
+    addSite(Endpoints.SiteUrl);
+    addSite(travelSiteUrl);
+
+    const listCandidates = [Endpoints.Lists.ExpenseClaims, 'Expense', 'Expense Claims', 'ExpenseClaims'];
+    const uniqueLists: string[] = [];
+    for (let i = 0; i < listCandidates.length; i++) {
+      if (listCandidates[i] && uniqueLists.indexOf(listCandidates[i]) === -1) {
+        uniqueLists.push(listCandidates[i]);
+      }
+    }
+
+    let lastError = 'No Expense list returned a valid SharePoint response';
+    for (let sIdx = 0; sIdx < sitesToTry.length; sIdx++) {
+      const currentSite = sitesToTry[sIdx];
+      for (let lIdx = 0; lIdx < uniqueLists.length; lIdx++) {
+        const listTitle = uniqueLists[lIdx];
+        const url = `${currentSite}/_api/web/lists/getByTitle('${listTitle}')/items?$select=Id&$top=1`;
+        try {
+          const response = await this.context.spHttpClient.get(url, SPHttpClient.configurations.v1);
+          if (response.ok) {
+            return;
+          }
+          lastError = `HTTP ${response.status} from ${listTitle}`;
+        } catch (err: any) {
+          lastError = err?.message || String(err);
+        }
+      }
+    }
+
+    throw new Error(`Unable to verify SharePoint expense claims (${lastError}).`);
+  }
+
+  public async getTravelTransactions(travelId: number | string, travelNumber?: string): Promise<any[]> {
+    const travelSiteUrl = await this.getTravelRequestSiteUrl();
     const listTitle = Endpoints.Lists.TravelTransactions || 'Travel Transactions';
-    const tryQueries = [
-      `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/items?$filter=Title eq 'TR-${String(travelId).replace(/^TR-/i, '')}' or Title eq '${travelId}'&$orderby=Created desc`,
-      `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/items?$top=50&$orderby=Created desc`
-    ];
 
-    for (let i = 0; i < tryQueries.length; i++) {
-      try {
-        const response = await this.context.spHttpClient.get(tryQueries[i], SPHttpClient.configurations.v1);
-        if (response.ok) {
-          const data = await response.json();
-          const items = data.value || (data.d && data.d.results) || [];
-          if (items.length > 0 || i === 0) {
-            const matched = i === 1
-              ? items.filter((t: any) => String(t.Title || '').indexOf(String(travelId)) !== -1)
-              : items;
+    const sitesToTry: string[] = [];
+    const addSite = (s?: string): void => {
+      if (s && sitesToTry.indexOf(s) === -1) sitesToTry.push(s);
+    };
+    addSite(Endpoints.SiteUrl);
+    addSite(travelSiteUrl);
+    if (this.resolvedTravelRequestSiteUrl) addSite(this.resolvedTravelRequestSiteUrl);
 
-            return matched.map((t: any) => ({
-              id: t.Id,
-              status: t.Status || t.Title,
-              comments: t.Comments || t.Comment,
-              author: t.Author ? (typeof t.Author === 'object' ? t.Author.Title : t.Author) : 'System',
-              created: t.Created ? new Date(t.Created).toLocaleString('en-GB') : ''
-            }));
+    const cleanId = String(travelId || '').trim();
+    const numericPart = cleanId.replace(/^TR-/i, '');
+    const trKey = `TR-${numericPart}`;
+    const matchKeys: string[] = [];
+    const addKey = (k?: string): void => {
+      const trimmed = String(k || '').trim();
+      if (trimmed && matchKeys.indexOf(trimmed) === -1) matchKeys.push(trimmed);
+    };
+    addKey(trKey);
+    addKey(cleanId);
+    if (travelNumber) addKey(travelNumber);
+
+    const escapeOData = (val: string): string => val.replace(/'/g, "''");
+    const filterExpr = matchKeys.map(k => `Title eq '${escapeOData(k)}'`).join(' or ');
+
+    const matchesItem = (t: any): boolean => {
+      const title = String(t.Title || '').trim();
+      const tNumCol = String(t.TravelNumber || t.TravelId || t.RequestNumber || '').trim();
+      const candidates = [title, tNumCol].filter(Boolean);
+      for (let c = 0; c < candidates.length; c++) {
+        const candLower = candidates[c].toLowerCase();
+        for (let k = 0; k < matchKeys.length; k++) {
+          const keyLower = matchKeys[k].toLowerCase();
+          if (candLower === keyLower) return true;
+          if (travelNumber && keyLower === String(travelNumber).trim().toLowerCase() && candLower.indexOf(keyLower) !== -1) {
+            return true;
+          }
+          if (keyLower === trKey.toLowerCase()) {
+            const re = new RegExp(`(^|[^0-9a-z])${keyLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![0-9])`, 'i');
+            if (re.test(candLower)) return true;
           }
         }
-      } catch (err) {
-        console.warn(`[SPService] Query travel transactions attempt ${i} failed:`, err);
+      }
+      return false;
+    };
+
+    const mapTransaction = (t: any): any => ({
+      id: t.Id,
+      status: t.Status || t.Title,
+      comments: t.Comments || t.Comment,
+      author: t.Author ? (typeof t.Author === 'object' ? (t.Author.Title || 'System') : String(t.Author)) : 'System',
+      created: t.Created ? new Date(t.Created).toLocaleString('en-GB') : ''
+    });
+
+    for (let sIdx = 0; sIdx < sitesToTry.length; sIdx++) {
+      const siteUrl = sitesToTry[sIdx];
+      const tryQueries = [
+        `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/items?$select=*,Author/Title&$expand=Author&$filter=${encodeURIComponent(filterExpr)}&$orderby=Created desc`,
+        `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/items?$select=*,Author/Title&$expand=Author&$top=50&$orderby=Created desc`
+      ];
+
+      for (let i = 0; i < tryQueries.length; i++) {
+        try {
+          const response = await this.context.spHttpClient.get(tryQueries[i], SPHttpClient.configurations.v1);
+          if (response.ok) {
+            const data = await response.json();
+            const items = data.value || (data.d && data.d.results) || [];
+            const matched = i === 1 ? items.filter(matchesItem) : items;
+            if (matched.length > 0) {
+              return matched.map(mapTransaction);
+            }
+          }
+        } catch (err) {
+          console.warn(`[SPService] Query travel transactions attempt ${i} at ${siteUrl} failed:`, err);
+        }
       }
     }
 
@@ -1771,7 +1979,7 @@ export class TravelSPService {
     return raw ? JSON.parse(raw) : [];
   }
 
-  public async addTravelTransaction(travelId: number, status: string, comment?: string): Promise<void> {
+  public async addTravelTransaction(travelId: number, status: string, comment?: string, authorName?: string): Promise<void> {
     const siteUrl = Endpoints.SiteUrl;
     const listTitle = Endpoints.Lists.TravelTransactions || 'Travel Transactions';
     const body: any = {
@@ -1790,7 +1998,7 @@ export class TravelSPService {
         id: Date.now(),
         status,
         comments: comment || `Status changed to ${status}`,
-        author: this.context.pageContext.user.displayName || 'Current User',
+        author: authorName || (this.context && this.context.pageContext && this.context.pageContext.user && this.context.pageContext.user.displayName) || 'Current User',
         created: new Date().toLocaleString('en-GB')
       });
       localStorage.setItem(`travel_tx_${travelId}`, JSON.stringify(txs));
@@ -1821,7 +2029,7 @@ export class TravelSPService {
     return raw ? JSON.parse(raw) : [];
   }
 
-  public async addTravelConversationComment(travelId: number, comment: string): Promise<void> {
+  public async addTravelConversationComment(travelId: number, comment: string, authorName?: string): Promise<void> {
     const siteUrl = Endpoints.SiteUrl;
     const listTitle = Endpoints.Lists.TravelConversations || 'Travel Conversations';
     const body: any = {
@@ -1837,7 +2045,7 @@ export class TravelSPService {
       convs.push({
         id: Date.now(),
         comment,
-        author: this.context.pageContext.user.displayName || 'Current User',
+        author: authorName || (this.context && this.context.pageContext && this.context.pageContext.user && this.context.pageContext.user.displayName) || 'Current User',
         created: new Date().toLocaleString('en-GB')
       });
       localStorage.setItem(`travel_conv_${travelId}`, JSON.stringify(convs));

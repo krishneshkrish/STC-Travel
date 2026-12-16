@@ -7,6 +7,7 @@ import {
   isHrRequiredForTravel,
   isPendingHrReviewStatus
 } from '../types/travelTypes';
+import styles from '../../../wireframe.module.scss';
 
 export interface IHRTravelListViewProps {
   requests: ITravelRequest[];
@@ -100,14 +101,14 @@ export const HRTravelListView: React.FC<IHRTravelListViewProps> = ({
   }, [requests, searchQuery, statusFilter, hrScopeFilter, sortOrder]);
 
   return (
-    <div style={{ padding: '4px', width: '100%', boxSizing: 'border-box', fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif' }}>
+    <div style={{ width: '100%', boxSizing: 'border-box' }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
+      <div className={styles.pageHeader} style={{ flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 700, color: '#0f172a' }}>
+          <h2 style={{ margin: 0 }}>
             ✈️ Travel Requests — HR Review
           </h2>
-          <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#64748b' }}>
+          <p style={{ margin: '4px 0 0 0' }}>
             Review International &amp; Deputation travel requests, upload supporting documents, and forward to Finance (Domestic + Business skips HR).
           </p>
         </div>
@@ -116,20 +117,8 @@ export const HRTravelListView: React.FC<IHRTravelListViewProps> = ({
           type="button"
           onClick={onRefresh}
           disabled={isRefreshing}
-          style={{
-            backgroundColor: '#ffffff',
-            color: '#0f172a',
-            border: '1.5px solid #cbd5e1',
-            padding: '8px 14px',
-            borderRadius: '6px',
-            cursor: isRefreshing ? 'wait' : 'pointer',
-            fontWeight: 600,
-            fontSize: '13px',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
-          }}
+          className={styles.button}
+          style={{ fontSize: '13px', padding: '9px 16px', cursor: isRefreshing ? 'wait' : 'pointer' }}
           title="Refresh travel requests from SharePoint"
         >
           <span>🔄</span>
@@ -138,143 +127,73 @@ export const HRTravelListView: React.FC<IHRTravelListViewProps> = ({
       </div>
 
       {/* KPI Stats Cards (clickable filters matching wireframe) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: '12px', marginBottom: '20px' }}>
+      <div className={styles.grid} style={{ marginBottom: '22px' }}>
         <div
           onClick={() => { setStatusFilter('All'); setHrScopeFilter('all'); }}
-          style={{
-            backgroundColor: '#ffffff',
-            padding: '16px',
-            borderRadius: '10px',
-            border: `1.5px solid ${statusFilter === 'All' && hrScopeFilter === 'all' ? '#0f172a' : '#e2e8f0'}`,
-            boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-            cursor: 'pointer'
-          }}
+          className={styles.card} style={{ cursor: 'pointer', border: `1.5px solid ${statusFilter === 'All' && hrScopeFilter === 'all' ? '#0f172a' : '#e2e8f0'}` }}
         >
-          <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Total Travel</div>
-          <div style={{ fontSize: '24px', fontWeight: 700, color: '#0f172a', marginTop: '4px' }}>{counts.total}</div>
+          <h3>Total Travel</h3>
+          <div className={styles.value}>{counts.total}</div>
         </div>
 
         <div
           onClick={() => { setHrScopeFilter('all'); setStatusFilter(TravelWorkflowStatus.PendingReportingManager); }}
-          style={{
-            backgroundColor: '#ffffff',
-            padding: '16px',
-            borderRadius: '10px',
-            border: `1.5px solid ${statusFilter === TravelWorkflowStatus.PendingReportingManager ? '#d97706' : '#e2e8f0'}`,
-            boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-            cursor: 'pointer'
-          }}
+          className={styles.card} style={{ cursor: 'pointer', border: `1.5px solid ${statusFilter === TravelWorkflowStatus.PendingReportingManager ? '#d97706' : '#e2e8f0'}` }}
         >
-          <div style={{ fontSize: '11px', fontWeight: 700, color: '#d97706', textTransform: 'uppercase' }}>Pending Rep. Manager</div>
-          <div style={{ fontSize: '24px', fontWeight: 700, color: '#d97706', marginTop: '4px' }}>{counts.rm}</div>
+          <h3>Pending Rep. Manager</h3>
+          <div className={styles.value} style={{ color: '#d97706' }}>{counts.rm}</div>
         </div>
 
         <div
           onClick={() => { setHrScopeFilter('all'); setStatusFilter(TravelWorkflowStatus.PendingHRReview); }}
-          style={{
-            backgroundColor: '#f0f9ff',
-            padding: '16px',
-            borderRadius: '10px',
-            border: `1.5px solid ${statusFilter === TravelWorkflowStatus.PendingHRReview ? '#0284c7' : '#bae6fd'}`,
-            boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-            cursor: 'pointer'
-          }}
+          className={styles.card} style={{ cursor: 'pointer', border: `1.5px solid ${statusFilter === TravelWorkflowStatus.PendingHRReview ? '#0284c7' : '#bae6fd'}` }}
           title="Click to filter requests awaiting HR review & supporting docs"
         >
-          <div style={{ fontSize: '11px', fontWeight: 700, color: '#0369a1', textTransform: 'uppercase' }}>Pending HR Review ⏳</div>
-          <div style={{ fontSize: '24px', fontWeight: 800, color: '#0284c7', marginTop: '4px' }}>{counts.hr}</div>
+          <h3>Pending HR Review ⏳</h3>
+          <div className={styles.value} style={{ color: '#0284c7' }}>{counts.hr}</div>
         </div>
 
         <div
           onClick={() => { setHrScopeFilter('all'); setStatusFilter(TravelWorkflowStatus.PendingFinanceReview); }}
-          style={{
-            backgroundColor: '#ffffff',
-            padding: '16px',
-            borderRadius: '10px',
-            border: `1.5px solid ${statusFilter === TravelWorkflowStatus.PendingFinanceReview ? '#4f46e5' : '#e2e8f0'}`,
-            boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-            cursor: 'pointer'
-          }}
+          className={styles.card} style={{ cursor: 'pointer', border: `1.5px solid ${statusFilter === TravelWorkflowStatus.PendingFinanceReview ? '#4f46e5' : '#e2e8f0'}` }}
         >
-          <div style={{ fontSize: '11px', fontWeight: 700, color: '#4f46e5', textTransform: 'uppercase' }}>Pending Finance</div>
-          <div style={{ fontSize: '24px', fontWeight: 700, color: '#4f46e5', marginTop: '4px' }}>{counts.fin}</div>
+          <h3>Pending Finance</h3>
+          <div className={styles.value} style={{ color: '#4f46e5' }}>{counts.fin}</div>
         </div>
 
         <div
           onClick={() => { setHrScopeFilter('all'); setStatusFilter(TravelWorkflowStatus.PendingPurchaseAdmin); }}
-          style={{
-            backgroundColor: '#ffffff',
-            padding: '16px',
-            borderRadius: '10px',
-            border: `1.5px solid ${statusFilter === TravelWorkflowStatus.PendingPurchaseAdmin ? '#9333ea' : '#e2e8f0'}`,
-            boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-            cursor: 'pointer'
-          }}
+          className={styles.card} style={{ cursor: 'pointer', border: `1.5px solid ${statusFilter === TravelWorkflowStatus.PendingPurchaseAdmin ? '#9333ea' : '#e2e8f0'}` }}
         >
-          <div style={{ fontSize: '11px', fontWeight: 700, color: '#9333ea', textTransform: 'uppercase' }}>Pending Purchase Admin</div>
-          <div style={{ fontSize: '24px', fontWeight: 700, color: '#9333ea', marginTop: '4px' }}>{counts.pa}</div>
+          <h3>Pending Purchase Admin</h3>
+          <div className={styles.value} style={{ color: '#9333ea' }}>{counts.pa}</div>
         </div>
 
         <div
           onClick={() => { setHrScopeFilter('all'); setStatusFilter(TravelWorkflowStatus.Approved); }}
-          style={{
-            backgroundColor: '#f0fdf4',
-            padding: '16px',
-            borderRadius: '10px',
-            border: `1.5px solid ${statusFilter === TravelWorkflowStatus.Approved ? '#16a34a' : '#86efac'}`,
-            boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-            cursor: 'pointer'
-          }}
+          className={styles.card} style={{ cursor: 'pointer', border: `1.5px solid ${statusFilter === TravelWorkflowStatus.Approved ? '#16a34a' : '#86efac'}` }}
         >
-          <div style={{ fontSize: '11px', fontWeight: 700, color: '#166534', textTransform: 'uppercase' }}>Approved</div>
-          <div style={{ fontSize: '24px', fontWeight: 700, color: '#15803d', marginTop: '4px' }}>{counts.ok}</div>
+          <h3>Approved</h3>
+          <div className={styles.value} style={{ color: '#15803d' }}>{counts.ok}</div>
         </div>
       </div>
 
       {/* Filter Toolbar */}
-      <div
-        style={{
-          backgroundColor: '#ffffff',
-          padding: '16px',
-          borderRadius: '10px',
-          border: '1px solid #e2e8f0',
-          marginBottom: '16px',
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: '12px',
-          alignItems: 'center',
-          justifyContent: 'space-between'
-        }}
-      >
+      <div className={styles.toolbar} style={{ flexWrap: 'wrap', alignItems: 'center', marginBottom: '20px' }}>
         <input
           type="text"
           value={searchQuery}
           onChange={e => setSearchQuery(e.target.value)}
           placeholder="Search by Request #, Employee, Destination, Project..."
-          style={{
-            flex: 1,
-            minWidth: '260px',
-            padding: '8px 12px',
-            borderRadius: '6px',
-            border: '1px solid #cbd5e1',
-            fontSize: '13px',
-            outline: 'none'
-          }}
+          className={styles.input}
+          style={{ flex: '1 1 260px' }}
         />
 
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
           <select
             value={hrScopeFilter}
             onChange={e => setHrScopeFilter(e.target.value as 'all' | 'actionable' | 'hr_required')}
-            style={{
-              padding: '8px 12px',
-              borderRadius: '6px',
-              border: '1px solid #cbd5e1',
-              fontSize: '13px',
-              backgroundColor: '#fff',
-              color: '#334155',
-              fontWeight: 500
-            }}
+            className={styles.input}
           >
             <option value="all">All Requests</option>
             <option value="actionable">Pending My HR Action ({counts.hr})</option>
@@ -284,15 +203,7 @@ export const HRTravelListView: React.FC<IHRTravelListViewProps> = ({
           <select
             value={statusFilter}
             onChange={e => setStatusFilter(e.target.value)}
-            style={{
-              padding: '8px 12px',
-              borderRadius: '6px',
-              border: '1px solid #cbd5e1',
-              fontSize: '13px',
-              backgroundColor: '#fff',
-              color: '#334155',
-              fontWeight: 500
-            }}
+            className={styles.input}
           >
             <option value="All">All Statuses</option>
             <option value={TravelWorkflowStatus.PendingReportingManager}>Pending Reporting Manager</option>
@@ -308,14 +219,7 @@ export const HRTravelListView: React.FC<IHRTravelListViewProps> = ({
           <select
             value={sortOrder}
             onChange={e => setSortOrder(e.target.value as 'newest' | 'oldest')}
-            style={{
-              padding: '8px 12px',
-              borderRadius: '6px',
-              border: '1px solid #cbd5e1',
-              fontSize: '13px',
-              backgroundColor: '#fff',
-              color: '#334155'
-            }}
+            className={styles.input}
           >
             <option value="newest">Newest First</option>
             <option value="oldest">Oldest First</option>
@@ -324,7 +228,7 @@ export const HRTravelListView: React.FC<IHRTravelListViewProps> = ({
       </div>
 
       {/* Table Card */}
-      <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
+      <div className={styles.tableContainer}>
         {isLoading ? (
           <div style={{ padding: '40px', textAlign: 'center', color: '#64748b', fontSize: '14px' }}>
             Loading travel requests from SharePoint...
@@ -339,7 +243,7 @@ export const HRTravelListView: React.FC<IHRTravelListViewProps> = ({
           </div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
+            <table className={styles.table}>
               <thead>
                 <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontWeight: 600 }}>
                   <th style={{ padding: '12px 16px', fontSize: '12px' }}>Request #</th>
@@ -459,19 +363,8 @@ export const HRTravelListView: React.FC<IHRTravelListViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectTravel(r)}
-                          style={{
-                            backgroundColor: isPendingHr ? '#0284c7' : '#f1f5f9',
-                            color: isPendingHr ? '#ffffff' : '#334155',
-                            border: isPendingHr ? 'none' : '1px solid #cbd5e1',
-                            padding: '6px 12px',
-                            borderRadius: '6px',
-                            fontWeight: 600,
-                            fontSize: '12px',
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px'
-                          }}
+                          className={isPendingHr ? styles.primaryButton : styles.button}
+                          style={{ fontSize: '12px', padding: '6px 12px' }}
                         >
                           <span>{isPendingHr ? '📄' : '👁'}</span>
                           <span>{isPendingHr ? 'Review & Upload Docs' : 'View Details'}</span>

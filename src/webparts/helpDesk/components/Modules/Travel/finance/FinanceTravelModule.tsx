@@ -1,4 +1,5 @@
 import * as React from 'react';
+import styles from '../../../wireframe.module.scss';
 import { WebPartContext } from '@microsoft/sp-webpart-base';
 import { IUserInfo } from '../../../../services/AuthService';
 import { ITravelRequest } from '../../../../services/TravelSPService';
@@ -264,36 +265,23 @@ export const FinanceTravelModule: React.FC<IFinanceTravelModuleProps> = ({
     return (
         <div>
             {toasts.length > 0 && (
-                <div
-                    style={{
-                        position: 'fixed',
-                        top: '24px',
-                        right: '24px',
-                        zIndex: 99999,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '8px'
-                    }}
-                >
+                <div className={styles.toastContainer}>
                     {toasts.map(t => (
                         <div
                             key={t.id}
+                            className={`${styles.toast} ${t.type === 'success'
+                                    ? styles.toastSuccess
+                                    : t.type === 'error'
+                                        ? styles.toastError
+                                        : ''
+                                }`}
                             style={{
-                                padding: '12px 18px',
-                                borderRadius: '8px',
                                 backgroundColor:
                                     t.type === 'success'
                                         ? '#065f46'
                                         : t.type === 'error'
                                             ? '#991b1b'
-                                            : '#1e3a8a',
-                                color: '#ffffff',
-                                fontSize: '13px',
-                                fontWeight: 600,
-                                boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '8px'
+                                            : '#1e3a8a'
                             }}
                         >
                             <span>

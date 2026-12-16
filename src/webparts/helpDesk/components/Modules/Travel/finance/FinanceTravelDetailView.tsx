@@ -1,4 +1,5 @@
 import * as React from 'react';
+import styles from '../../../wireframe.module.scss';
 import { IUserInfo } from '../../../../services/AuthService';
 import { ITravelRequest } from '../../../../services/TravelSPService';
 import { UserRole } from '../../../../services/RoleHelper';
@@ -155,6 +156,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
         >
             {/* Header */}
             <div
+                className={styles.pageHeader}
                 style={{
                     display: 'flex',
                     justifyContent: 'space-between',
@@ -201,6 +203,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
 
                 <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                     <button
+                        className={styles.button}
                         type="button"
                         onClick={onRefresh}
                         disabled={isRefreshing}
@@ -219,6 +222,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
                     </button>
 
                     <button
+                        className={styles.button}
                         type="button"
                         onClick={onBack}
                         style={{
@@ -257,7 +261,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
                     }}
                 >
                     {/* Requisition Details */}
-                    <div style={detailCardStyle}>
+                    <div className={styles.card} style={detailCardStyle}>
                         <strong
                             style={{
                                 fontSize: '15px',
@@ -515,7 +519,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
                     </div>
 
                     {/* Finance Action Card */}
-                    <div style={detailCardStyle}>
+                    <div className={styles.card} style={detailCardStyle}>
                         <strong
                             style={{
                                 fontSize: '14px',
@@ -601,6 +605,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
                                         Finance Remarks (required if rejecting)
                                     </label>
                                     <textarea
+                                        className={styles.input}
                                         rows={3}
                                         value={remarks}
                                         onChange={e => setRemarks(e.target.value)}
@@ -621,6 +626,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
 
                                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                                     <button
+                                        className={`${styles.button} ${styles.primaryButton}`}
                                         type="button"
                                         disabled={isSubmittingAction}
                                         onClick={() => { void handleApprove(); }}
@@ -633,6 +639,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
                                     </button>
 
                                     <button
+                                        className={styles.button}
                                         type="button"
                                         disabled={isSubmittingAction}
                                         onClick={() => { void handleReject(); }}
@@ -688,7 +695,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
                     </div>
 
                     {/* Coordination Comments */}
-                    <div style={detailCardStyle}>
+                    <div className={styles.card} style={detailCardStyle}>
                         <strong
                             style={{
                                 fontSize: '14px',
@@ -747,6 +754,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                             <textarea
+                                className={styles.input}
                                 rows={2}
                                 value={newComment}
                                 onChange={e => setNewComment(e.target.value)}

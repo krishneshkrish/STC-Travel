@@ -10,6 +10,7 @@ import {
 } from '../types/travelTypes';
 import { HRTravelListView } from './HRTravelListView';
 import { HRTravelDetailView } from './HRTravelDetailView';
+import styles from '../../../wireframe.module.scss';
 
 export interface IHRTravelModuleProps {
   user: IUserInfo;
@@ -198,24 +199,18 @@ export const HRTravelModule: React.FC<IHRTravelModuleProps> = ({ user, context }
   };
 
   return (
-    <div>
+    <div style={{ maxWidth: '1320px', margin: '0 auto', width: '100%' }}>
       {toasts.length > 0 && (
-        <div style={{ position: 'fixed', top: '24px', right: '24px', zIndex: 99999, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div className={styles.toastContainer}>
           {toasts.map(t => (
             <div
               key={t.id}
-              style={{
-                padding: '12px 18px',
-                borderRadius: '8px',
-                backgroundColor: t.type === 'success' ? '#065f46' : t.type === 'error' ? '#991b1b' : '#1e3a8a',
-                color: '#ffffff',
-                fontSize: '13px',
-                fontWeight: 600,
-                boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
-              }}
+              className={`${styles.toast} ${t.type === 'success'
+                ? styles.toastSuccess
+                : t.type === 'error'
+                  ? styles.toastError
+                  : ''
+                }`}
             >
               <span>{t.type === 'success' ? '✅' : t.type === 'error' ? '❌' : 'ℹ️'}</span>
               <span>{t.message}</span>

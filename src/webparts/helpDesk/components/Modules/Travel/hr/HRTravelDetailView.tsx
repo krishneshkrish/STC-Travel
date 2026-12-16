@@ -14,6 +14,7 @@ import {
 } from '../types/travelTypes';
 import { TravelStatusTimeline } from '../components/TravelStatusTimeline';
 import { TravelAuditTrail } from '../components/TravelAuditTrail';
+import styles from '../../../wireframe.module.scss';
 
 export interface IHRTravelDetailViewProps {
   user: IUserInfo;
@@ -165,7 +166,7 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
   return (
     <div style={{ padding: '4px', width: '100%', boxSizing: 'border-box', fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif' }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
+      <div className={styles.pageHeader} style={{ flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 700, color: '#0f172a' }}>
@@ -194,6 +195,7 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
           <button
             type="button"
+            className={styles.button}
             onClick={onRefresh}
             disabled={isRefreshing}
             style={{
@@ -211,6 +213,7 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
           </button>
           <button
             type="button"
+            className={styles.button}
             onClick={onBack}
             style={{
               backgroundColor: '#ffffff',
@@ -233,7 +236,7 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
         {/* Left Main Column */}
         <div style={{ flex: '1 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '18px' }}>
           {/* Requisition Details Card */}
-          <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', padding: '20px' }}>
+          <div className={styles.card} style={{ padding: '20px' }}>
             <strong style={{ fontSize: '15px', color: '#0f172a', display: 'block', marginBottom: '12px' }}>
               Travel Requisition Details
             </strong>
@@ -401,7 +404,7 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
           </div>
 
           {/* HR Action Card */}
-          <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', padding: '20px' }}>
+          <div className={styles.card} style={{ padding: '20px' }}>
             <strong style={{ fontSize: '14px', color: '#0f172a', display: 'block', marginBottom: '12px' }}>
               Role Action (HR)
             </strong>
@@ -533,6 +536,7 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
                     HR Remarks (required if rejecting)
                   </label>
                   <textarea
+                    className={styles.input}
                     rows={2}
                     value={remarks}
                     onChange={e => setRemarks(e.target.value)}
@@ -555,6 +559,7 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
+                    className={styles.primaryButton}
                     disabled={isSubmittingAction}
                     onClick={() => { void handleApproveClick(); }}
                     style={{
@@ -578,6 +583,7 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
 
                   <button
                     type="button"
+                    className={styles.button}
                     disabled={isSubmittingAction}
                     onClick={() => { void handleRejectClick(); }}
                     style={{
@@ -629,7 +635,7 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
           </div>
 
           {/* Coordination Comments */}
-          <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', padding: '20px' }}>
+          <div className={styles.card} style={{ padding: '20px' }}>
             <strong style={{ fontSize: '14px', color: '#0f172a', display: 'block', marginBottom: '12px' }}>
               💬 Coordination Comments
             </strong>
@@ -650,6 +656,7 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <textarea
+                className={styles.input}
                 rows={2}
                 value={newComment}
                 onChange={e => setNewComment(e.target.value)}
@@ -667,6 +674,7 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
               />
               <button
                 type="button"
+                className={styles.primaryButton}
                 disabled={isPostingComment || !newComment.trim()}
                 onClick={() => { void handlePostComment(); }}
                 style={{

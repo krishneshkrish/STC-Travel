@@ -5,6 +5,7 @@ import {
     getEffectiveTypeOfTravel,
     getTravelStatusBadgeStyle
 } from '../types/travelTypes';
+import styles from '../../../wireframe.module.scss';
 
 export interface IFinanceTravelListViewProps {
     requests: ITravelRequest[];
@@ -102,7 +103,7 @@ export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
     return (
         <div style={{ padding: '4px', width: '100%', boxSizing: 'border-box', fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif' }}>
             {/* Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
+            <div className={styles.pageHeader} style={{ flexWrap: "wrap", gap: "12px", marginBottom: "20px" }}>
                 <div>
                     <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 700, color: '#0f172a' }}>
                         ✈️ Travel Requests — Finance Review
@@ -138,9 +139,10 @@ export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
             </div>
 
             {/* KPI Stats Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: '12px', marginBottom: '20px' }}>
+            <div className={styles.grid} style={{ marginBottom: "20px" }}>
                 <div
-                    onClick={() => { setStatusFilter('All'); setFinanceScopeFilter('all'); }}
+                    className={styles.card}
+                    onClick={() => { setStatusFilter("All"); setFinanceScopeFilter("all"); }}
                     style={{
                         backgroundColor: '#ffffff',
                         padding: '16px',
@@ -155,7 +157,8 @@ export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
                 </div>
 
                 <div
-                    onClick={() => { setFinanceScopeFilter('actionable'); setStatusFilter('All'); }}
+                    className={styles.card}
+                    onClick={() => { setFinanceScopeFilter("actionable"); setStatusFilter("All"); }}
                     style={{
                         backgroundColor: '#f0f9ff',
                         padding: '16px',
@@ -171,7 +174,8 @@ export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
                 </div>
 
                 <div
-                    onClick={() => { setFinanceScopeFilter('all'); setStatusFilter(TravelWorkflowStatus.PendingPurchaseAdmin); }}
+                    className={styles.card}
+                    onClick={() => { setFinanceScopeFilter("all"); setStatusFilter(TravelWorkflowStatus.PendingPurchaseAdmin); }}
                     style={{
                         backgroundColor: '#ffffff',
                         padding: '16px',
@@ -186,7 +190,8 @@ export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
                 </div>
 
                 <div
-                    onClick={() => { setFinanceScopeFilter('all'); setStatusFilter(TravelWorkflowStatus.AdminApproved); }}
+                    className={styles.card}
+                    onClick={() => { setFinanceScopeFilter("all"); setStatusFilter(TravelWorkflowStatus.AdminApproved); }}
                     style={{
                         backgroundColor: '#ffffff',
                         padding: '16px',
@@ -201,7 +206,8 @@ export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
                 </div>
 
                 <div
-                    onClick={() => { setFinanceScopeFilter('all'); setStatusFilter(TravelWorkflowStatus.Approved); }}
+                    className={styles.card}
+                    onClick={() => { setFinanceScopeFilter("all"); setStatusFilter(TravelWorkflowStatus.Approved); }}
                     style={{
                         backgroundColor: '#f0fdf4',
                         padding: '16px',
@@ -216,7 +222,8 @@ export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
                 </div>
 
                 <div
-                    onClick={() => { setFinanceScopeFilter('all'); setStatusFilter(TravelWorkflowStatus.Rejected); }}
+                    className={styles.card}
+                    onClick={() => { setFinanceScopeFilter("all"); setStatusFilter(TravelWorkflowStatus.Rejected); }}
                     style={{
                         backgroundColor: '#fff1f2',
                         padding: '16px',
@@ -233,6 +240,7 @@ export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
 
             {/* Filter Toolbar */}
             <div
+                className={styles.toolbar}
                 style={{
                     backgroundColor: '#ffffff',
                     padding: '16px',
@@ -323,7 +331,7 @@ export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
             </div>
 
             {/* Table Card */}
-            <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
+            <div className={styles.tableContainer} style={{ overflow: "hidden" }}>
                 {isLoading ? (
                     <div style={{ padding: '40px', textAlign: 'center', color: '#64748b', fontSize: '14px' }}>
                         Loading travel requests from SharePoint...
@@ -337,8 +345,8 @@ export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
                         </p>
                     </div>
                 ) : (
-                    <div style={{ overflowX: 'auto' }}>
-                        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
+                    <div style={{ overflowX: "auto" }}>
+                        <table className={styles.table}>
                             <thead>
                                 <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontWeight: 600 }}>
                                     <th style={{ padding: '12px 16px', fontSize: '12px' }}>Request #</th>

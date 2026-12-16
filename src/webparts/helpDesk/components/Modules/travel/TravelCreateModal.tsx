@@ -93,11 +93,16 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
       .then((profile) => {
         if (cancelled) return;
         const cols = mapProfileToTravelColumns(profile);
-        const nextReq = cols.requestedBy || user.displayName || user.email;
-        const nextDept = cols.department || user.department || '';
-        const nextDu = cols.du || '';
-        const nextBu = cols.businessUnit || '';
-        const nextRm = cols.reportingManager || '';
+        const cleanVal = (v?: string): string => {
+          const t = (v || '').trim();
+          const l = t.toLowerCase();
+          return l === 'not available' || l === 'n/a' || l === 'none' || l === '-' ? '' : t;
+        };
+        const nextReq = cleanVal(cols.requestedBy) || user.displayName || user.email;
+        const nextDept = cleanVal(cols.department) || cleanVal(user.department);
+        const nextDu = cleanVal(cols.du);
+        const nextBu = cleanVal(cols.businessUnit);
+        const nextRm = cleanVal(cols.reportingManager);
         setProfileSource(profile.source);
         setRequestedBy(nextReq);
         setDepartment(nextDept);

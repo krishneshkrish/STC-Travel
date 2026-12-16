@@ -2,12 +2,18 @@ import { IEmployeeProfile, IKekaRawEmployee } from '../../types/directory';
 
 function extractText(val: unknown): string {
   if (!val) return '';
-  if (typeof val === 'string') return val.trim();
-  if (typeof val === 'object') {
+  let text = '';
+  if (typeof val === 'string') {
+    text = val.trim();
+  } else if (typeof val === 'object') {
     const obj = val as { name?: string; title?: string; displayName?: string };
-    return (obj.name || obj.title || obj.displayName || '').trim();
+    text = (obj.name || obj.title || obj.displayName || '').trim();
   }
-  return '';
+  const lower = text.toLowerCase();
+  if (lower === 'not available' || lower === 'n/a' || lower === 'none' || lower === '-') {
+    return '';
+  }
+  return text;
 }
 
 export function computeMissingProfileFields(

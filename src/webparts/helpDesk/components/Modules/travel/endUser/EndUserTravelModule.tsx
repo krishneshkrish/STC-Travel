@@ -1,12 +1,13 @@
-import * as React from 'react';
+﻿import * as React from 'react';
 import { WebPartContext } from '@microsoft/sp-webpart-base';
-import { IUserInfo } from '../../../services/AuthService';
-import { TravelSPService, ITravelRequest, IProjectData } from '../../../services/TravelSPService';
-import { KekaService, IKekaEmployee } from '../../../services/KekaService';
-import { ExpenseService, IExpensePayload } from '../../../services/ExpenseService';
-import { ExpenseSPService } from '../../../services/ExpenseSPService';
-import { LocationAutocomplete } from '../LocationAutocomplete';
-import styles from '../../wireframe.module.scss';
+import { IUserInfo } from '../../../../services/AuthService';
+import { TravelSPService, ITravelRequest, IProjectData } from '../../../../services/TravelSPService';
+import { KekaService, IKekaEmployee } from '../../../../services/KekaService';
+import { ExpenseService, IExpensePayload } from '../../../../services/ExpenseService';
+import { ExpenseSPService } from '../../../../services/ExpenseSPService';
+import { LocationAutocomplete } from '../../LocationAutocomplete';
+import { TRAVEL_STATUS } from '../../../../constants/travelStatuses';
+import styles from '../../../wireframe.module.scss';
 
 export interface ITravelModuleProps {
   user: IUserInfo;
@@ -164,7 +165,7 @@ const doesClaimMatchTravel = (claim: IExpensePayload, travel: ITravelRequest): b
   return false;
 };
 
-export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNavigate }) => {
+export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNavigate }) => {
   const travelSPService = React.useMemo(() => new TravelSPService(context), [context]);
   const expenseSPService = React.useMemo(() => new ExpenseSPService(context), [context]);
   const kekaService = React.useMemo(() => new KekaService(context), [context]);
@@ -555,7 +556,7 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
           estimatedCost: effectiveCost,
           forexExchange: effectiveCurrency,
           currency: effectiveCurrency,
-          status: 'Request submitted',
+          status: TRAVEL_STATUS.PendingReportingManager,
           authorEmail: user.email,
           authorName: user.displayName
         },
@@ -832,7 +833,7 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
                   : ''
               }`}
             >
-              <span>{t.type === 'success' ? '✅' : t.type === 'error' ? '❌' : 'ℹ️'}</span>
+              <span>{t.type === 'success' ? 'âœ…' : t.type === 'error' ? 'âŒ' : 'â„¹ï¸'}</span>
               <span>{t.message}</span>
             </div>
           ))}
@@ -943,7 +944,7 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
           >
             <div>
               <div style={{ fontSize: '24px', fontWeight: 800, color: '#0f172a' }}>
-                ✈️ My Travel Requests
+                âœˆï¸ My Travel Requests
               </div>
               <div style={{ fontSize: '13px', fontWeight: 400, color: '#64748b', marginTop: '4px' }}>
                 Submit and track your Business & Deputation travel requests, approvals, and expenses
@@ -1025,15 +1026,20 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
               }}
             >
               <option value="ALL">All Statuses</option>
-              <option value="Request submitted">Request submitted</option>
-              <option value="Reporting manager Approved">Reporting manager Approved</option>
-              <option value="Finance Approved">Finance Approved</option>
-              <option value="Admin approved">Admin approved</option>
-              <option value="APPROVED">Approved / MD approved</option>
-              <option value="Booked">Booked</option>
-              <option value="Completed">Completed</option>
-              <option value="CANCELLED">Cancelled</option>
-              <option value="Rejected">Rejected</option>
+              <option value={TRAVEL_STATUS.PendingReportingManager}>
+                {TRAVEL_STATUS.PendingReportingManager}
+              </option>
+              <option value={TRAVEL_STATUS.PendingHRReview}>{TRAVEL_STATUS.PendingHRReview}</option>
+              <option value={TRAVEL_STATUS.PendingFinanceReview}>
+                {TRAVEL_STATUS.PendingFinanceReview}
+              </option>
+              <option value={TRAVEL_STATUS.PendingPurchaseAdmin}>
+                {TRAVEL_STATUS.PendingPurchaseAdmin}
+              </option>
+              <option value={TRAVEL_STATUS.AdminApproved}>{TRAVEL_STATUS.AdminApproved}</option>
+              <option value={TRAVEL_STATUS.Approved}>{TRAVEL_STATUS.Approved}</option>
+              <option value={TRAVEL_STATUS.Cancelled}>{TRAVEL_STATUS.Cancelled}</option>
+              <option value={TRAVEL_STATUS.Rejected}>{TRAVEL_STATUS.Rejected}</option>
             </select>
             <select
               value={sortOrder}
@@ -1063,7 +1069,7 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
                 cursor: 'pointer'
               }}
             >
-              ↻ Refresh
+              â†» Refresh
             </button>
           </div>
 
@@ -1112,7 +1118,7 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
             </div>
           ) : filteredRequests.length === 0 ? (
             <div style={{ padding: '48px 24px', textAlign: 'center', backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-              <div style={{ fontSize: '40px', marginBottom: '12px' }}>✈️</div>
+              <div style={{ fontSize: '40px', marginBottom: '12px' }}>âœˆï¸</div>
               <h3 style={{ margin: '0 0 6px 0', fontSize: '18px', color: '#0f172a' }}>No travel requests found</h3>
               <p style={{ margin: '0 0 18px 0', fontSize: '13px', color: '#64748b' }}>
                 {requests.length === 0
@@ -1161,12 +1167,12 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
                             {req.travelType || 'Business'}
                           </div>
                           <div style={{ fontSize: '11px', color: '#64748b' }}>
-                            {req.tripType} • {req.modeOfTransport}
+                            {req.tripType} â€¢ {req.modeOfTransport}
                           </div>
                         </td>
                         <td>
                           <div style={{ fontSize: '13px', color: '#0f172a', fontWeight: 600 }}>
-                            {req.origin ? `${req.origin} → ${req.destination}` : req.destination}
+                            {req.origin ? `${req.origin} â†’ ${req.destination}` : req.destination}
                           </div>
                           {req.projectName && (
                             <div style={{ fontSize: '11px', color: '#64748b' }}>{req.projectName}</div>
@@ -1299,7 +1305,7 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
                 cursor: 'pointer'
               }}
             >
-              ← Back to Travel Requests
+              â† Back to Travel Requests
             </button>
           </div>
 
@@ -1784,13 +1790,13 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
                           fontSize: '12px'
                         }}
                       >
-                        📎 {f.name}
+                        ðŸ“Ž {f.name}
                         <button
                           type="button"
                           onClick={() => setAttachedFiles(prev => prev.filter((_, i) => i !== idx))}
                           style={{ border: 'none', background: 'none', color: '#dc2626', cursor: 'pointer', fontWeight: 700 }}
                         >
-                          ✕
+                          âœ•
                         </button>
                       </span>
                     ))}
@@ -1849,7 +1855,7 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
                 cursor: 'pointer'
               }}
             >
-              ← Back to Travel Requests
+              â† Back to Travel Requests
             </button>
 
             {selectedTravel && (
@@ -1944,7 +1950,7 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
 
                     {!isTravelApprovedForExpense(selectedTravel.status) && !isTravelTerminalStatus(selectedTravel.status) && (
                       <div style={{ fontSize: '12px', color: '#64748b', backgroundColor: '#f8fafc', border: '1px dashed #cbd5e1', padding: '6px 12px', borderRadius: '6px' }}>
-                        🔒 Expense creation unlocks once status reaches <strong>Approved</strong>
+                        ðŸ”’ Expense creation unlocks once status reaches <strong>Approved</strong>
                       </div>
                     )}
                   </div>
@@ -1985,13 +1991,13 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
                     <div>
                       <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Trip Type & Mode</div>
                       <div style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a', marginTop: '2px' }}>
-                        {selectedTravel.tripType} • {selectedTravel.modeOfTransport} ({selectedTravel.travelClass || 'Economy'})
+                        {selectedTravel.tripType} â€¢ {selectedTravel.modeOfTransport} ({selectedTravel.travelClass || 'Economy'})
                       </div>
                     </div>
                     <div>
                       <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Route</div>
                       <div style={{ fontSize: '14px', fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
-                        {selectedTravel.origin ? `${selectedTravel.origin} → ${selectedTravel.destination}` : selectedTravel.destination}
+                        {selectedTravel.origin ? `${selectedTravel.origin} â†’ ${selectedTravel.destination}` : selectedTravel.destination}
                       </div>
                     </div>
                     <div>
@@ -2006,7 +2012,7 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
                         {selectedTravel.department || 'N/A'}
                       </div>
                       <div style={{ fontSize: '12px', color: '#64748b' }}>
-                        DU: {selectedTravel.du || 'N/A'} • BU: {selectedTravel.businessUnit || 'N/A'}
+                        DU: {selectedTravel.du || 'N/A'} â€¢ BU: {selectedTravel.businessUnit || 'N/A'}
                       </div>
                     </div>
                     <div>
@@ -2016,7 +2022,7 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
                       </div>
                       <div style={{ fontSize: '12px', color: '#64748b' }}>
                         Code: {selectedTravel.projectCode || 'N/A'}
-                        {selectedTravel.subproject ? ` • ${selectedTravel.subproject}` : ''}
+                        {selectedTravel.subproject ? ` â€¢ ${selectedTravel.subproject}` : ''}
                       </div>
                     </div>
                     <div>
@@ -2106,7 +2112,7 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
                               textDecoration: 'none'
                             }}
                           >
-                            📄 {att.FileName}
+                            ðŸ“„ {att.FileName}
                           </a>
                         ))}
                       </div>
@@ -2119,7 +2125,7 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0', padding: '18px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
                   <h4 style={{ margin: '0 0 14px 0', fontSize: '14px', fontWeight: 700, color: '#0f172a' }}>
-                    🕒 Status Timeline
+                    ðŸ•’ Status Timeline
                   </h4>
                   <div style={{ position: 'relative', paddingLeft: '22px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
                     <div
@@ -2157,7 +2163,7 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
                               fontWeight: 800
                             }}
                           >
-                            {isCancelledOrRejected ? '✕' : isLast ? '•' : '✓'}
+                            {isCancelledOrRejected ? 'âœ•' : isLast ? 'â€¢' : 'âœ“'}
                           </div>
                           <div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -2181,7 +2187,7 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
                             </div>
                             <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '2px' }}>
                               By <strong>{tx.author || 'System'}</strong>
-                              {tx.created ? ` • ${tx.created}` : ''}
+                              {tx.created ? ` â€¢ ${tx.created}` : ''}
                             </div>
                             {tx.comments && (
                               <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '3px', fontStyle: 'italic' }}>
@@ -2197,7 +2203,7 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
 
                 <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0', padding: '18px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
                   <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: 700, color: '#0f172a' }}>
-                    💬 Coordination Comments
+                    ðŸ’¬ Coordination Comments
                   </h4>
                   <div style={{ maxHeight: '220px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '12px' }}>
                     {conversations.length === 0 ? (
@@ -2261,4 +2267,5 @@ export const DevTravelModule: React.FC<ITravelModuleProps> = ({ user, context, o
  * Dedicated End User Travel Request entry point usable by any authenticated role
  * for creating, viewing, cancelling, and claiming expenses on their own requests.
  */
-export const EndUserTravelModule: React.FC<ITravelModuleProps> = DevTravelModule;
+// EndUserTravelModule is exported directly above.
+

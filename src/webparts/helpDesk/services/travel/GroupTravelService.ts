@@ -232,7 +232,8 @@ export class GroupTravelService {
     });
 
     const newId = String(
-      (createdItem && (createdItem.Id || createdItem.id)) || `local-${Date.now()}`
+      (createdItem && (createdItem.Id || createdItem.ID || createdItem.id)) ||
+        `local-${Date.now()}`
     );
 
     const extPatch: Partial<ITravelRequestExt> = {
@@ -349,7 +350,8 @@ export class GroupTravelService {
     });
 
     const newId = String(
-      (createdItem && (createdItem.Id || createdItem.id)) || `local-${Date.now()}`
+      (createdItem && (createdItem.Id || createdItem.ID || createdItem.id)) ||
+        `local-${Date.now()}`
     );
 
     const extPatch: Partial<ITravelRequestExt> = {
@@ -443,16 +445,35 @@ export class GroupTravelService {
       }
 
       const itemUrl = `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/items(${id})`;
-      await this.context.spHttpClient.post(itemUrl, SPHttpClient.configurations.v1, {
-        headers: {
-          Accept: 'application/json;odata=nometadata',
-          'Content-type': 'application/json;odata=nometadata',
-          'IF-MATCH': '*',
-          'X-HTTP-Method': 'MERGE',
-          ...(digest ? { 'X-RequestDigest': digest } : {})
-        },
+      const headers = {
+        Accept: 'application/json;odata=nometadata',
+        'Content-type': 'application/json;odata=nometadata',
+        'IF-MATCH': '*',
+        'X-HTTP-Method': 'MERGE',
+        ...(digest ? { 'X-RequestDigest': digest } : {})
+      };
+
+      const res = await this.context.spHttpClient.post(itemUrl, SPHttpClient.configurations.v1, {
+        headers,
         body: JSON.stringify(body)
       });
+
+      // If any unprovisioned column caused 400 Bad Request, retry each column individually
+      // so provisioned columns like TypeOfTravel still persist in SharePoint.
+      if (!res.ok) {
+        const keys = Object.keys(body);
+        for (let i = 0; i < keys.length; i++) {
+          const k = keys[i];
+          try {
+            await this.context.spHttpClient.post(itemUrl, SPHttpClient.configurations.v1, {
+              headers,
+              body: JSON.stringify({ [k]: body[k] })
+            });
+          } catch {
+            // Skip unprovisioned column
+          }
+        }
+      }
     } catch (err) {
       console.warn('[GroupTravelService] Extended columns patch skipped (using local cache):', err);
     }

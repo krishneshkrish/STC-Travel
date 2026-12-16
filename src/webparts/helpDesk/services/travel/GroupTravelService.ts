@@ -1,11 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { WebPartContext } from '@microsoft/sp-webpart-base';
-import { MSGraphClientV3, SPHttpClient } from '@microsoft/sp-http';
+import { SPHttpClient } from '@microsoft/sp-http';
 import { ITravelRequestInput, TravelSPService, IProjectData } from '../TravelSPService';
+import { EmployeeDirectoryService } from '../directory/EmployeeDirectoryService';
+import { DirectorySource } from '../../types/directory';
 import { IUserInfo } from '../AuthService';
 import { UserRole } from '../RoleHelper';
 import { appendAuditEntry } from '../AuditTrailHelper';
 import {
+  getInitialTravelStatus,
   GROUP_APPROVER_STRATEGY,
   TRAVEL_STATUS,
   TypeOfTravel
@@ -57,8 +60,8 @@ export class MockTeamMemberProvider implements ITeamMemberProvider {
 }
 
 /**
- * Assumption (Open Question #4): Fetches team members from MS Graph `/me/directReports`,
- * falling back to MockTeamMemberProvider if Graph is unavailable in local workbench.
+ * Uses EmployeeDirectoryService (Keka reporting hierarchy primary -> Graph /me/directReports fallback).
+ * Falls back to MockTeamMemberProvider only in local dev if both return empty/fail.
  */
 export class GraphTeamMemberProvider implements ITeamMemberProvider {
   private context: WebPartContext;
@@ -71,22 +74,19 @@ export class GraphTeamMemberProvider implements ITeamMemberProvider {
 
   public async getTeamMembers(pmEmail: string): Promise<ITeamMember[]> {
     try {
-      const client: MSGraphClientV3 = await this.context.msGraphClientFactory.getClient('3');
-      const res = await client
-        .api('/me/directReports')
-        .select('id,displayName,mail,userPrincipalName,department')
-        .get();
-
-      const items = (res && res.value) || [];
-      if (items.length > 0) {
-        return items.map((u: any) => ({
-          name: u.displayName || u.userPrincipalName || 'Unknown',
-          email: (u.mail || u.userPrincipalName || '').toLowerCase(),
-          department: u.department || ''
+      const dir = EmployeeDirectoryService.fromContext(this.context);
+      const members = await dir.getTeamMembers(pmEmail);
+      if (members && members.length > 0) {
+        return members.map((m) => ({
+          name: m.displayName || m.email,
+          email: m.email,
+          department: m.department || '',
+          reportingManager: m.reportingManager?.name,
+          reportingManagerEmail: m.reportingManager?.email
         }));
       }
-    } catch (err) {
-      console.warn('[GraphTeamMemberProvider] Graph /me/directReports unavailable, using mock:', err);
+    } catch {
+      // Fallback to mock only in local dev when directory providers are unavailable
     }
 
     return this.fallback.getTeamMembers(pmEmail);
@@ -97,6 +97,7 @@ export interface IGroupTravelCreateInput extends ITravelRequestInput {
   typeOfTravel: TypeOfTravel;
   totalCost?: number;
   groupEmployees: IGroupEmployee[];
+  profileSource?: DirectorySource;
 }
 
 /**
@@ -199,19 +200,35 @@ export class GroupTravelService {
       .map((e) => `${e.name} (RM: ${e.reportingManager || e.reportingManagerEmail || 'Unassigned'})`)
       .join('; ');
 
+    const initialStatus = getInitialTravelStatus({
+      raisedByRole: actor.role,
+      tripType: input.tripType,
+      typeOfTravel: input.typeOfTravel
+    });
+    const rmSkipped = initialStatus !== TRAVEL_STATUS.PendingReportingManager;
+
+    const sourceNote =
+      input.profileSource === 'graph'
+        ? 'Profile data source: Graph (fallback)'
+        : 'Profile data source: Keka';
+
+    const actionText = rmSkipped
+      ? `Reporting Manager step skipped: request raised by a ${actor.role} (Group) for ${employeeNames} [${managerDetails}] | ${sourceNote}`
+      : `Group Travel Request raised by ${actor.displayName || actor.email} for ${employeeNames} [${managerDetails}] | ${sourceNote}`;
+
     const auditTrailJson = appendAuditEntry(null, {
       actorName: actor.displayName || actor.email,
       actorEmail: actor.email,
       actorRole: actor.role,
-      action: `Group Travel Request raised by ${actor.displayName || actor.email} for ${employeeNames} [${managerDetails}]`,
-      toStatus: TRAVEL_STATUS.PendingReportingManager
+      action: actionText,
+      toStatus: initialStatus
     });
 
     const createdItem = await this.spService.createTravelRequest({
       ...input,
       requestedBy: `${actor.displayName || actor.email} (Group: ${input.groupEmployees.length})`,
       reportingManager: reportingManagerValue,
-      status: TRAVEL_STATUS.PendingReportingManager
+      status: initialStatus
     });
 
     const newId = String(
@@ -221,7 +238,7 @@ export class GroupTravelService {
     const extPatch: Partial<ITravelRequestExt> = {
       typeOfTravel: input.typeOfTravel,
       totalCost: input.tripType === 'International' ? Number(input.totalCost || 0) : undefined,
-      visibleInTravelDesk: false,
+      visibleInTravelDesk: rmSkipped,
       raisedMode: 'Group',
       groupEmployees: input.groupEmployees,
       auditTrail: auditTrailJson,
@@ -233,7 +250,15 @@ export class GroupTravelService {
     // Best-effort patch for new SharePoint columns (graceful fallback if not provisioned)
     const numericId = Number(newId);
     if (!isNaN(numericId)) {
-      await this.patchExtendedGroupColumns(numericId, input, auditTrailJson);
+      await this.patchExtendedColumns(numericId, {
+        typeOfTravel: input.typeOfTravel,
+        tripType: input.tripType,
+        totalCost: input.totalCost,
+        visibleInTravelDesk: rmSkipped,
+        raisedMode: 'Group',
+        groupEmployees: input.groupEmployees,
+        auditTrailJson
+      });
     }
 
     return toTravelRequestExt({
@@ -266,7 +291,7 @@ export class GroupTravelService {
       forexExchange: input.forexExchange || 'INR',
       currency: input.tripType === 'International' ? input.forexExchange || 'USD' : 'INR',
       estimatedCost: Number(input.anticipatedCost || 0),
-      status: TRAVEL_STATUS.PendingReportingManager,
+      status: initialStatus,
       created: new Date().toISOString(),
       updated: new Date().toISOString(),
       authorEmail: actor.email,
@@ -274,10 +299,130 @@ export class GroupTravelService {
     } as any);
   }
 
-  private async patchExtendedGroupColumns(
+  /**
+   * Creates a Self Travel Request for Reporting Manager or Project Manager (CR-1).
+   * Skips Reporting Manager step when MANAGER_RAISED_SKIPS_RM_STEP is true.
+   */
+  public async createSelfTravelRequest(
+    input: ITravelRequestInput & {
+      typeOfTravel: TypeOfTravel;
+      totalCost?: number;
+      profileSource?: DirectorySource;
+    },
+    actor: IUserInfo
+  ): Promise<ITravelRequestExt> {
+    if (
+      input.tripType === 'International' &&
+      (input.totalCost === undefined || isNaN(Number(input.totalCost)) || Number(input.totalCost) <= 0)
+    ) {
+      throw new Error('Total Cost is required for International Travel Requests.');
+    }
+
+    const initialStatus = getInitialTravelStatus({
+      raisedByRole: actor.role,
+      tripType: input.tripType,
+      typeOfTravel: input.typeOfTravel
+    });
+    const rmSkipped = initialStatus !== TRAVEL_STATUS.PendingReportingManager;
+
+    const sourceNote =
+      input.profileSource === 'graph'
+        ? 'Profile data source: Graph (fallback)'
+        : 'Profile data source: Keka';
+
+    const actionText = rmSkipped
+      ? `Reporting Manager step skipped: request raised by a ${actor.role} (Self) | ${sourceNote}`
+      : `Travel Request raised by ${actor.displayName || actor.email} (${actor.role}) | ${sourceNote}`;
+
+    const auditTrailJson = appendAuditEntry(null, {
+      actorName: actor.displayName || actor.email,
+      actorEmail: actor.email,
+      actorRole: actor.role,
+      action: actionText,
+      toStatus: initialStatus
+    });
+
+    const createdItem = await this.spService.createTravelRequest({
+      ...input,
+      requestedBy: actor.displayName || actor.email,
+      status: initialStatus
+    });
+
+    const newId = String(
+      (createdItem && (createdItem.Id || createdItem.id)) || `local-${Date.now()}`
+    );
+
+    const extPatch: Partial<ITravelRequestExt> = {
+      typeOfTravel: input.typeOfTravel,
+      totalCost: input.tripType === 'International' ? Number(input.totalCost || 0) : undefined,
+      visibleInTravelDesk: rmSkipped,
+      raisedMode: 'Self',
+      auditTrail: auditTrailJson
+    };
+
+    writeLocalExtMeta(newId, extPatch);
+
+    const numericId = Number(newId);
+    if (!isNaN(numericId)) {
+      await this.patchExtendedColumns(numericId, {
+        typeOfTravel: input.typeOfTravel,
+        tripType: input.tripType,
+        totalCost: input.totalCost,
+        visibleInTravelDesk: rmSkipped,
+        raisedMode: 'Self',
+        auditTrailJson
+      });
+    }
+
+    return toTravelRequestExt({
+      ...(createdItem || {}),
+      id: newId,
+      travelNumber:
+        (createdItem && (createdItem.Title || createdItem.travelNumber)) ||
+        input.travelRequestNo ||
+        `TR-${newId}`,
+      title: input.title || `Travel - ${input.destination}`,
+      requestedBy: actor.displayName || actor.email,
+      tripType: input.tripType,
+      modeOfTransport: input.modeOfTransport,
+      destination: input.destination,
+      departureDate: input.departureDate,
+      returnDate: input.returnDate,
+      purpose: input.purpose,
+      projectCode: input.projectCode,
+      projectName: input.projectName,
+      subproject: input.subproject,
+      department: input.department,
+      du: input.du,
+      businessUnit: input.businessUnit,
+      reportingManager: input.reportingManager || '',
+      travelAdvanceRequired: Boolean(input.travelAdvanceRequired),
+      travelArrangedByCompany: Boolean(input.travelArrangedByCompany),
+      accommodationArrangedByCompany: Boolean(input.accommodationArrangedByCompany),
+      anticipatedCost: Number(input.anticipatedCost || 0),
+      advanceAmount: Number(input.advanceAmount || 0),
+      forexExchange: input.forexExchange || 'INR',
+      currency: input.tripType === 'International' ? input.forexExchange || 'USD' : 'INR',
+      estimatedCost: Number(input.anticipatedCost || 0),
+      status: initialStatus,
+      created: new Date().toISOString(),
+      updated: new Date().toISOString(),
+      authorEmail: actor.email,
+      ...extPatch
+    } as any);
+  }
+
+  private async patchExtendedColumns(
     id: number,
-    input: IGroupTravelCreateInput,
-    auditTrailJson: string
+    opts: {
+      typeOfTravel: TypeOfTravel;
+      tripType: string;
+      totalCost?: number;
+      visibleInTravelDesk: boolean;
+      raisedMode: 'Self' | 'Group';
+      groupEmployees?: IGroupEmployee[];
+      auditTrailJson: string;
+    }
   ): Promise<void> {
     try {
       const siteUrl = await this.spService.getTravelRequestSiteUrl();
@@ -285,14 +430,16 @@ export class GroupTravelService {
       const digest = await this.spService.getRequestDigest(siteUrl);
 
       const body: Record<string, any> = {
-        TypeOfTravel: input.typeOfTravel,
-        VisibleInTravelDesk: false,
-        RaisedMode: 'Group',
-        GroupEmployees: JSON.stringify(input.groupEmployees),
-        AuditTrail: auditTrailJson
+        TypeOfTravel: opts.typeOfTravel,
+        VisibleInTravelDesk: opts.visibleInTravelDesk,
+        RaisedMode: opts.raisedMode,
+        AuditTrail: opts.auditTrailJson
       };
-      if (input.tripType === 'International' && input.totalCost !== undefined) {
-        body.TotalCost = Number(input.totalCost);
+      if (opts.groupEmployees) {
+        body.GroupEmployees = JSON.stringify(opts.groupEmployees);
+      }
+      if (opts.tripType === 'International' && opts.totalCost !== undefined) {
+        body.TotalCost = Number(opts.totalCost);
       }
 
       const itemUrl = `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/items(${id})`;

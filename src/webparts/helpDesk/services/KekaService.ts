@@ -1,6 +1,5 @@
 import { WebPartContext } from '@microsoft/sp-webpart-base';
-import { MSGraphClientV3 } from '@microsoft/sp-http';
-import { Endpoints } from '../constants/endpoints';
+import { EmployeeDirectoryService } from './directory/EmployeeDirectoryService';
 
 export interface IKekaEmployee {
   id?: string;
@@ -20,182 +19,54 @@ export interface IKekaEmployee {
   businessUnit?: string;
 }
 
+/**
+ * Facade preserved for backward compatibility with existing Travel & Expense callers.
+ * Delegates all employee/manager lookups to EmployeeDirectoryService (Keka primary -> Graph fallback).
+ */
 export class KekaService {
-  private context: WebPartContext;
-  private static cache: { [email: string]: IKekaEmployee } = {};
+  private directoryService: EmployeeDirectoryService;
 
   constructor(context: WebPartContext) {
-    this.context = context;
+    this.directoryService = EmployeeDirectoryService.fromContext(context);
   }
 
-  /**
-   * Fetches employee profile from Keka API or falls back smoothly to MS Graph / SharePoint context.
-   */
   public async getEmployeeProfile(email?: string): Promise<IKekaEmployee> {
-    const targetEmail = (email || this.context.pageContext.user.email || this.context.pageContext.user.loginName || '').toLowerCase();
-    
-    // Check in-memory cache
-    if (targetEmail && KekaService.cache[targetEmail]) {
-      return KekaService.cache[targetEmail];
-    }
+    const profile = email
+      ? await this.directoryService.getEmployeeProfile(email)
+      : await this.directoryService.getCurrentUserProfile();
 
-    // Default fallback from pageContext
-    const defaultProfile: IKekaEmployee = {
-      displayName: this.context.pageContext.user.displayName || 'Current User',
-      email: targetEmail || 'user@nestgroup.net',
-      department: '',
-      jobTitle: '',
-      employeeNumber: '',
-      location: 'Trivandrum',
-      reportingManager: undefined
+    return {
+      id: profile.employeeId,
+      employeeNumber: profile.employeeId,
+      displayName: profile.displayName,
+      email: profile.email,
+      jobTitle: profile.designation,
+      department: profile.department,
+      businessUnit: profile.businessUnit,
+      reportingManager: profile.reportingManager
+        ? {
+            id: profile.reportingManager.employeeId,
+            name: profile.reportingManager.name,
+            email: profile.reportingManager.email
+          }
+        : undefined
     };
-
-    try {
-      // 1. Check local session storage
-      const cacheKey = `keka_emp_${targetEmail}`;
-      const cachedStr = sessionStorage.getItem(cacheKey);
-      if (cachedStr) {
-        try {
-          const parsed = JSON.parse(cachedStr);
-          KekaService.cache[targetEmail] = parsed;
-          return parsed;
-        } catch {
-          // ignore cache parse error
-        }
-      }
-
-      // 2. Try Keka proxy (Power Automate URL in production, or local dev proxy if configured)
-      const isLocalDev =
-        typeof DEBUG !== 'undefined' && DEBUG && process.env.NODE_ENV !== 'production';
-      const kekaEndpoint =
-        Endpoints.Flows.KekaLookup || (isLocalDev ? 'http://localhost:3001/keka' : '');
-
-      if (kekaEndpoint && targetEmail) {
-        try {
-          const kekaRes = await window.fetch(kekaEndpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: targetEmail, action: 'employee' })
-          });
-          if (kekaRes.ok) {
-            const kekaData = await kekaRes.json();
-            if (kekaData && (kekaData.displayName || kekaData.email)) {
-              const kekaProfile: IKekaEmployee = {
-                ...defaultProfile,
-                ...kekaData
-              };
-              KekaService.cache[targetEmail] = kekaProfile;
-              sessionStorage.setItem(cacheKey, JSON.stringify(kekaProfile));
-              return kekaProfile;
-            }
-          }
-        } catch {
-          // Proxy not running or unreachable — continue smoothly to MS Graph fallback
-        }
-      }
-
-      // 3. Fetch profile and manager info via MS Graph (baseline / fallback when Keka is unavailable)
-      try {
-        const client: MSGraphClientV3 = await this.context.msGraphClientFactory.getClient('3');
-        const userRes = await client.api('/me')
-          .select('id,displayName,mail,userPrincipalName,jobTitle,department,officeLocation,employeeId')
-          .get();
-
-        if (userRes) {
-          defaultProfile.displayName = userRes.displayName || defaultProfile.displayName;
-          defaultProfile.email = userRes.mail || userRes.userPrincipalName || defaultProfile.email;
-          defaultProfile.jobTitle = userRes.jobTitle || '';
-          defaultProfile.department = userRes.department || '';
-          defaultProfile.location = userRes.officeLocation || defaultProfile.location;
-          defaultProfile.employeeNumber = userRes.employeeId || '';
-        }
-
-        // Fetch Manager
-        try {
-          const mgrRes = await client.api('/me/manager')
-            .select('id,displayName,mail,userPrincipalName')
-            .get();
-          if (mgrRes) {
-            defaultProfile.reportingManager = {
-              id: mgrRes.id,
-              name: mgrRes.displayName || '',
-              email: mgrRes.mail || mgrRes.userPrincipalName || ''
-            };
-          }
-        } catch {
-          // Manager might not be set in AAD
-        }
-      } catch (graphErr) {
-        console.warn("MS Graph employee profile fetch skipped or restricted:", graphErr);
-      }
-
-      // Save to cache
-      if (targetEmail) {
-        KekaService.cache[targetEmail] = defaultProfile;
-        sessionStorage.setItem(cacheKey, JSON.stringify(defaultProfile));
-      }
-
-      return defaultProfile;
-    } catch (error) {
-      console.error("Error retrieving employee profile in KekaService:", error);
-      return defaultProfile;
-    }
   }
 
-  /**
-   * Resolves the email address of a reporting manager given the requester's email or manager name.
-   */
   public async resolveManagerEmail(authorEmail?: string, managerName?: string): Promise<string> {
     if (managerName && managerName.indexOf('@') !== -1) {
       return managerName.trim().toLowerCase();
     }
 
     try {
-      const client: MSGraphClientV3 = await this.context.msGraphClientFactory.getClient('3');
-
-      // 1. If authorEmail is provided, query manager directly from Graph
-      if (authorEmail && authorEmail.indexOf('@') !== -1) {
-        try {
-          const mgr = await client.api(`/users/${encodeURIComponent(authorEmail)}/manager`)
-            .select('id,displayName,mail,userPrincipalName')
-            .get();
-          if (mgr && (mgr.mail || mgr.userPrincipalName)) {
-            return (mgr.mail || mgr.userPrincipalName).toLowerCase().trim();
-          }
-        } catch {
-          // May be restricted or not set, continue fallback
-        }
+      const profile = authorEmail
+        ? await this.directoryService.getEmployeeProfile(authorEmail)
+        : await this.directoryService.getCurrentUserProfile();
+      if (profile.reportingManager && profile.reportingManager.email) {
+        return profile.reportingManager.email.trim().toLowerCase();
       }
-
-      // 2. If manager name is available, query Graph users by displayName
-      if (managerName && managerName !== 'Reporting Manager' && managerName !== 'N/A' && managerName !== 'Assigned Manager') {
-        try {
-          const cleanName = managerName.replace(/'/g, "''").trim();
-          const searchRes = await client.api('/users')
-            .header('ConsistencyLevel', 'eventual')
-            .filter(`displayName eq '${cleanName}' or startswith(displayName, '${cleanName}')`)
-            .select('mail,userPrincipalName')
-            .top(1)
-            .get();
-          if (searchRes && searchRes.value && searchRes.value.length > 0) {
-            const u = searchRes.value[0];
-            return (u.mail || u.userPrincipalName).toLowerCase().trim();
-          }
-        } catch {
-          // ignore
-        }
-      }
-
-      // 3. Fallback to current user profile manager if author matches current user
-      const currentUserEmail = (this.context.pageContext.user.email || this.context.pageContext.user.loginName || '').toLowerCase();
-      if (!authorEmail || authorEmail.toLowerCase() === currentUserEmail) {
-        const myProfile = await this.getEmployeeProfile();
-        if (myProfile.reportingManager?.email) {
-          return myProfile.reportingManager.email.toLowerCase().trim();
-        }
-      }
-    } catch (err) {
-      console.warn("[KekaService] Could not resolve reporting manager email:", err);
+    } catch {
+      // Fallback handled by EmployeeDirectoryService
     }
 
     return '';

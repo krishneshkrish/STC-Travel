@@ -24,14 +24,19 @@ interface ITimelineStage {
 
 const getStageIndexFromStatus = (status: string, hrRequired: boolean): number => {
   const s = (status || '').trim().toLowerCase();
+
   if (!s || s === 'request submitted' || s.indexOf('pending reporting manager') !== -1) {
     return 1;
   }
   if (s.indexOf('pending hr') !== -1) {
     return hrRequired ? 2 : 1;
   }
-  if (s.indexOf('rep.manager approved') !== -1 || s.indexOf('reporting manager approved') !== -1 || s.indexOf('manager approved') !== -1) {
-    return hrRequired ? 2 : 2;
+  if (
+    s.indexOf('rep.manager approved') !== -1 ||
+    s.indexOf('reporting manager approved') !== -1 ||
+    s.indexOf('manager approved') !== -1
+  ) {
+    return 2;
   }
   if (s.indexOf('pending finance') !== -1) {
     return hrRequired ? 3 : 2;
@@ -42,9 +47,16 @@ const getStageIndexFromStatus = (status: string, hrRequired: boolean): number =>
   if (s === 'admin approved' || s === 'admin_approved') {
     return hrRequired ? 5 : 4;
   }
-  if (s === 'approved' || s === 'md approved' || s === 'md_approved' || s.indexOf('booked') !== -1 || s.indexOf('completed') !== -1) {
+  if (
+    s === 'approved' ||
+    s === 'md approved' ||
+    s === 'md_approved' ||
+    s.indexOf('booked') !== -1 ||
+    s.indexOf('completed') !== -1
+  ) {
     return hrRequired ? 6 : 5;
   }
+
   return 1;
 };
 
@@ -115,45 +127,110 @@ export const TravelStatusTimeline: React.FC<ITravelStatusTimelineProps> = ({
     return base;
   }, [travel.requestedBy, travel.employeeName, travel.tripType, travelType, hrRequired]);
 
-  const auditEntries = React.useMemo(() => parseAuditTrail(travel.auditTrail), [travel.auditTrail]);
+  const auditEntries = React.useMemo(
+    () => parseAuditTrail(travel.auditTrail),
+    [travel.auditTrail]
+  );
+
   const curIdx = getStageIndexFromStatus(travel.status, hrRequired);
+
   const isFinalApproved =
     !isTerminated &&
-    ((travel.status || '').trim().toLowerCase() === 'approved' ||
+    (
+      (travel.status || '').trim().toLowerCase() === 'approved' ||
       (travel.status || '').trim().toLowerCase() === 'md approved' ||
       (travel.status || '').trim().toLowerCase().indexOf('booked') !== -1 ||
-      (travel.status || '').trim().toLowerCase().indexOf('completed') !== -1);
+      (travel.status || '').trim().toLowerCase().indexOf('completed') !== -1
+    );
 
   const findTimeForStage = (stage: ITimelineStage, idx: number): string => {
     if (idx === 0) {
       return travel.created || '';
     }
+
     for (let i = 0; i < transactions.length; i++) {
       const tx = transactions[i];
       const st = (tx.status || '').toLowerCase();
       const cm = (tx.comments || '').toLowerCase();
+
       for (let k = 0; k < stage.matchKeywords.length; k++) {
-        if (st.indexOf(stage.matchKeywords[k]) !== -1 || cm.indexOf(stage.matchKeywords[k]) !== -1) {
+        if (
+          st.indexOf(stage.matchKeywords[k]) !== -1 ||
+          cm.indexOf(stage.matchKeywords[k]) !== -1
+        ) {
           return tx.created || '';
         }
       }
     }
+
     if (auditEntries[idx]) {
       return auditEntries[idx].time || '';
     }
+
     return '';
   };
 
   const terminationTx = React.useMemo(() => {
     if (!isTerminated) return null;
+
     for (let i = 0; i < transactions.length; i++) {
       const s = (transactions[i].status || '').toLowerCase();
+
       if (s.indexOf('reject') !== -1 || s.indexOf('cancel') !== -1) {
         return transactions[i];
       }
     }
+
     return null;
   }, [isTerminated, transactions]);
+
+  // Identify the workflow stage responsible for rejection/cancellation.
+  const terminationStageIndex = React.useMemo(() => {
+    if (!isTerminated) return -1;
+
+    const terminationAudit = auditEntries.find(entry =>
+      /reject|cancel/i.test(entry.text || '')
+    );
+
+    const terminationText = [
+      terminationAudit?.text || '',
+      terminationTx?.comments || '',
+      terminationTx?.status || ''
+    ].join(' ').toLowerCase();
+
+    if (terminationText.includes('finance')) {
+      return stages.findIndex(stage => stage.key === 'finance');
+    }
+
+    if (terminationText.includes('purchase admin')) {
+      return stages.findIndex(stage => stage.key === 'pa');
+    }
+
+    if (
+      terminationText.includes('reporting manager') ||
+      terminationText.includes('manager')
+    ) {
+      return stages.findIndex(stage => stage.key === 'rm');
+    }
+
+    if (terminationText.includes('hr')) {
+      return stages.findIndex(stage => stage.key === 'hr');
+    }
+
+    if (
+      terminationText.includes('travel desk') ||
+      terminationText.includes('md')
+    ) {
+      return stages.findIndex(stage => stage.key === 'md');
+    }
+
+    // If the rejecting role is unknown, show the initial workflow stages.
+    return Math.min(1, stages.length - 1);
+  }, [isTerminated, auditEntries, terminationTx, stages]);
+
+  const visibleStages = isTerminated
+    ? stages.slice(0, terminationStageIndex + 1)
+    : stages;
 
   return (
     <div
@@ -177,7 +254,9 @@ export const TravelStatusTimeline: React.FC<ITravelStatusTimelineProps> = ({
           flexWrap: 'wrap'
         }}
       >
-        <strong style={{ fontSize: '14px', color: '#0f172a' }}>📦 Status Timeline</strong>
+        <strong style={{ fontSize: '14px', color: '#0f172a' }}>
+          📦 Status Timeline
+        </strong>
         <span
           style={{
             display: 'inline-block',
@@ -211,7 +290,9 @@ export const TravelStatusTimeline: React.FC<ITravelStatusTimelineProps> = ({
       )}
 
       {isLoading ? (
-        <div style={{ fontSize: '12px', color: '#64748b' }}>Loading timeline...</div>
+        <div style={{ fontSize: '12px', color: '#64748b' }}>
+          Loading timeline...
+        </div>
       ) : (
         <div style={{ position: 'relative', paddingLeft: '28px', marginTop: '8px' }}>
           {/* Background vertical line */}
@@ -227,11 +308,14 @@ export const TravelStatusTimeline: React.FC<ITravelStatusTimelineProps> = ({
             }}
           />
 
-          {stages.map((st, idx) => {
-            const isDone = !isTerminated && (idx === 0 || idx < curIdx || isFinalApproved);
+          {visibleStages.map((st, idx) => {
+            const isDone = isTerminated
+              ? idx <= terminationStageIndex
+              : (idx === 0 || idx < curIdx || isFinalApproved);
+
             const isCurrent = !isTerminated && !isDone && idx === curIdx;
             const timeLabel = isDone || isCurrent ? findTimeForStage(st, idx) : '';
-            const isLast = idx === stages.length - 1 && !isTerminated;
+            const isLast = idx === visibleStages.length - 1;
 
             return (
               <div
@@ -291,11 +375,20 @@ export const TravelStatusTimeline: React.FC<ITravelStatusTimelineProps> = ({
                 >
                   {st.role}
                 </div>
+
                 <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px' }}>
                   {st.description}
                 </div>
+
                 {timeLabel && (
-                  <div style={{ fontSize: '10.5px', color: isDone ? '#16a34a' : '#2563eb', fontWeight: 600, marginTop: '2px' }}>
+                  <div
+                    style={{
+                      fontSize: '10.5px',
+                      color: isDone ? '#16a34a' : '#2563eb',
+                      fontWeight: 600,
+                      marginTop: '2px'
+                    }}
+                  >
                     {timeLabel}
                   </div>
                 )}
@@ -327,12 +420,15 @@ export const TravelStatusTimeline: React.FC<ITravelStatusTimelineProps> = ({
               >
                 ✕
               </div>
+
               <div style={{ fontSize: '13px', fontWeight: 700, color: '#991b1b' }}>
                 {travel.status}
               </div>
+
               <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px' }}>
                 {terminationTx?.comments || 'Workflow terminated.'}
               </div>
+
               {(terminationTx?.created || travel.updated) && (
                 <div style={{ fontSize: '10.5px', color: '#dc2626', fontWeight: 600, marginTop: '2px' }}>
                   {terminationTx?.author ? `${terminationTx.author} • ` : ''}

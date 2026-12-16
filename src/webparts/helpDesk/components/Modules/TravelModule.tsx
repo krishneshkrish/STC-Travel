@@ -1,9 +1,9 @@
-
 import * as React from 'react';
 import { WebPartContext } from '@microsoft/sp-webpart-base';
 import { IUserInfo } from '../../services/AuthService';
 import { UserRole } from '../../services/RoleHelper';
 import { HRTravelModule } from './Travel/hr/HRTravelModule';
+import { FinanceTravelModule } from './Travel/finance/FinanceTravelModule';
 
 export interface ITravelModuleProps {
   user: IUserInfo;
@@ -17,6 +17,10 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({
 }) => {
   if (user.role === UserRole.HR) {
     return <HRTravelModule user={user} context={context} />;
+  }
+
+  if (user.role === UserRole.FinanceTeam) {
+    return <FinanceTravelModule user={user} context={context} />;
   }
 
   return (

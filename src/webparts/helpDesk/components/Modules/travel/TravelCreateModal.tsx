@@ -439,18 +439,31 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
           <div className={styles.formGrid2} style={{ marginBottom: 0, marginTop: '10px' }}>
             <div>
               <label className={styles.formLabel}>DU (Delivery Unit) *</label>
-              <input
-                className={styles.formControl}
-                style={{
-                  ...(lockedFields.du ? { backgroundColor: '#f1f5f9' } : {}),
-                  ...(!du.trim() ? { borderColor: '#dc2626' } : {})
-                }}
-                placeholder="Not available"
-                value={du}
-                onChange={(e) => setDu(e.target.value)}
-                readOnly={lockedFields.du && !profileLoading}
-                required
-              />
+              {lockedFields.du && !profileLoading ? (
+                <input
+                  className={styles.formControl}
+                  style={{
+                    backgroundColor: '#f1f5f9',
+                    ...(!du.trim() ? { borderColor: '#dc2626' } : {})
+                  }}
+                  value={du}
+                  readOnly
+                  required
+                />
+              ) : (
+                <select
+                  className={styles.formControl}
+                  style={!du.trim() ? { borderColor: '#dc2626' } : undefined}
+                  value={du}
+                  onChange={(e) => setDu(e.target.value)}
+                  required
+                >
+                  <option value="">-- Select DU --</option>
+                  <option value="DU-1">DU-1</option>
+                  <option value="DU-2">DU-2</option>
+                  <option value="DU-3">DU-3</option>
+                </select>
+              )}
             </div>
             <div>
               <label className={styles.formLabel}>Business Unit *</label>

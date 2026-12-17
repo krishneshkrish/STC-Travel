@@ -68,6 +68,19 @@ export const ReportingManagerTravelModule: React.FC<IReportingManagerTravelModul
     loadRequests().catch(console.error);
   };
 
+  const handleSelectRequest = (req: ITravelRequestExt): void => {
+    setSelectedRequest(req);
+    const rmService = new ReportingManagerService(context);
+    rmService
+      .getTravelRequestById(req.id, req.travelNumber)
+      .then((fresh) => {
+        if (fresh) {
+          setSelectedRequest(fresh);
+        }
+      })
+      .catch(console.error);
+  };
+
   const handleDevManagerLookup = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
     const q = managerQuery.trim();
@@ -172,7 +185,7 @@ export const ReportingManagerTravelModule: React.FC<IReportingManagerTravelModul
           context={context}
           requests={requests}
           loading={loading}
-          onSelectRequest={setSelectedRequest}
+          onSelectRequest={handleSelectRequest}
           onRefresh={() => loadRequests().catch(console.error)}
         />
       )}

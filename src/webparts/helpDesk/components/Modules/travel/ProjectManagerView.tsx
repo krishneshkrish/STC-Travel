@@ -44,21 +44,6 @@ export const ProjectManagerView: React.FC<IProjectManagerViewProps> = ({
     });
   }, [requests, searchQuery, statusFilter]);
 
-  if (createMode === 'self') {
-    return (
-      <TravelRequestForm
-        mode="self"
-        user={user}
-        context={context}
-        onCancel={() => setCreateMode(null)}
-        onCreated={() => {
-          setCreateMode(null);
-          onCreated();
-        }}
-      />
-    );
-  }
-
   const rmCount = requests.filter((r) => r.status === TRAVEL_STATUS.PendingReportingManager).length;
   const hrCount = requests.filter((r) => r.status === TRAVEL_STATUS.PendingHRReview).length;
   const finCount = requests.filter((r) => r.status === TRAVEL_STATUS.PendingFinanceReview).length;
@@ -236,6 +221,19 @@ export const ProjectManagerView: React.FC<IProjectManagerViewProps> = ({
           </div>
         )}
       </div>
+
+      {createMode === 'self' && (
+        <TravelRequestForm
+          mode="self"
+          user={user}
+          context={context}
+          onCancel={() => setCreateMode(null)}
+          onCreated={() => {
+            setCreateMode(null);
+            onCreated();
+          }}
+        />
+      )}
 
       {createMode === 'group' && (
         <TravelCreateModal

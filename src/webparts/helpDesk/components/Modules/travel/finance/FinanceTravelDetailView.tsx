@@ -1,5 +1,4 @@
 import * as React from 'react';
-import styles from '../../../wireframe.module.scss';
 import { IUserInfo } from '../../../../services/AuthService';
 import { ITravelRequest } from '../../../../services/TravelSPService';
 import { UserRole } from '../../../../services/RoleHelper';
@@ -29,6 +28,98 @@ export interface IFinanceTravelDetailViewProps {
     onReject: (reason: string) => Promise<void>;
     onAddComment: (comment: string) => Promise<void>;
 }
+
+/* ---- Shared look & feel (mirrors the end-user Travel module) ---- */
+const cardStyle: React.CSSProperties = {
+    backgroundColor: '#ffffff',
+    borderRadius: '10px',
+    border: '1px solid #e2e8f0',
+    padding: '24px',
+    boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
+};
+
+const sideCardStyle: React.CSSProperties = { ...cardStyle, padding: '18px' };
+
+const fieldLabelStyle: React.CSSProperties = {
+    fontSize: '11px',
+    fontWeight: 700,
+    color: '#64748b',
+    textTransform: 'uppercase'
+};
+
+const fieldValueStyle: React.CSSProperties = {
+    fontSize: '14px',
+    fontWeight: 600,
+    color: '#0f172a',
+    marginTop: '2px'
+};
+
+const fieldSubStyle: React.CSSProperties = { fontSize: '12px', color: '#64748b' };
+
+const secondaryButtonStyle: React.CSSProperties = {
+    padding: '8px 14px',
+    borderRadius: '6px',
+    border: '1px solid #cbd5e1',
+    backgroundColor: '#ffffff',
+    color: '#334155',
+    fontWeight: 600,
+    fontSize: '13px',
+    cursor: 'pointer'
+};
+
+const formLabelStyle: React.CSSProperties = {
+    display: 'block',
+    fontSize: '12px',
+    fontWeight: 600,
+    color: '#334155',
+    marginBottom: '6px'
+};
+
+const textareaStyle: React.CSSProperties = {
+    width: '100%',
+    boxSizing: 'border-box',
+    padding: '8px 10px',
+    borderRadius: '6px',
+    border: '1px solid #cbd5e1',
+    fontSize: '12.5px',
+    fontFamily: 'inherit',
+    resize: 'vertical'
+};
+
+const errorBannerStyle: React.CSSProperties = {
+    backgroundColor: '#fef2f2',
+    border: '1px solid #fca5a5',
+    borderRadius: '8px',
+    padding: '12px 14px',
+    marginBottom: '14px',
+    fontSize: '12.5px',
+    color: '#991b1b',
+    fontWeight: 600
+};
+
+const infoBannerStyle: React.CSSProperties = {
+    backgroundColor: '#eff6ff',
+    border: '1px solid #bfdbfe',
+    borderRadius: '8px',
+    padding: '12px 14px',
+    marginBottom: '14px',
+    fontSize: '12.5px',
+    color: '#1e3a8a'
+};
+
+const attachmentChipStyle: React.CSSProperties = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '6px 12px',
+    borderRadius: '6px',
+    backgroundColor: '#f1f5f9',
+    border: '1px solid #cbd5e1',
+    color: '#2563eb',
+    fontSize: '12px',
+    fontWeight: 600,
+    textDecoration: 'none'
+};
 
 export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = ({
     user,
@@ -62,20 +153,14 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
 
     const travelType = getEffectiveTypeOfTravel(travel);
     const statusBadge = getTravelStatusBadgeStyle(travel.status);
-    const hrDocNames = React.useMemo(
-        () => parseHrDocuments(travel.hrDocuments),
-        [travel.hrDocuments]
-    );
-
+    const hrDocNames = React.useMemo(() => parseHrDocuments(travel.hrDocuments), [travel.hrDocuments]);
     const currency = travel.forexExchange || travel.currency || 'INR';
-    const anticipatedCost = Number(travel.anticipatedCost || travel.estimatedCost || 0);
-    const advanceAmount = Number(travel.advanceAmount || 0);
-    const isInternational =
-        (travel.tripType || '').trim().toLowerCase() === 'international';
+    const cost = Number(travel.anticipatedCost || travel.estimatedCost || 0);
+    const advance = Number(travel.advanceAmount || 0);
+    const isInternational = (travel.tripType || '').trim().toLowerCase() === 'international';
 
-    const handleApprove = async (): Promise<void> => {
+    const handleApproveClick = async (): Promise<void> => {
         setActionError(null);
-
         try {
             await onApprove(remarks.trim());
             setRemarks('');
@@ -84,26 +169,21 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
         }
     };
 
-    const handleReject = async (): Promise<void> => {
+    const handleRejectClick = async (): Promise<void> => {
         setActionError(null);
-
         let reason = remarks.trim();
-
         if (!reason) {
             const prompted = window.prompt(
                 `Enter rejection reason for ${travel.travelNumber || travel.id}:`,
                 ''
             );
-
             if (prompted === null) return;
             reason = prompted.trim();
         }
-
         if (!reason) {
             setActionError('Please enter a rejection reason before rejecting.');
             return;
         }
-
         try {
             await onReject(reason);
             setRemarks('');
@@ -115,9 +195,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
     const handlePostComment = async (): Promise<void> => {
         const clean = newComment.trim();
         if (!clean) return;
-
         setIsPostingComment(true);
-
         try {
             await onAddComment(clean);
             setNewComment('');
@@ -126,342 +204,293 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
         }
     };
 
-    const detailCardStyle: React.CSSProperties = {
-        backgroundColor: '#ffffff',
-        borderRadius: '10px',
-        border: '1px solid #e2e8f0',
-        boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-        padding: '20px'
-    };
+    const actionCard = (
+        <div style={cardStyle}>
+            <h4 style={{ margin: '0 0 14px 0', fontSize: '14px', fontWeight: 700, color: '#0f172a' }}>
+                Role Action (Finance)
+            </h4>
 
-    const buttonStyle: React.CSSProperties = {
-        border: 'none',
-        padding: '9px 16px',
-        borderRadius: '6px',
-        fontSize: '13px',
-        fontWeight: 700,
-        color: '#ffffff',
-        cursor: isSubmittingAction ? 'not-allowed' : 'pointer',
-        opacity: isSubmittingAction ? 0.7 : 1
-    };
+            {canActAsFinance ? (
+                <div>
+                    <div style={infoBannerStyle}>
+                        <strong>Finance Review Required:</strong> Verify the anticipated cost, travel advance and supporting documents. Approve to forward the request to Purchase Admin, or reject with a reason.
+                    </div>
+
+                    {actionError && (
+                        <div role="alert" style={errorBannerStyle}>
+                            {actionError}
+                        </div>
+                    )}
+
+                    <div
+                        style={{
+                            backgroundColor: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                            borderRadius: '8px',
+                            padding: '12px 14px',
+                            marginBottom: '14px',
+                            fontSize: '12.5px',
+                            color: '#334155',
+                            lineHeight: 1.6
+                        }}
+                    >
+                        <div style={{ ...fieldLabelStyle, marginBottom: '6px' }}>Finance Verification Checklist</div>
+                        <div>• Verify anticipated travel cost.</div>
+                        <div>• Verify requested travel advance.</div>
+                        <div>• Review HR supporting documents and attachments.</div>
+                    </div>
+
+                    <div style={{ marginBottom: '14px' }}>
+                        <label style={{ ...formLabelStyle, marginBottom: '4px' }}>
+                            Finance Remarks (required if rejecting)
+                        </label>
+                        <textarea
+                            rows={3}
+                            value={remarks}
+                            onChange={e => setRemarks(e.target.value)}
+                            disabled={isSubmittingAction}
+                            placeholder="Add verification notes, or enter the mandatory rejection reason..."
+                            style={{ ...textareaStyle, fontSize: '13px' }}
+                        />
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                        <button
+                            type="button"
+                            disabled={isSubmittingAction}
+                            onClick={() => { void handleApproveClick(); }}
+                            style={{
+                                padding: '9px 16px',
+                                borderRadius: '6px',
+                                border: 'none',
+                                backgroundColor: '#10b981',
+                                color: '#ffffff',
+                                fontWeight: 700,
+                                fontSize: '13px',
+                                cursor: isSubmittingAction ? 'not-allowed' : 'pointer',
+                                opacity: isSubmittingAction ? 0.7 : 1,
+                                boxShadow: '0 2px 4px rgba(16, 185, 129, 0.25)'
+                            }}
+                        >
+                            {isSubmittingAction ? 'Submitting...' : 'Approve & Forward to Purchase Admin'}
+                        </button>
+
+                        <button
+                            type="button"
+                            disabled={isSubmittingAction}
+                            onClick={() => { void handleRejectClick(); }}
+                            style={{
+                                padding: '9px 16px',
+                                borderRadius: '6px',
+                                border: '1.5px solid #dc2626',
+                                backgroundColor: '#fef2f2',
+                                color: '#b91c1c',
+                                fontWeight: 700,
+                                fontSize: '13px',
+                                cursor: isSubmittingAction ? 'not-allowed' : 'pointer',
+                                opacity: isSubmittingAction ? 0.7 : 1
+                            }}
+                        >
+                            Reject
+                        </button>
+                    </div>
+                </div>
+            ) : (
+                <div
+                    style={{
+                        fontSize: '12px',
+                        color: '#64748b',
+                        backgroundColor: '#f8fafc',
+                        border: '1px dashed #cbd5e1',
+                        padding: '10px 14px',
+                        borderRadius: '6px',
+                        lineHeight: 1.5
+                    }}
+                >
+                    Read-only view. Finance actions are available to Finance Team members when the request is in <strong>Pending Finance Review</strong>. Current status: <strong>{travel.status}</strong>.
+                </div>
+            )}
+
+        </div>
+    );
 
     return (
-        <div
-            style={{
-                padding: '4px',
-                width: '100%',
-                boxSizing: 'border-box',
-                fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif'
-            }}
-        >
-            {/* Header */}
+        <div>
+            {/* Top bar */}
             <div
-                className={styles.pageHeader}
                 style={{
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
+                    marginBottom: '16px',
                     flexWrap: 'wrap',
-                    gap: '12px',
-                    marginBottom: '20px'
+                    gap: '10px'
                 }}
             >
-                <div>
-                    <div
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '10px',
-                            flexWrap: 'wrap'
-                        }}
-                    >
-                        <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 700, color: '#0f172a' }}>
-                            Finance Review: {travel.travelNumber}
-                        </h2>
-
-                        <span
-                            style={{
-                                display: 'inline-block',
-                                padding: '4px 12px',
-                                borderRadius: '12px',
-                                fontSize: '12px',
-                                fontWeight: 700,
-                                backgroundColor: statusBadge.bg,
-                                color: statusBadge.color,
-                                border: `1px solid ${statusBadge.border}`
-                            }}
-                        >
-                            {travel.status}
-                        </span>
-                    </div>
-
-                    <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#64748b' }}>
-                        Requested by <strong>{travel.requestedBy || travel.employeeName}</strong>
-                        {' '}on {travel.created}
-                    </p>
-                </div>
-
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                    <button
-                        className={styles.button}
-                        type="button"
-                        onClick={onRefresh}
-                        disabled={isRefreshing}
-                        style={{
-                            backgroundColor: '#ffffff',
-                            color: '#0f172a',
-                            border: '1.5px solid #cbd5e1',
-                            padding: '8px 14px',
-                            borderRadius: '6px',
-                            cursor: isRefreshing ? 'wait' : 'pointer',
-                            fontWeight: 600,
-                            fontSize: '13px'
-                        }}
-                    >
-                        {isRefreshing ? 'Refreshing...' : 'Refresh'}
-                    </button>
-
-                    <button
-                        className={styles.button}
-                        type="button"
-                        onClick={onBack}
-                        style={{
-                            backgroundColor: '#ffffff',
-                            color: '#0f172a',
-                            border: '1.5px solid #cbd5e1',
-                            padding: '8px 16px',
-                            borderRadius: '6px',
-                            cursor: 'pointer',
-                            fontWeight: 600,
-                            fontSize: '13px'
-                        }}
-                    >
-                        Back to List
-                    </button>
-                </div>
+                <button type="button" onClick={onBack} style={secondaryButtonStyle}>
+                    ← Back to Travel Requests
+                </button>
+                <button
+                    type="button"
+                    onClick={onRefresh}
+                    disabled={isRefreshing}
+                    style={{ ...secondaryButtonStyle, backgroundColor: '#f8fafc', cursor: isRefreshing ? 'wait' : 'pointer' }}
+                >
+                    {isRefreshing ? 'Refreshing...' : '↻ Refresh'}
+                </button>
             </div>
 
-            {/* Main Detail Layout */}
-            <div
-                style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: '20px',
-                    alignItems: 'flex-start'
-                }}
-            >
-                {/* Left Column */}
-                <div
-                    style={{
-                        flex: '1 1 560px',
-                        minWidth: 0,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '18px'
-                    }}
-                >
-                    {/* Requisition Details */}
-                    <div className={styles.card} style={detailCardStyle}>
-                        <strong
-                            style={{
-                                fontSize: '15px',
-                                color: '#0f172a',
-                                display: 'block',
-                                marginBottom: '12px'
-                            }}
-                        >
-                            Travel Requisition Details
-                        </strong>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', alignItems: 'flex-start' }}>
+                {/* LEFT: Travel Request Details + role action */}
+                <div style={{ flex: '1 1 520px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    {canActAsFinance && actionCard}
 
+                    <div style={cardStyle}>
                         <div
                             style={{
-                                backgroundColor: '#f8fafc',
-                                padding: '14px',
-                                borderRadius: '8px',
-                                border: '1px solid #e2e8f0',
-                                fontSize: '12.5px'
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'flex-start',
+                                borderBottom: '1px solid #f1f5f9',
+                                paddingBottom: '16px',
+                                marginBottom: '18px',
+                                flexWrap: 'wrap',
+                                gap: '12px'
                             }}
                         >
-                            <div
-                                style={{
-                                    display: 'grid',
-                                    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                                    gap: '10px'
-                                }}
-                            >
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Requested By:</span>{' '}
-                                    <strong style={{ color: '#0f172a' }}>
-                                        {travel.requestedBy || travel.employeeName || 'N/A'}
-                                    </strong>
+                            <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                                    <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>
+                                        {travel.travelNumber}
+                                    </h3>
+                                    <span
+                                        style={{
+                                            padding: '4px 12px',
+                                            borderRadius: '999px',
+                                            fontSize: '12px',
+                                            fontWeight: 700,
+                                            backgroundColor: statusBadge.bg,
+                                            color: statusBadge.color,
+                                            border: `1px solid ${statusBadge.border}`
+                                        }}
+                                    >
+                                        {travel.status}
+                                    </span>
                                 </div>
-
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Reporting Manager:</span>{' '}
-                                    <strong style={{ color: '#0f172a' }}>
-                                        {travel.reportingManager || 'N/A'}
-                                    </strong>
+                                <div style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>
+                                    Requested by <strong>{travel.requestedBy || travel.employeeName}</strong> on {travel.created}
                                 </div>
-
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Dept / DU / BU:</span>{' '}
-                                    <strong style={{ color: '#0f172a' }}>
-                                        {travel.department || 'N/A'} / {travel.du || 'N/A'} / {travel.businessUnit || 'N/A'}
-                                    </strong>
-                                </div>
-
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Trip Type:</span>{' '}
-                                    <strong style={{ color: '#0f172a' }}>{travel.tripType || 'Domestic'}</strong>
-                                </div>
-
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Type of Travel:</span>{' '}
-                                    <strong style={{ color: '#0f172a' }}>{travelType}</strong>
-                                </div>
-
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Mode of Transport:</span>{' '}
-                                    <strong style={{ color: '#0f172a' }}>
-                                        {travel.modeOfTransport || 'N/A'}
-                                    </strong>
-                                </div>
-
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Route:</span>{' '}
-                                    <strong style={{ color: '#0f172a' }}>
-                                        {travel.origin
-                                            ? `${travel.origin} → ${travel.destination}`
-                                            : travel.destination}
-                                    </strong>
-                                </div>
-
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Travel Dates:</span>{' '}
-                                    <strong style={{ color: '#0f172a' }}>
-                                        {travel.departureDate} to {travel.returnDate}
-                                    </strong>
-                                </div>
-
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Project:</span>{' '}
-                                    <strong style={{ color: '#0f172a' }}>
-                                        {travel.projectName || travel.project || 'Internal'}
-                                        {travel.projectCode ? ` (${travel.projectCode})` : ''}
-                                        {travel.subproject ? ` • ${travel.subproject}` : ''}
-                                    </strong>
-                                </div>
-
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Anticipated Cost:</span>{' '}
-                                    <strong style={{ color: '#0f172a' }}>
-                                        {currency} {anticipatedCost.toLocaleString('en-IN')}
-                                    </strong>
-                                    {travel.originalAnticipatedCost !== undefined &&
-                                        travel.originalAnticipatedCost !== anticipatedCost && (
-                                            <span
-                                                style={{
-                                                    marginLeft: '6px',
-                                                    fontSize: '11px',
-                                                    color: '#64748b',
-                                                    textDecoration: 'line-through'
-                                                }}
-                                            >
-                                                {currency} {travel.originalAnticipatedCost.toLocaleString('en-IN')}
-                                            </span>
-                                        )}
-                                </div>
-
-                                {isInternational && (
-                                    <div>
-                                        <span style={{ color: '#64748b' }}>Total Cost (Intl):</span>{' '}
-                                        <strong style={{ color: '#0f172a' }}>
-                                            {travel.totalCost !== undefined
-                                                ? `${currency} ${Number(travel.totalCost).toLocaleString('en-IN')}`
-                                                : 'Not specified'}
-                                        </strong>
-                                    </div>
-                                )}
-
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Travel Advance Cost:</span>{' '}
-                                    <strong style={{ color: '#0f172a' }}>
-                                        INR {advanceAmount.toLocaleString('en-IN')}
-                                    </strong>
-                                    {travel.originalAdvanceAmount !== undefined &&
-                                        travel.originalAdvanceAmount !== advanceAmount && (
-                                            <span
-                                                style={{
-                                                    marginLeft: '6px',
-                                                    fontSize: '11px',
-                                                    color: '#64748b',
-                                                    textDecoration: 'line-through'
-                                                }}
-                                            >
-                                                INR {travel.originalAdvanceAmount.toLocaleString('en-IN')}
-                                            </span>
-                                        )}
-                                </div>
-
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Company Arrangements:</span>{' '}
-                                    <strong style={{ color: '#0f172a' }}>
-                                        {travel.travelArrangedByCompany ? 'Co. Travel' : 'Self'} /{' '}
-                                        {travel.accommodationArrangedByCompany ? 'Co. Accom' : 'Self'}
-                                    </strong>
-                                </div>
-
-                                {travel.raisedMode && (
-                                    <div>
-                                        <span style={{ color: '#64748b' }}>Raised Mode:</span>{' '}
-                                        <strong style={{ color: '#0f172a' }}>
-                                            {travel.raisedMode}
-                                        </strong>
-                                        {travel.onBehalfEmployee ? ` (${travel.onBehalfEmployee})` : ''}
-                                        {travel.groupEmployees ? ` (${travel.groupEmployees})` : ''}
-                                    </div>
-                                )}
-                            </div>
-
-                            <div
-                                style={{
-                                    marginTop: '10px',
-                                    paddingTop: '10px',
-                                    borderTop: '1px dashed #cbd5e1'
-                                }}
-                            >
-                                <span style={{ color: '#64748b' }}>Purpose:</span>{' '}
-                                <span style={{ color: '#1e293b' }}>{travel.purpose || 'N/A'}</span>
                             </div>
                         </div>
 
-                        {/* Supporting Documents */}
-                        <div
-                            style={{
-                                marginTop: '16px',
-                                paddingTop: '14px',
-                                borderTop: '1px solid #f1f5f9'
-                            }}
-                        >
-                            <div
-                                style={{
-                                    fontSize: '12px',
-                                    fontWeight: 700,
-                                    color: '#334155',
-                                    marginBottom: '8px'
-                                }}
-                            >
-                                Supporting Documents & SharePoint Attachments
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px' }}>
+                            <div>
+                                <div style={fieldLabelStyle}>Type of Travel</div>
+                                <div style={{ ...fieldValueStyle, fontWeight: 700 }}>{travelType}</div>
                             </div>
+                            <div>
+                                <div style={fieldLabelStyle}>Trip Type &amp; Mode</div>
+                                <div style={fieldValueStyle}>
+                                    {travel.tripType || 'Domestic'} • {travel.modeOfTransport || 'N/A'}
+                                    {travel.travelClass ? ` (${travel.travelClass})` : ''}
+                                </div>
+                            </div>
+                            <div>
+                                <div style={fieldLabelStyle}>Route</div>
+                                <div style={{ ...fieldValueStyle, fontWeight: 700 }}>
+                                    {travel.origin ? `${travel.origin} → ${travel.destination}` : travel.destination}
+                                </div>
+                            </div>
+                            <div>
+                                <div style={fieldLabelStyle}>Travel Dates</div>
+                                <div style={fieldValueStyle}>
+                                    {travel.departureDate || '-'} to {travel.returnDate || '-'}
+                                </div>
+                            </div>
+                            <div>
+                                <div style={fieldLabelStyle}>Department &amp; Units</div>
+                                <div style={fieldValueStyle}>{travel.department || 'N/A'}</div>
+                                <div style={fieldSubStyle}>
+                                    DU: {travel.du || 'N/A'} • BU: {travel.businessUnit || 'N/A'}
+                                </div>
+                            </div>
+                            <div>
+                                <div style={fieldLabelStyle}>Project</div>
+                                <div style={fieldValueStyle}>{travel.projectName || travel.project || 'Internal'}</div>
+                                <div style={fieldSubStyle}>
+                                    Code: {travel.projectCode || 'N/A'}
+                                    {travel.subproject ? ` • ${travel.subproject}` : ''}
+                                </div>
+                            </div>
+                            <div>
+                                <div style={fieldLabelStyle}>Reporting Manager</div>
+                                <div style={fieldValueStyle}>{travel.reportingManager || 'N/A'}</div>
+                            </div>
+                            <div>
+                                <div style={fieldLabelStyle}>Arrangements</div>
+                                <div style={{ fontSize: '13px', color: '#0f172a', marginTop: '2px' }}>
+                                    Travel by Co.: <strong>{travel.travelArrangedByCompany ? 'Yes' : 'No'}</strong>
+                                </div>
+                                <div style={{ fontSize: '13px', color: '#0f172a' }}>
+                                    Accommodation: <strong>{travel.accommodationArrangedByCompany ? 'Yes' : 'No'}</strong>
+                                </div>
+                            </div>
+                            <div>
+                                <div style={fieldLabelStyle}>Anticipated Cost</div>
+                                <div style={{ ...fieldValueStyle, fontWeight: 700 }}>
+                                    {currency} {cost.toLocaleString('en-IN')}
+                                </div>
+                                {travel.originalAnticipatedCost !== undefined && travel.originalAnticipatedCost !== cost && (
+                                    <div style={{ ...fieldSubStyle, textDecoration: 'line-through' }}>
+                                        {currency} {travel.originalAnticipatedCost.toLocaleString('en-IN')}
+                                    </div>
+                                )}
+                            </div>
+                            {isInternational && (
+                                <div>
+                                    <div style={fieldLabelStyle}>Total Cost (Intl)</div>
+                                    <div style={{ ...fieldValueStyle, fontWeight: 700 }}>
+                                        {travel.totalCost !== undefined
+                                            ? `${currency} ${Number(travel.totalCost).toLocaleString('en-IN')}`
+                                            : 'Not specified'}
+                                    </div>
+                                </div>
+                            )}
+                            <div>
+                                <div style={fieldLabelStyle}>Travel Advance</div>
+                                <div style={fieldValueStyle}>INR {advance.toLocaleString('en-IN')}</div>
+                                {travel.originalAdvanceAmount !== undefined && travel.originalAdvanceAmount !== advance && (
+                                    <div style={{ ...fieldSubStyle, textDecoration: 'line-through' }}>
+                                        INR {travel.originalAdvanceAmount.toLocaleString('en-IN')}
+                                    </div>
+                                )}
+                            </div>
+                            {travel.raisedMode && (
+                                <div>
+                                    <div style={fieldLabelStyle}>Raised Mode</div>
+                                    <div style={fieldValueStyle}>{travel.raisedMode}</div>
+                                    {(travel.onBehalfEmployee || travel.groupEmployees) && (
+                                        <div style={fieldSubStyle}>
+                                            {[travel.onBehalfEmployee, travel.groupEmployees].filter(Boolean).join(' • ')}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
 
+                        <div style={{ marginTop: '18px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
+                            <div style={{ ...fieldLabelStyle, marginBottom: '4px' }}>Purpose of Travel</div>
+                            <div style={{ fontSize: '13.5px', color: '#1e293b', lineHeight: 1.5 }}>
+                                {travel.purpose || 'N/A'}
+                            </div>
+                        </div>
+
+                        <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
+                            <div style={{ ...fieldLabelStyle, marginBottom: '8px' }}>Attachments</div>
                             {isLoadingExtra ? (
-                                <div style={{ fontSize: '12px', color: '#64748b' }}>
-                                    Loading attachments...
-                                </div>
+                                <div style={{ fontSize: '12px', color: '#64748b' }}>Loading attachments...</div>
                             ) : attachments.length === 0 && hrDocNames.length === 0 ? (
-                                <div style={{ fontSize: '12px', color: '#94a3b8' }}>
-                                    No documents uploaded yet.
-                                </div>
+                                <div style={{ fontSize: '12px', color: '#94a3b8' }}>No documents uploaded yet.</div>
                             ) : (
                                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                                     {attachments.map((att, idx) => (
@@ -470,47 +499,24 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
                                             href={att.ServerRelativeUrl}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            style={{
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                gap: '6px',
-                                                padding: '6px 12px',
-                                                borderRadius: '6px',
-                                                backgroundColor: '#f1f5f9',
-                                                border: '1px solid #cbd5e1',
-                                                color: '#2563eb',
-                                                fontSize: '12px',
-                                                fontWeight: 600,
-                                                textDecoration: 'none'
-                                            }}
+                                            style={attachmentChipStyle}
                                         >
-                                            {att.FileName}
+                                            📄 {att.FileName}
                                         </a>
                                     ))}
-
                                     {hrDocNames
-                                        .filter(docName =>
-                                            !attachments.some(
-                                                a => a.FileName.toLowerCase() === docName.toLowerCase()
-                                            )
-                                        )
+                                        .filter(docName => !attachments.some(a => a.FileName.toLowerCase() === docName.toLowerCase()))
                                         .map((docName, idx) => (
                                             <span
                                                 key={`hrdoc-${idx}`}
                                                 style={{
-                                                    display: 'inline-flex',
-                                                    alignItems: 'center',
-                                                    gap: '6px',
-                                                    padding: '6px 12px',
-                                                    borderRadius: '6px',
+                                                    ...attachmentChipStyle,
                                                     backgroundColor: '#e0f2fe',
                                                     border: '1px solid #bae6fd',
-                                                    color: '#075985',
-                                                    fontSize: '12px',
-                                                    fontWeight: 600
+                                                    color: '#075985'
                                                 }}
                                             >
-                                                {docName}
+                                                📄 {docName}
                                             </span>
                                         ))}
                                 </div>
@@ -518,297 +524,70 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
                         </div>
                     </div>
 
-                    {/* Finance Action Card */}
-                    <div className={styles.card} style={detailCardStyle}>
-                        <strong
-                            style={{
-                                fontSize: '14px',
-                                color: '#0f172a',
-                                display: 'block',
-                                marginBottom: '12px'
-                            }}
-                        >
-                            Role Action (Finance)
-                        </strong>
 
-                        {canActAsFinance ? (
-                            <div>
-                                <div
-                                    style={{
-                                        backgroundColor: '#eff6ff',
-                                        border: '1px solid #bfdbfe',
-                                        color: '#1e40af',
-                                        padding: '10px 14px',
-                                        borderRadius: '8px',
-                                        fontSize: '12.5px',
-                                        marginBottom: '14px'
-                                    }}
-                                >
-                                    <strong>Finance Review Required:</strong> Verify the anticipated
-                                    cost, travel advance and supporting documents. Approve to forward
-                                    the request to Purchase Admin, or reject with a reason.
-                                </div>
+                    {!canActAsFinance && actionCard}
+                </div>
 
-                                {actionError && (
-                                    <div
-                                        style={{
-                                            backgroundColor: '#fef2f2',
-                                            border: '1px solid #fca5a5',
-                                            color: '#991b1b',
-                                            padding: '10px 14px',
-                                            borderRadius: '8px',
-                                            fontSize: '12.5px',
-                                            fontWeight: 600,
-                                            marginBottom: '14px'
-                                        }}
-                                    >
-                                        {actionError}
-                                    </div>
-                                )}
+                {/* RIGHT SIDEBAR: Status Timeline & Coordination Comments */}
+                <div style={{ flex: '1 1 320px', maxWidth: '420px', minWidth: '280px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    <TravelStatusTimeline
+                        travel={travel}
+                        transactions={transactions}
+                        isLoading={isLoadingExtra}
+                    />
 
-                                {/* Verification Checklist */}
-                                <div
-                                    style={{
-                                        backgroundColor: '#f8fafc',
-                                        border: '1px solid #e2e8f0',
-                                        borderRadius: '8px',
-                                        padding: '12px',
-                                        marginBottom: '14px',
-                                        fontSize: '12.5px',
-                                        color: '#334155'
-                                    }}
-                                >
-                                    <strong style={{ display: 'block', marginBottom: '8px' }}>
-                                        Finance Verification Checklist
-                                    </strong>
-                                    <div style={{ marginBottom: '5px' }}>
-                                        • Verify anticipated travel cost.
-                                    </div>
-                                    <div style={{ marginBottom: '5px' }}>
-                                        • Verify requested travel advance.
-                                    </div>
-                                    <div>
-                                        • Review HR supporting documents and attachments.
-                                    </div>
-                                </div>
-
-                                <div style={{ marginBottom: '14px' }}>
-                                    <label
-                                        style={{
-                                            display: 'block',
-                                            fontSize: '12px',
-                                            fontWeight: 600,
-                                            color: '#334155',
-                                            marginBottom: '4px'
-                                        }}
-                                    >
-                                        Finance Remarks (required if rejecting)
-                                    </label>
-                                    <textarea
-                                        className={styles.input}
-                                        rows={3}
-                                        value={remarks}
-                                        onChange={e => setRemarks(e.target.value)}
-                                        disabled={isSubmittingAction}
-                                        placeholder="Add verification notes, or enter the mandatory rejection reason..."
-                                        style={{
-                                            width: '100%',
-                                            boxSizing: 'border-box',
-                                            padding: '8px 10px',
-                                            borderRadius: '6px',
-                                            border: '1px solid #cbd5e1',
-                                            fontSize: '13px',
-                                            fontFamily: 'inherit',
-                                            resize: 'vertical'
-                                        }}
-                                    />
-                                </div>
-
-                                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                                    <button
-                                        className={`${styles.button} ${styles.primaryButton}`}
-                                        type="button"
-                                        disabled={isSubmittingAction}
-                                        onClick={() => { void handleApprove(); }}
-                                        style={{
-                                            ...buttonStyle,
-                                            backgroundColor: '#16a34a'
-                                        }}
-                                    >
-                                        {isSubmittingAction ? 'Submitting...' : 'Approve & Forward to Purchase Admin'}
-                                    </button>
-
-                                    <button
-                                        className={styles.button}
-                                        type="button"
-                                        disabled={isSubmittingAction}
-                                        onClick={() => { void handleReject(); }}
-                                        style={{
-                                            ...buttonStyle,
-                                            backgroundColor: '#dc2626'
-                                        }}
-                                    >
-                                        Reject
-                                    </button>
-                                </div>
-                            </div>
-                        ) : (
-                            <div
-                                style={{
-                                    backgroundColor: '#f8fafc',
-                                    border: '1px solid #e2e8f0',
-                                    color: '#475569',
-                                    padding: '10px 14px',
-                                    borderRadius: '8px',
-                                    fontSize: '12.5px'
-                                }}
-                            >
-                                Read-only view. Finance actions are available to Finance Team
-                                members when the request is in <strong>Pending Finance Review</strong>.
-                                Current status: <strong>{travel.status}</strong>.
-                            </div>
-                        )}
-
-                        {/* Audit Trail */}
-                        <div
-                            style={{
-                                marginTop: '18px',
-                                paddingTop: '14px',
-                                borderTop: '1px solid #f1f5f9'
-                            }}
-                        >
-                            <strong
-                                style={{
-                                    fontSize: '12.5px',
-                                    color: '#0f172a',
-                                    display: 'block',
-                                    marginBottom: '4px'
-                                }}
-                            >
-                                Dynamic Audit Trail
-                            </strong>
-                            <TravelAuditTrail
-                                auditTrailRaw={travel.auditTrail}
-                                transactions={transactions}
-                            />
-                        </div>
+                    <div style={sideCardStyle}>
+                        <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: 700, color: '#0f172a' }}>
+                            Audit Trail
+                        </h4>
+                        <TravelAuditTrail auditTrailRaw={travel.auditTrail} transactions={transactions} />
                     </div>
 
-                    {/* Coordination Comments */}
-                    <div className={styles.card} style={detailCardStyle}>
-                        <strong
-                            style={{
-                                fontSize: '14px',
-                                color: '#0f172a',
-                                display: 'block',
-                                marginBottom: '12px'
-                            }}
-                        >
-                            Coordination Comments
-                        </strong>
-
-                        <div
-                            style={{
-                                maxHeight: '220px',
-                                overflowY: 'auto',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '8px',
-                                marginBottom: '12px'
-                            }}
-                        >
+                    <div style={sideCardStyle}>
+                        <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: 700, color: '#0f172a' }}>
+                            💬 Coordination Comments
+                        </h4>
+                        <div style={{ maxHeight: '220px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '12px' }}>
                             {conversations.length === 0 ? (
-                                <div style={{ fontSize: '12px', color: '#94a3b8' }}>
-                                    No comments yet.
-                                </div>
+                                <div style={{ fontSize: '12px', color: '#94a3b8' }}>No comments yet.</div>
                             ) : (
                                 conversations.map(c => (
-                                    <div
-                                        key={c.id}
-                                        style={{
-                                            backgroundColor: '#f8fafc',
-                                            padding: '8px 12px',
-                                            borderRadius: '6px',
-                                            fontSize: '12px'
-                                        }}
-                                    >
-                                        <div style={{ fontWeight: 600, color: '#1e293b' }}>
-                                            {c.author}
-                                        </div>
-                                        <div style={{ color: '#334155', marginTop: '2px' }}>
-                                            {c.comment}
-                                        </div>
-                                        <div
-                                            style={{
-                                                color: '#94a3b8',
-                                                fontSize: '10px',
-                                                marginTop: '4px'
-                                            }}
-                                        >
-                                            {c.created}
-                                        </div>
+                                    <div key={c.id} style={{ backgroundColor: '#f8fafc', padding: '8px 12px', borderRadius: '6px', fontSize: '12px' }}>
+                                        <div style={{ fontWeight: 600, color: '#1e293b' }}>{c.author}</div>
+                                        <div style={{ color: '#334155', marginTop: '2px' }}>{c.comment}</div>
+                                        <div style={{ color: '#94a3b8', fontSize: '10px', marginTop: '4px' }}>{c.created}</div>
                                     </div>
                                 ))
                             )}
                         </div>
-
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                             <textarea
-                                className={styles.input}
                                 rows={2}
                                 value={newComment}
                                 onChange={e => setNewComment(e.target.value)}
-                                placeholder="Post a coordination note or query..."
-                                style={{
-                                    width: '100%',
-                                    boxSizing: 'border-box',
-                                    padding: '8px 10px',
-                                    borderRadius: '6px',
-                                    border: '1px solid #cbd5e1',
-                                    fontSize: '12.5px',
-                                    fontFamily: 'inherit',
-                                    resize: 'vertical'
-                                }}
+                                placeholder="Add a comment or query..."
+                                style={textareaStyle}
                             />
-
                             <button
                                 type="button"
                                 disabled={isPostingComment || !newComment.trim()}
                                 onClick={() => { void handlePostComment(); }}
                                 style={{
                                     alignSelf: 'flex-end',
+                                    padding: '7px 14px',
+                                    borderRadius: '6px',
+                                    border: 'none',
                                     backgroundColor: '#0f172a',
                                     color: '#ffffff',
-                                    border: 'none',
-                                    padding: '6px 14px',
-                                    borderRadius: '6px',
                                     fontSize: '12px',
                                     fontWeight: 600,
-                                    cursor: isPostingComment || !newComment.trim()
-                                        ? 'not-allowed'
-                                        : 'pointer',
-                                    opacity: isPostingComment || !newComment.trim() ? 0.6 : 1
+                                    cursor: isPostingComment || !newComment.trim() ? 'not-allowed' : 'pointer'
                                 }}
                             >
                                 {isPostingComment ? 'Posting...' : 'Post Comment'}
                             </button>
                         </div>
                     </div>
-                </div>
-
-                {/* Right Column: Status Timeline */}
-                <div
-                    style={{
-                        flex: '1 1 320px',
-                        maxWidth: '420px',
-                        minWidth: '280px'
-                    }}
-                >
-                    <TravelStatusTimeline
-                        travel={travel}
-                        transactions={transactions}
-                        isLoading={isLoadingExtra}
-                    />
                 </div>
             </div>
         </div>

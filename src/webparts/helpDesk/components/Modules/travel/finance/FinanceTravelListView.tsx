@@ -15,6 +15,23 @@ export interface IFinanceTravelListViewProps {
     onSelectTravel: (travel: ITravelRequest) => void;
 }
 
+/* ---- Shared look & feel (mirrors the end-user Travel module) ---- */
+const controlStyle: React.CSSProperties = {
+    padding: '9px 12px',
+    borderRadius: '6px',
+    border: '1px solid #cbd5e1',
+    fontSize: '13px',
+    backgroundColor: '#ffffff'
+};
+
+const stateBoxStyle: React.CSSProperties = {
+    padding: '48px 24px',
+    textAlign: 'center',
+    backgroundColor: '#ffffff',
+    borderRadius: '10px',
+    border: '1px solid #e2e8f0'
+};
+
 export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
     requests,
     isLoading,
@@ -100,394 +117,301 @@ export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
             });
     }, [requests, searchQuery, statusFilter, financeScopeFilter, sortOrder]);
 
+    const renderStatCard = (
+        label: string,
+        value: number,
+        hint: string,
+        accent: string,
+        isActive: boolean,
+        onClick: () => void,
+        valueColor?: string,
+        tooltip?: string
+    ): JSX.Element => (
+        <div
+            className={styles.card}
+            role="button"
+            tabIndex={0}
+            title={tooltip}
+            onClick={onClick}
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}
+            style={{
+                padding: '18px',
+                cursor: 'pointer',
+                border: isActive ? `1.5px solid ${accent}` : undefined
+            }}
+        >
+            <h3>{label}</h3>
+            <div className={styles.value} style={valueColor ? { color: valueColor } : undefined}>{value}</div>
+            <p>{hint}</p>
+        </div>
+    );
+
     return (
-        <div style={{ padding: '4px', width: '100%', boxSizing: 'border-box', fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif' }}>
+        <div>
             {/* Header */}
-            <div className={styles.pageHeader} style={{ flexWrap: "wrap", gap: "12px", marginBottom: "20px" }}>
+            <div className={styles.pageHeader} style={{ flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
                 <div>
-                    <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 700, color: '#0f172a' }}>
+                    <div style={{ fontSize: '24px', fontWeight: 800, color: '#0f172a' }}>
                         ✈️ Travel Requests — Finance Review
-                    </h2>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#64748b' }}>
-                        Verify anticipated costs, travel advances and supporting documents, then forward approved requests to Purchase Admin.
-                    </p>
-                </div>
-
-                <button
-                    type="button"
-                    onClick={onRefresh}
-                    disabled={isRefreshing}
-                    style={{
-                        backgroundColor: '#ffffff',
-                        color: '#0f172a',
-                        border: '1.5px solid #cbd5e1',
-                        padding: '8px 14px',
-                        borderRadius: '6px',
-                        cursor: isRefreshing ? 'wait' : 'pointer',
-                        fontWeight: 600,
-                        fontSize: '13px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
-                    }}
-                    title="Refresh travel requests from SharePoint"
-                >
-                    <span>🔄</span>
-                    <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
-                </button>
-            </div>
-
-            {/* KPI Stats Cards */}
-            <div className={styles.grid} style={{ marginBottom: "20px" }}>
-                <div
-                    className={styles.card}
-                    onClick={() => { setStatusFilter("All"); setFinanceScopeFilter("all"); }}
-                    style={{
-                        backgroundColor: '#ffffff',
-                        padding: '16px',
-                        borderRadius: '10px',
-                        border: `1.5px solid ${statusFilter === 'All' && financeScopeFilter === 'all' ? '#0f172a' : '#e2e8f0'}`,
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-                        cursor: 'pointer'
-                    }}
-                >
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Total Travel</div>
-                    <div style={{ fontSize: '24px', fontWeight: 700, color: '#0f172a', marginTop: '4px' }}>{counts.total}</div>
-                </div>
-
-                <div
-                    className={styles.card}
-                    onClick={() => { setFinanceScopeFilter("actionable"); setStatusFilter("All"); }}
-                    style={{
-                        backgroundColor: '#f0f9ff',
-                        padding: '16px',
-                        borderRadius: '10px',
-                        border: `1.5px solid ${financeScopeFilter === 'actionable' ? '#0284c7' : '#bae6fd'}`,
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-                        cursor: 'pointer'
-                    }}
-                    title="Click to filter requests awaiting Finance review"
-                >
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#0369a1', textTransform: 'uppercase' }}>Pending Finance Review ⏳</div>
-                    <div style={{ fontSize: '24px', fontWeight: 800, color: '#0284c7', marginTop: '4px' }}>{counts.finance}</div>
-                </div>
-
-                <div
-                    className={styles.card}
-                    onClick={() => { setFinanceScopeFilter("all"); setStatusFilter(TravelWorkflowStatus.PendingPurchaseAdmin); }}
-                    style={{
-                        backgroundColor: '#ffffff',
-                        padding: '16px',
-                        borderRadius: '10px',
-                        border: `1.5px solid ${statusFilter === TravelWorkflowStatus.PendingPurchaseAdmin ? '#9333ea' : '#e2e8f0'}`,
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-                        cursor: 'pointer'
-                    }}
-                >
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#9333ea', textTransform: 'uppercase' }}>Pending Purchase Admin</div>
-                    <div style={{ fontSize: '24px', fontWeight: 700, color: '#9333ea', marginTop: '4px' }}>{counts.pa}</div>
-                </div>
-
-                <div
-                    className={styles.card}
-                    onClick={() => { setFinanceScopeFilter("all"); setStatusFilter(TravelWorkflowStatus.AdminApproved); }}
-                    style={{
-                        backgroundColor: '#ffffff',
-                        padding: '16px',
-                        borderRadius: '10px',
-                        border: `1.5px solid ${statusFilter === TravelWorkflowStatus.AdminApproved ? '#d97706' : '#e2e8f0'}`,
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-                        cursor: 'pointer'
-                    }}
-                >
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#d97706', textTransform: 'uppercase' }}>Admin Approved</div>
-                    <div style={{ fontSize: '24px', fontWeight: 700, color: '#d97706', marginTop: '4px' }}>{counts.adminApproved}</div>
-                </div>
-
-                <div
-                    className={styles.card}
-                    onClick={() => { setFinanceScopeFilter("all"); setStatusFilter(TravelWorkflowStatus.Approved); }}
-                    style={{
-                        backgroundColor: '#f0fdf4',
-                        padding: '16px',
-                        borderRadius: '10px',
-                        border: `1.5px solid ${statusFilter === TravelWorkflowStatus.Approved ? '#16a34a' : '#86efac'}`,
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-                        cursor: 'pointer'
-                    }}
-                >
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#166534', textTransform: 'uppercase' }}>Approved</div>
-                    <div style={{ fontSize: '24px', fontWeight: 700, color: '#15803d', marginTop: '4px' }}>{counts.approved}</div>
-                </div>
-
-                <div
-                    className={styles.card}
-                    onClick={() => { setFinanceScopeFilter("all"); setStatusFilter(TravelWorkflowStatus.Rejected); }}
-                    style={{
-                        backgroundColor: '#fff1f2',
-                        padding: '16px',
-                        borderRadius: '10px',
-                        border: `1.5px solid ${statusFilter === TravelWorkflowStatus.Rejected ? '#e11d48' : '#fecdd3'}`,
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-                        cursor: 'pointer'
-                    }}
-                >
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#be123c', textTransform: 'uppercase' }}>Rejected</div>
-                    <div style={{ fontSize: '24px', fontWeight: 700, color: '#be123c', marginTop: '4px' }}>{counts.rejected}</div>
+                    </div>
+                    <div style={{ fontSize: '13px', fontWeight: 400, color: '#64748b', marginTop: '4px' }}>
+                        Verify anticipated costs, travel advances and supporting documents, then forward approved requests to Purchase Admin
+                    </div>
                 </div>
             </div>
 
-            {/* Filter Toolbar */}
+            {/* Stat Cards (click to filter) */}
+            <div className={styles.grid} style={{ marginBottom: '22px' }}>
+                {renderStatCard(
+                    'Total Travel', counts.total, 'All travel requests', '#0f172a',
+                    statusFilter === 'All' && financeScopeFilter === 'all',
+                    () => { setStatusFilter('All'); setFinanceScopeFilter('all'); }
+                )}
+                {renderStatCard(
+                    'Pending Finance Review', counts.finance, 'Awaiting your action', '#0284c7',
+                    financeScopeFilter === 'actionable',
+                    () => { setFinanceScopeFilter('actionable'); setStatusFilter('All'); },
+                    '#0284c7',
+                    'Click to filter requests awaiting Finance review'
+                )}
+                {renderStatCard(
+                    'Pending Purchase Admin', counts.pa, 'With Purchase Admin', '#9333ea',
+                    statusFilter === TravelWorkflowStatus.PendingPurchaseAdmin,
+                    () => { setFinanceScopeFilter('all'); setStatusFilter(TravelWorkflowStatus.PendingPurchaseAdmin); },
+                    '#9333ea'
+                )}
+                {renderStatCard(
+                    'Admin Approved', counts.adminApproved, 'Awaiting MD approval', '#d97706',
+                    statusFilter === TravelWorkflowStatus.AdminApproved,
+                    () => { setFinanceScopeFilter('all'); setStatusFilter(TravelWorkflowStatus.AdminApproved); },
+                    '#d97706'
+                )}
+                {renderStatCard(
+                    'Approved', counts.approved, 'Ready for travel', '#16a34a',
+                    statusFilter === TravelWorkflowStatus.Approved,
+                    () => { setFinanceScopeFilter('all'); setStatusFilter(TravelWorkflowStatus.Approved); },
+                    '#15803d'
+                )}
+                {renderStatCard(
+                    'Rejected', counts.rejected, 'Closed without trip', '#e11d48',
+                    statusFilter === TravelWorkflowStatus.Rejected,
+                    () => { setFinanceScopeFilter('all'); setStatusFilter(TravelWorkflowStatus.Rejected); },
+                    '#b91c1c'
+                )}
+            </div>
+
+            {/* Search & Filters */}
             <div
                 className={styles.toolbar}
                 style={{
-                    backgroundColor: '#ffffff',
-                    padding: '16px',
-                    borderRadius: '10px',
-                    border: '1px solid #e2e8f0',
-                    marginBottom: '16px',
-                    display: 'flex',
                     flexWrap: 'wrap',
-                    gap: '12px',
                     alignItems: 'center',
-                    justifyContent: 'space-between'
+                    borderRadius: '10px',
+                    border: '1px solid #cbd5e1',
+                    marginBottom: '20px'
                 }}
             >
                 <input
                     type="text"
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
-                    placeholder="Search by Request #, Employee, Destination, Project..."
+                    placeholder="Search by Request #, Employee, Destination, or Project..."
+                    style={{ ...controlStyle, flex: '1 1 260px' }}
+                />
+                <select
+                    value={financeScopeFilter}
+                    onChange={e => setFinanceScopeFilter(e.target.value as 'all' | 'actionable')}
+                    style={controlStyle}
+                >
+                    <option value="all">All Requests</option>
+                    <option value="actionable">Pending My Finance Action ({counts.finance})</option>
+                </select>
+                <select
+                    value={statusFilter}
+                    onChange={e => setStatusFilter(e.target.value)}
+                    style={controlStyle}
+                >
+                    <option value="All">All Statuses</option>
+                    <option value={TravelWorkflowStatus.PendingReportingManager}>Pending Reporting Manager</option>
+                    <option value={TravelWorkflowStatus.PendingHRReview}>Pending HR Review</option>
+                    <option value={TravelWorkflowStatus.PendingFinanceReview}>Pending Finance Review</option>
+                    <option value={TravelWorkflowStatus.PendingPurchaseAdmin}>Pending Purchase Admin</option>
+                    <option value={TravelWorkflowStatus.AdminApproved}>Admin Approved (Pending MD)</option>
+                    <option value={TravelWorkflowStatus.Approved}>Approved</option>
+                    <option value={TravelWorkflowStatus.Rejected}>Rejected</option>
+                    <option value={TravelWorkflowStatus.Cancelled}>Cancelled</option>
+                </select>
+                <select
+                    value={sortOrder}
+                    onChange={e => setSortOrder(e.target.value as 'newest' | 'oldest')}
+                    style={controlStyle}
+                >
+                    <option value="newest">Newest First</option>
+                    <option value="oldest">Oldest First</option>
+                </select>
+                <button
+                    type="button"
+                    onClick={onRefresh}
+                    disabled={isRefreshing}
+                    title="Refresh travel requests from SharePoint"
                     style={{
-                        flex: 1,
-                        minWidth: '260px',
-                        padding: '8px 12px',
+                        padding: '9px 14px',
                         borderRadius: '6px',
                         border: '1px solid #cbd5e1',
+                        backgroundColor: '#f8fafc',
+                        color: '#334155',
                         fontSize: '13px',
-                        outline: 'none'
+                        fontWeight: 600,
+                        cursor: isRefreshing ? 'wait' : 'pointer'
                     }}
-                />
-
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <select
-                        value={financeScopeFilter}
-                        onChange={e => setFinanceScopeFilter(e.target.value as 'all' | 'actionable')}
-                        style={{
-                            padding: '8px 12px',
-                            borderRadius: '6px',
-                            border: '1px solid #cbd5e1',
-                            fontSize: '13px',
-                            backgroundColor: '#fff',
-                            color: '#334155',
-                            fontWeight: 500
-                        }}
-                    >
-                        <option value="all">All Requests</option>
-                        <option value="actionable">Pending My Finance Action ({counts.finance})</option>
-                    </select>
-
-                    <select
-                        value={statusFilter}
-                        onChange={e => setStatusFilter(e.target.value)}
-                        style={{
-                            padding: '8px 12px',
-                            borderRadius: '6px',
-                            border: '1px solid #cbd5e1',
-                            fontSize: '13px',
-                            backgroundColor: '#fff',
-                            color: '#334155',
-                            fontWeight: 500
-                        }}
-                    >
-                        <option value="All">All Statuses</option>
-                        <option value={TravelWorkflowStatus.PendingReportingManager}>Pending Reporting Manager</option>
-                        <option value={TravelWorkflowStatus.PendingHRReview}>Pending HR Review</option>
-                        <option value={TravelWorkflowStatus.PendingFinanceReview}>Pending Finance Review</option>
-                        <option value={TravelWorkflowStatus.PendingPurchaseAdmin}>Pending Purchase Admin</option>
-                        <option value={TravelWorkflowStatus.AdminApproved}>Admin Approved (Pending MD)</option>
-                        <option value={TravelWorkflowStatus.Approved}>Approved</option>
-                        <option value={TravelWorkflowStatus.Rejected}>Rejected</option>
-                        <option value={TravelWorkflowStatus.Cancelled}>Cancelled</option>
-                    </select>
-
-                    <select
-                        value={sortOrder}
-                        onChange={e => setSortOrder(e.target.value as 'newest' | 'oldest')}
-                        style={{
-                            padding: '8px 12px',
-                            borderRadius: '6px',
-                            border: '1px solid #cbd5e1',
-                            fontSize: '13px',
-                            backgroundColor: '#fff',
-                            color: '#334155'
-                        }}
-                    >
-                        <option value="newest">Newest First</option>
-                        <option value="oldest">Oldest First</option>
-                    </select>
-                </div>
+                >
+                    {isRefreshing ? 'Refreshing...' : '↻ Refresh'}
+                </button>
             </div>
 
-            {/* Table Card */}
-            <div className={styles.tableContainer} style={{ overflow: "hidden" }}>
-                {isLoading ? (
-                    <div style={{ padding: '40px', textAlign: 'center', color: '#64748b', fontSize: '14px' }}>
-                        Loading travel requests from SharePoint...
-                    </div>
-                ) : filteredRequests.length === 0 ? (
-                    <div style={{ padding: '50px 20px', textAlign: 'center' }}>
-                        <div style={{ fontSize: '40px', marginBottom: '10px' }}>✈️</div>
-                        <h4 style={{ margin: '0 0 6px 0', fontSize: '16px', color: '#0f172a' }}>No matching travel requests</h4>
-                        <p style={{ margin: 0, color: '#64748b', fontSize: '13px' }}>
-                            Try clearing your search or status filter.
-                        </p>
-                    </div>
-                ) : (
-                    <div style={{ overflowX: "auto" }}>
-                        <table className={styles.table}>
-                            <thead>
-                                <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontWeight: 600 }}>
-                                    <th style={{ padding: '12px 16px', fontSize: '12px' }}>Request #</th>
-                                    <th style={{ padding: '12px 16px', fontSize: '12px' }}>Requested By</th>
-                                    <th style={{ padding: '12px 16px', fontSize: '12px' }}>Trip / Type of Travel / Transport</th>
-                                    <th style={{ padding: '12px 16px', fontSize: '12px' }}>Destination &amp; Dates</th>
-                                    <th style={{ padding: '12px 16px', fontSize: '12px' }}>Anticipated Cost</th>
-                                    <th style={{ padding: '12px 16px', fontSize: '12px' }}>Status</th>
-                                    <th style={{ padding: '12px 16px', fontSize: '12px', textAlign: 'right' }}>Actions</th>
-                                </tr>
-                            </thead>
+            {/* Content States */}
+            {isLoading ? (
+                <div style={{ ...stateBoxStyle, padding: '48px 20px' }}>
+                    <div style={{ fontSize: '14px', fontWeight: 600, color: '#475569' }}>Loading travel requests from SharePoint...</div>
+                </div>
+            ) : filteredRequests.length === 0 ? (
+                <div style={stateBoxStyle}>
+                    <div style={{ fontSize: '40px', marginBottom: '12px' }}>✈️</div>
+                    <h3 style={{ margin: '0 0 6px 0', fontSize: '18px', color: '#0f172a' }}>No travel requests found</h3>
+                    <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>
+                        Try adjusting your search query or status filter.
+                    </p>
+                </div>
+            ) : (
+                <div className={styles.tableContainer} style={{ overflowX: 'auto' }}>
+                    <table className={styles.table}>
+                        <thead>
+                            <tr>
+                                <th>Request #</th>
+                                <th>Requested By</th>
+                                <th>Type &amp; Trip</th>
+                                <th>Route</th>
+                                <th>Dates</th>
+                                <th>Anticipated Cost</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {filteredRequests.map(r => {
+                                const badge = getTravelStatusBadgeStyle(r.status);
+                                const travelType = getEffectiveTypeOfTravel(r);
+                                const isPendingFinance = (r.status || '').trim().toLowerCase() === 'pending finance review';
+                                const cost = r.anticipatedCost || r.estimatedCost || 0;
+                                const origCost = r.originalAnticipatedCost;
+                                const curr = r.forexExchange || r.currency || 'INR';
 
-                            <tbody>
-                                {filteredRequests.map(r => {
-                                    const badge = getTravelStatusBadgeStyle(r.status);
-                                    const travelType = getEffectiveTypeOfTravel(r);
-                                    const isDeputation = travelType.toLowerCase() === 'deputation';
-                                    const isPendingFinance = (r.status || '').trim().toLowerCase() === 'pending finance review';
-                                    const cost = r.anticipatedCost || r.estimatedCost || 0;
-                                    const origCost = r.originalAnticipatedCost;
-                                    const curr = r.forexExchange || r.currency || 'INR';
-
-                                    return (
-                                        <tr
-                                            key={r.id}
-                                            onClick={() => onSelectTravel(r)}
-                                            style={{ borderBottom: '1px solid #f1f5f9', cursor: 'pointer' }}
-                                            onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#f8fafc'; }}
-                                            onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-                                        >
-                                            <td style={{ padding: '14px 16px', fontWeight: 600, color: '#0f172a', verticalAlign: 'middle' }}>
-                                                {r.travelNumber}
-                                            </td>
-
-                                            <td style={{ padding: '14px 16px', verticalAlign: 'middle' }}>
-                                                <div style={{ fontWeight: 600, color: '#1e293b' }}>{r.requestedBy || r.employeeName}</div>
+                                return (
+                                    <tr key={r.id} onClick={() => onSelectTravel(r)} style={{ cursor: 'pointer' }}>
+                                        <td style={{ fontWeight: 700, color: '#1e3a8a', whiteSpace: 'nowrap' }}>
+                                            {r.travelNumber}
+                                        </td>
+                                        <td>
+                                            <div style={{ fontWeight: 600, color: '#0f172a', fontSize: '13px' }}>
+                                                {r.requestedBy || r.employeeName}
+                                            </div>
+                                            <div style={{ fontSize: '11px', color: '#64748b' }}>
+                                                {r.department || 'IT'} • {r.du || r.businessUnit || 'NeST'}
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div style={{ fontWeight: 600, color: '#0f172a', fontSize: '13px' }}>
+                                                {travelType}
+                                            </div>
+                                            <div style={{ fontSize: '11px', color: '#64748b' }}>
+                                                {r.tripType} • {r.modeOfTransport}
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div style={{ fontSize: '13px', color: '#0f172a', fontWeight: 600 }}>
+                                                {r.origin ? `${r.origin} → ${r.destination}` : r.destination}
+                                            </div>
+                                            {(r.projectName || r.project) && (
                                                 <div style={{ fontSize: '11px', color: '#64748b' }}>
-                                                    {r.department || 'IT'} • {r.du || r.businessUnit || 'NeST'}
-                                                </div>
-                                            </td>
-
-                                            <td style={{ padding: '14px 16px', verticalAlign: 'middle' }}>
-                                                <div style={{ fontWeight: 500, color: '#334155' }}>
-                                                    {r.tripType} • {r.modeOfTransport}
-                                                </div>
-                                                <span
-                                                    style={{
-                                                        display: 'inline-block',
-                                                        padding: '2px 7px',
-                                                        borderRadius: '6px',
-                                                        fontSize: '10.5px',
-                                                        fontWeight: 700,
-                                                        marginTop: '3px',
-                                                        backgroundColor: isDeputation ? '#fff7ed' : '#eef2ff',
-                                                        color: isDeputation ? '#9a3412' : '#3730a3',
-                                                        border: `1px solid ${isDeputation ? '#fed7aa' : '#c7d2fe'}`
-                                                    }}
-                                                >
-                                                    {travelType}
-                                                </span>
-                                                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px' }}>
-                                                    🏢 {r.projectName || r.project || 'Project'}
+                                                    {r.projectName || r.project}
                                                     {r.projectCode ? ` (${r.projectCode})` : ''}
                                                 </div>
-                                            </td>
-
-                                            <td style={{ padding: '14px 16px', verticalAlign: 'middle' }}>
-                                                <div style={{ fontWeight: 600, color: '#0f172a' }}>
-                                                    📍 {r.origin ? `${r.origin} → ${r.destination}` : r.destination}
+                                            )}
+                                        </td>
+                                        <td style={{ fontSize: '12px', color: '#334155', whiteSpace: 'nowrap' }}>
+                                            <div>{r.departureDate || '-'}</div>
+                                            <div style={{ color: '#64748b' }}>to {r.returnDate || '-'}</div>
+                                        </td>
+                                        <td style={{ fontSize: '13px', fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                                            {curr} {cost.toLocaleString('en-IN')}
+                                            {origCost !== undefined && origCost !== cost && (
+                                                <div style={{ fontSize: '11px', fontWeight: 400, color: '#64748b', textDecoration: 'line-through' }}>
+                                                    {curr} {origCost.toLocaleString('en-IN')}
                                                 </div>
-                                                <div style={{ fontSize: '11px', color: '#64748b' }}>
-                                                    📅 {r.departureDate}{r.returnDate ? ` to ${r.returnDate}` : ''}
-                                                </div>
-                                            </td>
-
-                                            <td style={{ padding: '14px 16px', fontWeight: 600, color: '#0f172a', verticalAlign: 'middle' }}>
-                                                {curr} {cost.toLocaleString('en-IN')}
-                                                {origCost !== undefined && origCost !== cost && (
-                                                    <div style={{ fontSize: '10.5px', color: '#64748b', textDecoration: 'line-through' }}>
-                                                        {curr} {origCost.toLocaleString('en-IN')}
-                                                    </div>
-                                                )}
-                                            </td>
-
-                                            <td style={{ padding: '14px 16px', verticalAlign: 'middle' }}>
-                                                <span
-                                                    style={{
-                                                        display: 'inline-block',
-                                                        padding: '3px 10px',
-                                                        borderRadius: '12px',
-                                                        fontSize: '11px',
-                                                        fontWeight: 700,
-                                                        backgroundColor: badge.bg,
-                                                        color: badge.color,
-                                                        border: `1px solid ${badge.border}`,
-                                                        whiteSpace: 'nowrap'
-                                                    }}
-                                                >
-                                                    {r.status}
-                                                </span>
-
-                                                {r.visibleInTravelDesk && (
-                                                    <div style={{ fontSize: '10px', color: '#15803d', fontWeight: 700, marginTop: '3px' }}>
-                                                        ✓ Visible in Travel Desk
-                                                    </div>
-                                                )}
-                                            </td>
-
-                                            <td
-                                                style={{ padding: '14px 16px', textAlign: 'right', verticalAlign: 'middle' }}
-                                                onClick={e => e.stopPropagation()}
+                                            )}
+                                        </td>
+                                        <td>
+                                            <span
+                                                style={{
+                                                    display: 'inline-block',
+                                                    padding: '4px 10px',
+                                                    borderRadius: '999px',
+                                                    fontSize: '11px',
+                                                    fontWeight: 700,
+                                                    backgroundColor: badge.bg,
+                                                    color: badge.color,
+                                                    border: `1px solid ${badge.border}`,
+                                                    whiteSpace: 'nowrap'
+                                                }}
                                             >
-                                                <button
-                                                    type="button"
-                                                    onClick={() => onSelectTravel(r)}
-                                                    style={{
-                                                        backgroundColor: isPendingFinance ? '#0284c7' : '#f1f5f9',
-                                                        color: isPendingFinance ? '#ffffff' : '#334155',
-                                                        border: isPendingFinance ? 'none' : '1px solid #cbd5e1',
-                                                        padding: '6px 12px',
-                                                        borderRadius: '6px',
-                                                        fontWeight: 600,
-                                                        fontSize: '12px',
-                                                        cursor: 'pointer',
-                                                        display: 'inline-flex',
-                                                        alignItems: 'center',
-                                                        gap: '4px'
-                                                    }}
-                                                >
-                                                    <span>{isPendingFinance ? '📄' : '👁'}</span>
-                                                    <span>{isPendingFinance ? 'Review Request' : 'View Details'}</span>
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </div>
+                                                {r.status}
+                                            </span>
+                                            {r.visibleInTravelDesk && (
+                                                <div style={{ fontSize: '11px', color: '#15803d', fontWeight: 700, marginTop: '3px' }}>
+                                                    ✓ Visible in Travel Desk
+                                                </div>
+                                            )}
+                                        </td>
+                                        <td onClick={e => e.stopPropagation()}>
+                                            <button
+                                                type="button"
+                                                onClick={() => onSelectTravel(r)}
+                                                style={
+                                                    isPendingFinance
+                                                        ? {
+                                                            padding: '5px 10px',
+                                                            borderRadius: '5px',
+                                                            border: 'none',
+                                                            backgroundColor: '#0f172a',
+                                                            color: '#ffffff',
+                                                            fontSize: '12px',
+                                                            fontWeight: 700,
+                                                            cursor: 'pointer',
+                                                            whiteSpace: 'nowrap'
+                                                        }
+                                                        : {
+                                                            padding: '5px 10px',
+                                                            borderRadius: '5px',
+                                                            border: '1px solid #cbd5e1',
+                                                            backgroundColor: '#ffffff',
+                                                            color: '#0f172a',
+                                                            fontSize: '12px',
+                                                            fontWeight: 600,
+                                                            cursor: 'pointer',
+                                                            whiteSpace: 'nowrap'
+                                                        }
+                                                }
+                                            >
+                                                {isPendingFinance ? 'Review Request' : 'View Details'}
+                                            </button>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            )}
         </div>
     );
 };

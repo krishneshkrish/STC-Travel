@@ -3,7 +3,7 @@ import { WebPartContext } from '@microsoft/sp-webpart-base';
 import { IUserInfo } from '../../../services/AuthService';
 import { ITravelRequestExt } from '../../../types/travel';
 import { TRAVEL_STATUS } from '../../../constants/travelStatuses';
-import { TravelCreateModal } from './TravelCreateModal';
+import { TravelRequestForm } from './TravelRequestForm';
 import styles from './travel.module.scss';
 
 export interface IReportingManagerQueueProps {
@@ -34,7 +34,7 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
   onSelectRequest,
   onRefresh
 }) => {
-  const [showCreateModal, setShowCreateModal] = React.useState<boolean>(false);
+  const [showCreateForm, setShowCreateForm] = React.useState<boolean>(false);
   const [searchQuery, setSearchQuery] = React.useState<string>('');
   const [statusFilter, setStatusFilter] = React.useState<string>(
     TRAVEL_STATUS.PendingReportingManager
@@ -57,7 +57,25 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
   const pendingCount = requests.filter(
     (r) => r.status === TRAVEL_STATUS.PendingReportingManager
   ).length;
+  const hrCount = requests.filter((r) => r.status === TRAVEL_STATUS.PendingHRReview).length;
+  const finCount = requests.filter((r) => r.status === TRAVEL_STATUS.PendingFinanceReview).length;
+  const paCount = requests.filter((r) => r.status === TRAVEL_STATUS.PendingPurchaseAdmin).length;
   const approvedCount = requests.filter((r) => r.status === TRAVEL_STATUS.Approved).length;
+
+  if (showCreateForm) {
+    return (
+      <TravelRequestForm
+        mode="self"
+        user={user}
+        context={context}
+        onCancel={() => setShowCreateForm(false)}
+        onCreated={() => {
+          setShowCreateForm(false);
+          onRefresh();
+        }}
+      />
+    );
+  }
 
   return (
     <div>
@@ -72,7 +90,7 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
           <button
             type="button"
             className={styles.btnPrimary}
-            onClick={() => setShowCreateModal(true)}
+            onClick={() => setShowCreateForm(true)}
           >
             + New Travel Request
           </button>
@@ -84,20 +102,47 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
 
       <div className={styles.statsGrid}>
         <div className={styles.statCard}>
-          <div className={styles.statLabel}>Total Assigned</div>
-          <div className={styles.statValue}>{requests.length}</div>
+          <div className={styles.statLabel} style={{ color: '#64748b' }}>Total Travel</div>
+          <div className={styles.statValue} style={{ color: '#0f172a' }}>{requests.length}</div>
         </div>
         <div className={styles.statCard}>
           <div className={styles.statLabel} style={{ color: '#d97706' }}>
-            Pending My Approval
+            Pending Rep. Manager
           </div>
           <div className={styles.statValue} style={{ color: '#d97706' }}>
             {pendingCount}
           </div>
         </div>
         <div className={styles.statCard}>
-          <div className={styles.statLabel} style={{ color: '#15803d' }}>
-            Approved
+          <div className={styles.statLabel} style={{ color: '#0284c7' }}>
+            Pending HR Review
+          </div>
+          <div className={styles.statValue} style={{ color: '#0284c7' }}>
+            {hrCount}
+          </div>
+        </div>
+        <div className={styles.statCard}>
+          <div className={styles.statLabel} style={{ color: '#4f46e5' }}>
+            Pending Finance
+          </div>
+          <div className={styles.statValue} style={{ color: '#4f46e5' }}>
+            {finCount}
+          </div>
+        </div>
+        <div className={styles.statCard}>
+          <div className={styles.statLabel} style={{ color: '#9333ea' }}>
+            Pending Purchase Admin
+          </div>
+          <div className={styles.statValue} style={{ color: '#9333ea' }}>
+            {paCount}
+          </div>
+        </div>
+        <div
+          className={styles.statCard}
+          style={{ backgroundColor: '#f0fdf4', border: '1.5px solid #86efac' }}
+        >
+          <div className={styles.statLabel} style={{ color: '#166534' }}>
+            Approved ✨
           </div>
           <div className={styles.statValue} style={{ color: '#15803d' }}>
             {approvedCount}
@@ -240,19 +285,6 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
           </div>
         )}
       </div>
-
-      {showCreateModal && (
-        <TravelCreateModal
-          mode="self"
-          user={user}
-          context={context}
-          onClose={() => setShowCreateModal(false)}
-          onCreated={() => {
-            setShowCreateModal(false);
-            onRefresh();
-          }}
-        />
-      )}
     </div>
   );
 };

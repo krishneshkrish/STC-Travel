@@ -62,21 +62,6 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
   const paCount = requests.filter((r) => r.status === TRAVEL_STATUS.PendingPurchaseAdmin).length;
   const approvedCount = requests.filter((r) => r.status === TRAVEL_STATUS.Approved).length;
 
-  if (showCreateForm) {
-    return (
-      <TravelRequestForm
-        mode="self"
-        user={user}
-        context={context}
-        onCancel={() => setShowCreateForm(false)}
-        onCreated={() => {
-          setShowCreateForm(false);
-          onRefresh();
-        }}
-      />
-    );
-  }
-
   return (
     <div>
       <div className={styles.pageHeader}>
@@ -285,6 +270,19 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
           </div>
         )}
       </div>
+
+      {showCreateForm && (
+        <TravelRequestForm
+          mode="self"
+          user={user}
+          context={context}
+          onCancel={() => setShowCreateForm(false)}
+          onCreated={() => {
+            setShowCreateForm(false);
+            onRefresh();
+          }}
+        />
+      )}
     </div>
   );
 };

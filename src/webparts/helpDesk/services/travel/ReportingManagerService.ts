@@ -44,6 +44,19 @@ export function toTravelRequestExt(base: ITravelRequest & Record<string, any>): 
 
   return {
     ...base,
+    status: base.status || localMeta?.status || 'Pending Reporting Manager',
+    anticipatedCost:
+      base.anticipatedCost !== undefined
+        ? Number(base.anticipatedCost)
+        : localMeta?.anticipatedCost !== undefined
+        ? Number(localMeta.anticipatedCost)
+        : 0,
+    advanceAmount:
+      base.advanceAmount !== undefined
+        ? Number(base.advanceAmount)
+        : localMeta?.advanceAmount !== undefined
+        ? Number(localMeta.advanceAmount)
+        : 0,
     typeOfTravel:
       base.typeOfTravel ||
       base.TypeOfTravel ||
@@ -130,6 +143,14 @@ export class ReportingManagerService {
     return all
       .map((item) => toTravelRequestExt(item as any))
       .filter((req) => matchesReportingManager(req, user));
+  }
+
+  public async getTravelRequestById(
+    id: number | string,
+    travelNumber?: string
+  ): Promise<ITravelRequestExt | null> {
+    const raw = await this.spService.getTravelRequestById(id, travelNumber);
+    return raw ? toTravelRequestExt(raw as any) : null;
   }
 
   /**
@@ -229,22 +250,25 @@ export class ReportingManagerService {
       return;
     }
 
+    // Delegate core fields (status, anticipatedCost, advanceAmount) to TravelSPService so
+    // SharePoint field-type retries (Edm.String vs Number) and local travel cache stay in sync.
+    await this.spService.updateTravelRequestDetails(numericId, {
+      status: fields.status,
+      anticipatedCost: fields.anticipatedCost,
+      advanceAmount: fields.advanceAmount,
+      travelAdvanceRequired:
+        fields.advanceAmount !== undefined ? fields.advanceAmount > 0 : undefined
+    });
+
+    // Best-effort write for optional extended schema columns (AuditTrail, Original*, VisibleInTravelDesk)
     try {
       const siteUrl = await this.spService.getTravelRequestSiteUrl();
       const listTitle = await this.spService.getTravelRequestListTitle();
-      const fieldMap = await this.spService.getTravelRequestFieldMap();
       const digest = await this.spService.getRequestDigest(siteUrl);
 
-      const statusCol = fieldMap.status || 'field_23';
-      const costCol = fieldMap.anticipatedCost || 'field_20';
-      const advCol = fieldMap.advanceAmount || 'field_24';
-
       const extendedBody: Record<string, any> = {
-        [statusCol]: fields.status,
         AuditTrail: fields.auditTrail
       };
-      if (fields.anticipatedCost !== undefined) extendedBody[costCol] = fields.anticipatedCost;
-      if (fields.advanceAmount !== undefined) extendedBody[advCol] = fields.advanceAmount;
       if (fields.originalAnticipatedCost !== undefined) {
         extendedBody.OriginalAnticipatedCost = fields.originalAnticipatedCost;
       }
@@ -256,7 +280,7 @@ export class ReportingManagerService {
       }
 
       const itemUrl = `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/items(${numericId})`;
-      const res = await this.context.spHttpClient.post(itemUrl, SPHttpClient.configurations.v1, {
+      await this.context.spHttpClient.post(itemUrl, SPHttpClient.configurations.v1, {
         headers: {
           Accept: 'application/json;odata=nometadata',
           'Content-type': 'application/json;odata=nometadata',
@@ -266,26 +290,8 @@ export class ReportingManagerService {
         },
         body: JSON.stringify(extendedBody)
       });
-
-      if (!res.ok) {
-        // Graceful fallback if new schema columns are not yet provisioned on SharePoint
-        const coreBody: Record<string, any> = { [statusCol]: fields.status };
-        if (fields.anticipatedCost !== undefined) coreBody[costCol] = fields.anticipatedCost;
-        if (fields.advanceAmount !== undefined) coreBody[advCol] = fields.advanceAmount;
-
-        await this.context.spHttpClient.post(itemUrl, SPHttpClient.configurations.v1, {
-          headers: {
-            Accept: 'application/json;odata=nometadata',
-            'Content-type': 'application/json;odata=nometadata',
-            'IF-MATCH': '*',
-            'X-HTTP-Method': 'MERGE',
-            ...(digest ? { 'X-RequestDigest': digest } : {})
-          },
-          body: JSON.stringify(coreBody)
-        });
-      }
     } catch (err) {
-      console.warn('[ReportingManagerService] SharePoint write fallback to local cache:', err);
+      console.warn('[ReportingManagerService] Extended SharePoint columns write skipped:', err);
     }
   }
 }

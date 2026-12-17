@@ -1851,6 +1851,7 @@ export class TravelSPService {
         item.currency = travelData.forexExchange;
       }
       if (travelData.vendor) item.vendor = travelData.vendor;
+      if (travelData.status) item.status = travelData.status;
       item.updated = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
       this.saveLocalStoredTravelRequest(item);
     }

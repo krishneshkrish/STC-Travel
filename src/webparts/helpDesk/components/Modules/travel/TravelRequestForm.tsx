@@ -395,7 +395,7 @@ export const TravelRequestForm: React.FC<ITravelRequestFormProps> = ({
         if (onNotify) onNotify(msg, 'success');
         onCreated(msg);
       } else {
-        const created = await travelSPService.createTravelRequest(
+        await travelSPService.createTravelRequest(
           {
             requestedBy: requestedBy.trim(),
             employeeName: requestedBy.trim(),
@@ -431,21 +431,6 @@ export const TravelRequestForm: React.FC<ITravelRequestFormProps> = ({
           },
           attachedFiles
         );
-
-        try {
-          const mgrEmail = await kekaService.resolveManagerEmail(user.email, reportingManager);
-          if (mgrEmail && created) {
-            const mappedNew = await travelSPService.getTravelRequestById(
-              created.Id || created.ID,
-              created.Title
-            );
-            if (mappedNew) {
-              await travelSPService.triggerTravelApprovalFlow(mappedNew, mgrEmail);
-            }
-          }
-        } catch (flowErr) {
-          console.warn('[TravelRequestForm] Approval flow trigger skipped or failed:', flowErr);
-        }
 
         const msg = 'Travel request submitted successfully.';
         if (onNotify) onNotify(msg, 'success');

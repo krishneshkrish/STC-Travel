@@ -263,34 +263,20 @@ export const FinanceTravelModule: React.FC<IFinanceTravelModuleProps> = ({
     };
 
     return (
-        <div>
+        <div style={{ maxWidth: '1320px', margin: '0 auto', width: '100%' }}>
             {toasts.length > 0 && (
                 <div className={styles.toastContainer}>
                     {toasts.map(t => (
                         <div
                             key={t.id}
                             className={`${styles.toast} ${t.type === 'success'
-                                    ? styles.toastSuccess
-                                    : t.type === 'error'
-                                        ? styles.toastError
-                                        : ''
+                                ? styles.toastSuccess
+                                : t.type === 'error'
+                                    ? styles.toastError
+                                    : ''
                                 }`}
-                            style={{
-                                backgroundColor:
-                                    t.type === 'success'
-                                        ? '#065f46'
-                                        : t.type === 'error'
-                                            ? '#991b1b'
-                                            : '#1e3a8a'
-                            }}
                         >
-                            <span>
-                                {t.type === 'success'
-                                    ? '✓'
-                                    : t.type === 'error'
-                                        ? '✕'
-                                        : 'ℹ'}
-                            </span>
+                            <span>{t.type === 'success' ? '✅' : t.type === 'error' ? '❌' : 'ℹ️'}</span>
                             <span>{t.message}</span>
                         </div>
                     ))}

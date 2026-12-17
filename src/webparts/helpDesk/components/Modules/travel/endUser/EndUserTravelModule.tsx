@@ -1,15 +1,17 @@
 import * as React from 'react';
 import { WebPartContext } from '@microsoft/sp-webpart-base';
 import { IUserInfo } from '../../../../services/AuthService';
+import { RoleHelper } from '../../../../services/RoleHelper';
 import { TravelSPService, ITravelRequest, IProjectData } from '../../../../services/TravelSPService';
 import { ExpenseService, IExpensePayload } from '../../../../services/ExpenseService';
 import { ExpenseSPService } from '../../../../services/ExpenseSPService';
 import { KekaService, IKekaEmployee } from '../../../../services/KekaService';
+import { EmployeeDirectoryService } from '../../../../services/directory/EmployeeDirectoryService';
 import { Endpoints } from '../../../../constants/endpoints';
 import {
-  getInitialTravelStatus,
-  TripType,
-  TypeOfTravel
+  isManagerRaiserRole,
+  TRAVEL_STATUS,
+  TripType
 } from '../../../../constants/travelStatuses';
 import { LocationAutocomplete } from '../../LocationAutocomplete';
 import { TravelAuditTrail } from '../components/TravelAuditTrail';
@@ -244,6 +246,8 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
   const [designation, setDesignation] = React.useState<string>('');
   const [department, setDepartment] = React.useState<string>(user.department || '');
   const [du, setDu] = React.useState<string>('');
+  const [isDuFromProfile, setIsDuFromProfile] = React.useState<boolean>(false);
+  const [isLoadingProfile, setIsLoadingProfile] = React.useState<boolean>(false);
   const [businessUnit, setBusinessUnit] = React.useState<string>('');
   const [reportingManager, setReportingManager] = React.useState<string>('');
   const [projectName, setProjectName] = React.useState<string>('');
@@ -353,13 +357,14 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
     loadRequests().catch(console.error);
   }, [loadRequests]);
 
-  const loadMasterData = React.useCallback(async (forceFreshKeka: boolean = false): Promise<void> => {
+  const loadMasterData = React.useCallback(async (): Promise<void> => {
+    setIsLoadingProfile(true);
     try {
       const isLocalDev =
         typeof DEBUG !== 'undefined' && DEBUG && process.env.NODE_ENV !== 'production';
       const kekaRequestUrl =
         Endpoints.Flows.KekaLookup || (isLocalDev ? 'http://localhost:3001/keka' : '(not configured)');
-      const activeKekaService = forceFreshKeka ? new KekaService(context) : kekaService;
+      const activeDirectoryService = EmployeeDirectoryService.fromContext(context);
 
       // Temporary verification log requested for Create Travel Request Keka debugging
       console.log('[KEKA MODAL CHECK] Request:', {
@@ -368,15 +373,37 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
         email: user.email
       });
 
-      const [emp, projList] = await Promise.all([
-        activeKekaService.getEmployeeProfile(user.email).catch(err => {
+      const [profile, projList] = await Promise.all([
+        (user.email
+          ? activeDirectoryService.getEmployeeProfile(user.email)
+          : activeDirectoryService.getCurrentUserProfile()
+        ).catch(err => {
           console.warn('[KEKA MODAL CHECK] Lookup error:', err);
           return null;
         }),
         travelSPService.getProjectDataList().catch(() => [])
       ]);
 
-      console.log('[KEKA MODAL CHECK] Response:', emp);
+      const emp: IKekaEmployee | null = profile
+        ? {
+            id: profile.employeeId,
+            employeeNumber: profile.employeeId,
+            displayName: profile.displayName,
+            email: profile.email,
+            jobTitle: profile.designation,
+            department: profile.department,
+            businessUnit: profile.businessUnit,
+            reportingManager: profile.reportingManager
+              ? {
+                  id: profile.reportingManager.employeeId,
+                  name: profile.reportingManager.name,
+                  email: profile.reportingManager.email
+                }
+              : undefined
+          }
+        : null;
+
+      console.log('[KEKA MODAL CHECK] Response:', profile || emp);
 
       if (emp) {
         setKekaProfile(emp);
@@ -399,13 +426,35 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
           return empMgr || prevMgr || '';
         });
       }
+
+      const rawDu = (profile?.du || '').trim();
+      const lowerDu = rawDu.toLowerCase();
+      const cleanedDu =
+        !rawDu ||
+        rawDu === '\u2014' ||
+        rawDu === '-' ||
+        lowerDu === 'not available' ||
+        lowerDu === 'n/a' ||
+        lowerDu === 'none'
+          ? ''
+          : rawDu;
+      if (cleanedDu) {
+        setDu(cleanedDu);
+        setIsDuFromProfile(true);
+      } else {
+        setIsDuFromProfile(false);
+      }
+
       if (Array.isArray(projList)) {
         setProjects(projList);
       }
     } catch (err) {
       console.warn('[EndUserTravelModule] Master data preload warning:', err);
+      setIsDuFromProfile(false);
+    } finally {
+      setIsLoadingProfile(false);
     }
-  }, [context, kekaService, travelSPService, user.email, user.displayName, user.department]);
+  }, [context, travelSPService, user.email, user.displayName, user.department]);
 
   React.useEffect(() => {
     travelSPService.getProjectDataList()
@@ -425,7 +474,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
 
   React.useEffect(() => {
     if (viewState === 'create') {
-      loadMasterData(true).catch(console.error);
+      loadMasterData().catch(console.error);
     }
   }, [viewState, loadMasterData]);
 
@@ -490,6 +539,8 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
   };
 
   const resetCreateForm = (): void => {
+    setDu('');
+    setIsDuFromProfile(false);
     setTravelType('');
     setTripType('Domestic');
     setModeOfTransport('Flight');
@@ -511,6 +562,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
 
   const handleOpenCreateModal = (): void => {
     resetCreateForm();
+    setIsLoadingProfile(true);
     setViewState('create');
   };
 
@@ -563,11 +615,17 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
     const effectiveCost = costNum || 0;
     const effectiveCurrency = tripType === 'International' ? forexExchange : 'INR';
     const effectiveAdvance = travelAdvanceRequired ? Number(advanceAmount) || 0 : 0;
-    const initialStatus = getInitialTravelStatus({
-      raisedByRole: user.role,
-      tripType,
-      typeOfTravel: travelType as TypeOfTravel
-    });
+    const isDomesticDeputation =
+      (tripType || '').trim().toLowerCase() === 'domestic' &&
+      (travelType || '').trim().toLowerCase() === 'deputation';
+    const isRmOrPmUser =
+      isManagerRaiserRole(user.role) ||
+      (user.groups || []).some(group => isManagerRaiserRole(RoleHelper.determineRole([group])));
+    const initialStatus = !isRmOrPmUser
+      ? TRAVEL_STATUS.PendingReportingManager
+      : isDomesticDeputation
+      ? TRAVEL_STATUS.PendingHRReview
+      : TRAVEL_STATUS.PendingFinanceReview;
 
     try {
       const created = await travelSPService.createTravelRequest(
@@ -1557,20 +1615,42 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                     <span>DU (Delivery Unit):</span>
-                    <span
-                      style={{
-                        display: 'inline-block',
-                        backgroundColor: '#ffffff',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: '4px',
-                        padding: '2px 8px',
-                        fontWeight: 700,
-                        color: '#0f172a',
-                        fontSize: '12px'
-                      }}
-                    >
-                      {du || '—'}
-                    </span>
+                    {!isLoadingProfile && !isDuFromProfile ? (
+                      <select
+                        aria-label="DU (Delivery Unit)"
+                        value={du}
+                        onChange={e => setDu(e.target.value)}
+                        style={{
+                          ...modalInputStyle,
+                          width: 'auto',
+                          minWidth: '115px',
+                          minHeight: '28px',
+                          padding: '2px 8px',
+                          fontSize: '12px',
+                          fontWeight: 600
+                        }}
+                      >
+                        <option value="">Select DU</option>
+                        <option value="DU-1">DU-1</option>
+                        <option value="DU-2">DU-2</option>
+                        <option value="DU-3">DU-3</option>
+                      </select>
+                    ) : (
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          backgroundColor: '#ffffff',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '4px',
+                          padding: '2px 8px',
+                          fontWeight: 700,
+                          color: '#0f172a',
+                          fontSize: '12px'
+                        }}
+                      >
+                        {du || '—'}
+                      </span>
+                    )}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                     <span>Business Unit:</span>

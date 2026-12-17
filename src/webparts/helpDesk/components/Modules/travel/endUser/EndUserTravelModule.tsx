@@ -1,12 +1,12 @@
 import * as React from 'react';
 import { WebPartContext } from '@microsoft/sp-webpart-base';
 import { IUserInfo } from '../../../../services/AuthService';
-import { TravelSPService, ITravelRequest, IProjectData } from '../../../../services/TravelSPService';
-import { KekaService, IKekaEmployee } from '../../../../services/KekaService';
+import { TravelSPService, ITravelRequest } from '../../../../services/TravelSPService';
 import { ExpenseService, IExpensePayload } from '../../../../services/ExpenseService';
 import { ExpenseSPService } from '../../../../services/ExpenseSPService';
 import { TRAVEL_STATUS } from '../../../../constants/travelStatuses';
-import { LocationAutocomplete } from '../../LocationAutocomplete';
+import { TravelRequestForm } from '../TravelRequestForm';
+import travelStyles from '../travel.module.scss';
 import styles from '../../../wireframe.module.scss';
 
 export interface ITravelModuleProps {
@@ -30,37 +30,6 @@ interface ITransactionEntry {
   author: string;
   created: string;
 }
-
-const TRAVEL_TYPES = ['Business', 'Deputation'] as const;
-const TRIP_TYPES = ['Domestic', 'International'] as const;
-const TRANSPORT_MODES = ['Flight', 'Train', 'Bus', 'Cab'] as const;
-const FOREX_CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'SGD', 'JPY', 'AUD'] as const;
-
-const getTransportClasses = (mode: string): string[] => {
-  switch (mode) {
-    case 'Flight':
-      return ['Economy', 'Business Class'];
-    case 'Train':
-      return ['AC Sleeper', 'Sleeper'];
-    case 'Bus':
-      return ['AC Sleeper', 'Sleeper', 'Semi-Sleeper'];
-    case 'Cab':
-      return ['Sedan', 'SUV', 'Hatchback'];
-    default:
-      return ['Economy'];
-  }
-};
-
-/**
- * Returns local calendar date formatted as YYYY-MM-DD (IST-safe, avoids UTC shift).
- */
-const getTodayLocalDateStr = (): string => {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1);
-  const d = String(now.getDate());
-  return `${y}-${m.length < 2 ? '0' + m : m}-${d.length < 2 ? '0' + d : d}`;
-};
 
 /**
  * Determines whether a travel request has reached final Approved status eligible for expense claims.
@@ -168,7 +137,6 @@ const doesClaimMatchTravel = (claim: IExpensePayload, travel: ITravelRequest): b
 export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNavigate }) => {
   const travelSPService = React.useMemo(() => new TravelSPService(context), [context]);
   const expenseSPService = React.useMemo(() => new ExpenseSPService(context), [context]);
-  const kekaService = React.useMemo(() => new KekaService(context), [context]);
 
   const [viewState, setViewState] = React.useState<ViewState>('list');
   const [requests, setRequests] = React.useState<ITravelRequest[]>([]);
@@ -180,41 +148,6 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
   const [searchQuery, setSearchQuery] = React.useState<string>('');
   const [statusFilter, setStatusFilter] = React.useState<string>('ALL');
   const [sortOrder, setSortOrder] = React.useState<'newest' | 'oldest'>('newest');
-
-  // Employee & Project Master Data for Form
-  const [kekaProfile, setKekaProfile] = React.useState<IKekaEmployee | null>(null);
-  const [projects, setProjects] = React.useState<IProjectData[]>([]);
-
-  // Form fields
-  const [requestedBy, setRequestedBy] = React.useState<string>(user.displayName || '');
-  const [employeeId, setEmployeeId] = React.useState<string>('');
-  const [designation, setDesignation] = React.useState<string>('');
-  const [department, setDepartment] = React.useState<string>(user.department || '');
-  const [businessUnit, setBusinessUnit] = React.useState<string>('');
-  const [reportingManager, setReportingManager] = React.useState<string>('');
-  const [du, setDu] = React.useState<string>('');
-  const [projectName, setProjectName] = React.useState<string>('');
-  const [projectCode, setProjectCode] = React.useState<string>('');
-  const [subproject, setSubproject] = React.useState<string>('');
-
-  const [travelType, setTravelType] = React.useState<string>('');
-  const [tripType, setTripType] = React.useState<'Domestic' | 'International'>('Domestic');
-  const [modeOfTransport, setModeOfTransport] = React.useState<string>('Flight');
-  const [travelClass, setTravelClass] = React.useState<string>('Economy');
-  const [origin, setOrigin] = React.useState<string>('');
-  const [destination, setDestination] = React.useState<string>('');
-  const [departureDate, setDepartureDate] = React.useState<string>('');
-  const [returnDate, setReturnDate] = React.useState<string>('');
-  const [purpose, setPurpose] = React.useState<string>('');
-  const [travelArrangedByCompany, setTravelArrangedByCompany] = React.useState<boolean>(true);
-  const [accommodationArrangedByCompany, setAccommodationArrangedByCompany] = React.useState<boolean>(false);
-  const [travelAdvanceRequired, setTravelAdvanceRequired] = React.useState<boolean>(false);
-  const [advanceAmount, setAdvanceAmount] = React.useState<string>('');
-  const [totalCost, setTotalCost] = React.useState<string>('');
-  const [forexExchange, setForexExchange] = React.useState<string>('USD');
-  const [attachedFiles, setAttachedFiles] = React.useState<File[]>([]);
-  const [formErrors, setFormErrors] = React.useState<string[]>([]);
-  const [isSubmitting, setIsSubmitting] = React.useState<boolean>(false);
 
   // Detail view state
   const [selectedTravel, setSelectedTravel] = React.useState<ITravelRequest | null>(null);
@@ -298,70 +231,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
     loadRequests().catch(console.error);
   }, [loadRequests]);
 
-  const loadMasterData = React.useCallback(async (): Promise<void> => {
-    const isLocalDev = typeof DEBUG !== 'undefined' && DEBUG && process.env.NODE_ENV !== 'production';
-    console.log('[PROFILE] loadMasterData running:', {
-      userEmail: user.email,
-      userDisplayName: user.displayName,
-      userDepartment: user.department,
-      userRole: user.role,
-      isLocalDevDummyAuth: isLocalDev,
-      hasContext: Boolean(context),
-      hasMsGraphClientFactory: Boolean(context && context.msGraphClientFactory)
-    });
-
-    try {
-      const [emp, projList] = await Promise.all([
-        kekaService.getEmployeeProfile(user.email).catch((err) => {
-          console.warn('[PROFILE] kekaService.getEmployeeProfile threw:', err);
-          return null;
-        }),
-        travelSPService.getProjectDataList().catch(() => [])
-      ]);
-      console.log('[PROFILE] kekaService.getEmployeeProfile returned:', emp);
-      if (emp) {
-        setKekaProfile(emp);
-        setRequestedBy(prev =>
-          (emp.displayName && emp.displayName !== 'Current User' ? emp.displayName : '') ||
-          prev ||
-          user.displayName ||
-          ''
-        );
-        setEmployeeId(prev => emp.employeeNumber || prev || '');
-        setDesignation(prev => emp.jobTitle || prev || '');
-        setDepartment(prev => emp.department || prev || user.department || '');
-        setBusinessUnit(prev => emp.businessUnit || prev || '');
-        setReportingManager(prev => {
-          const empMgr =
-            emp.reportingManager?.name && emp.reportingManager.name.trim().toLowerCase() !== 'reporting manager'
-              ? emp.reportingManager.name.trim()
-              : '';
-          const prevMgr = prev && prev.trim().toLowerCase() !== 'reporting manager' ? prev.trim() : '';
-          return empMgr || prevMgr || '';
-        });
-        console.log('[PROFILE] Applied master data to form state:', {
-          employeeName: emp.displayName || user.displayName || '',
-          employeeNumber: emp.employeeNumber || '',
-          jobTitle: emp.jobTitle || '',
-          department: emp.department || user.department || '',
-          businessUnit: emp.businessUnit || '',
-          reportingManager:
-            emp.reportingManager?.name && emp.reportingManager.name.trim().toLowerCase() !== 'reporting manager'
-              ? emp.reportingManager.name.trim()
-              : ''
-        });
-      }
-      if (Array.isArray(projList)) {
-        setProjects(projList);
-      }
-    } catch (err) {
-      console.warn('[TravelModule] Master data preload warning:', err);
-    }
-  }, [kekaService, travelSPService, context, user.email, user.displayName, user.department, user.role]);
-
   React.useEffect(() => {
-    loadMasterData().catch(console.error);
-
     const onClaimUpdate = (): void => {
       refreshClaims().catch(() => { /* ignore */ });
     };
@@ -369,7 +239,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
     return () => {
       window.removeEventListener('nest_expense_claim_updated', onClaimUpdate);
     };
-  }, [loadMasterData, refreshClaims]);
+  }, [refreshClaims]);
 
   const findExpenseForTravel = React.useCallback(
     (travel: ITravelRequest, claimsList: IExpensePayload[] = expenseClaims): IExpensePayload | null => {
@@ -384,212 +254,6 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
     },
     [expenseClaims]
   );
-
-  // Distinct project options
-  const projectGroups = React.useMemo(() => {
-    const names: string[] = [];
-    projects.forEach(p => {
-      const label = p.account || p.projectName || '';
-      if (label && names.indexOf(label) === -1) names.push(label);
-    });
-    return names;
-  }, [projects]);
-
-  const matchingProjectVariants = React.useMemo(() => {
-    if (!projectName) return [];
-    return projects.filter(p => (p.account || p.projectName) === projectName);
-  }, [projects, projectName]);
-
-  const handleProjectNameChange = (val: string): void => {
-    setProjectName(val);
-    const matches = projects.filter(p => (p.account || p.projectName) === val);
-    if (matches.length > 0) {
-      const first = matches[0];
-      setProjectCode(first.projectCode || '');
-      setSubproject(first.subproject || first.projectName || '');
-      if (first.department) setDepartment(first.department);
-      if (first.du) setDu(first.du);
-      if (first.businessUnit) setBusinessUnit(first.businessUnit);
-    } else {
-      setProjectCode('');
-      setSubproject('');
-    }
-  };
-
-  const handleProjectCodeChange = (code: string): void => {
-    setProjectCode(code);
-    const match = matchingProjectVariants.find(p => p.projectCode === code);
-    if (match) {
-      setSubproject(match.subproject || match.projectName || '');
-      if (match.department) setDepartment(match.department);
-      if (match.du) setDu(match.du);
-      if (match.businessUnit) setBusinessUnit(match.businessUnit);
-    }
-  };
-
-  const handleTripTypeChange = (nextTripType: 'Domestic' | 'International'): void => {
-    setTripType(nextTripType);
-    if (nextTripType === 'Domestic') {
-      // Hide and clear Total Cost for Domestic trips
-      setTotalCost('');
-    }
-  };
-
-  const handleModeChange = (nextMode: string): void => {
-    setModeOfTransport(nextMode);
-    const allowed = getTransportClasses(nextMode);
-    if (allowed.length > 0) {
-      setTravelClass(allowed[0]);
-    }
-  };
-
-  const handleDepartureDateChange = (val: string): void => {
-    setDepartureDate(val);
-    if (returnDate && val && returnDate < val) {
-      setReturnDate('');
-    }
-  };
-
-  const resetCreateForm = (): void => {
-    setTravelType('');
-    setTripType('Domestic');
-    setModeOfTransport('Flight');
-    setTravelClass('Economy');
-    setOrigin('');
-    setDestination('');
-    setDepartureDate('');
-    setReturnDate('');
-    setPurpose('');
-    setTravelArrangedByCompany(true);
-    setAccommodationArrangedByCompany(false);
-    setTravelAdvanceRequired(false);
-    setAdvanceAmount('');
-    setTotalCost('');
-    setForexExchange('USD');
-    setAttachedFiles([]);
-    setFormErrors([]);
-  };
-
-  const validateCreateForm = (): string[] => {
-    const errors: string[] = [];
-    const todayStr = getTodayLocalDateStr();
-
-    if (!requestedBy.trim()) errors.push('Employee Name is required.');
-    if (!travelType || (travelType !== 'Business' && travelType !== 'Deputation')) {
-      errors.push('Type of Travel is mandatory (select Business or Deputation).');
-    }
-    if (!origin.trim()) errors.push('Origin is mandatory.');
-    if (!destination.trim()) errors.push('Destination is mandatory.');
-    if (!departureDate) {
-      errors.push('Departure Date is mandatory.');
-    } else if (departureDate < todayStr) {
-      errors.push('Departure Date cannot be in the past.');
-    }
-    if (!returnDate) {
-      errors.push('Return Date is mandatory.');
-    } else if (departureDate && returnDate < departureDate) {
-      errors.push('Return Date cannot be earlier than Departure Date.');
-    }
-    if (!purpose.trim()) errors.push('Purpose of Travel is mandatory.');
-
-    if (travelAdvanceRequired) {
-      const advNum = Number(advanceAmount);
-      if (!advanceAmount || isNaN(advNum) || advNum <= 0) {
-        errors.push('Enter a valid positive Advance Amount when Travel Advance is required.');
-      }
-    }
-
-    if (tripType === 'International') {
-      const costNum = Number(totalCost);
-      if (!totalCost || isNaN(costNum) || costNum <= 0) {
-        errors.push('Total Cost is mandatory and must be greater than 0 for International trips.');
-      }
-    }
-
-    return errors;
-  };
-
-  const handleCreateSubmit = async (e: React.FormEvent): Promise<void> => {
-    e.preventDefault();
-    const errors = validateCreateForm();
-    if (errors.length > 0) {
-      setFormErrors(errors);
-      addToast(errors[0], 'error');
-      return;
-    }
-
-    setFormErrors([]);
-    setIsSubmitting(true);
-
-    const effectiveCost = tripType === 'International' ? Number(totalCost) || 0 : 0;
-    const effectiveCurrency = tripType === 'International' ? forexExchange : 'INR';
-    const effectiveAdvance = travelAdvanceRequired ? Number(advanceAmount) || 0 : 0;
-
-    try {
-      const created = await travelSPService.createTravelRequest(
-        {
-          requestedBy: requestedBy.trim(),
-          employeeName: requestedBy.trim(),
-          employeeId: employeeId.trim(),
-          designation: designation.trim(),
-          department: department.trim(),
-          du: du.trim(),
-          businessUnit: businessUnit.trim(),
-          reportingManager: reportingManager.trim(),
-          projectName: projectName.trim(),
-          projectCode: projectCode.trim(),
-          subproject: subproject.trim(),
-          travelType: travelType,
-          tripType: tripType,
-          modeOfTransport: modeOfTransport,
-          travelClass: travelClass,
-          origin: origin.trim(),
-          destination: destination.trim(),
-          departureDate: departureDate,
-          returnDate: returnDate,
-          purpose: purpose.trim(),
-          travelArrangedByCompany,
-          accommodationArrangedByCompany,
-          travelAdvanceRequired,
-          advanceAmount: effectiveAdvance,
-          anticipatedCost: effectiveCost,
-          estimatedCost: effectiveCost,
-          forexExchange: effectiveCurrency,
-          currency: effectiveCurrency,
-          status: TRAVEL_STATUS.PendingReportingManager,
-          authorEmail: user.email,
-          authorName: user.displayName
-        },
-        attachedFiles
-      );
-
-      // Best-effort Power Automate trigger without blocking submission if offline
-      try {
-        const mgrEmail = await kekaService.resolveManagerEmail(user.email, reportingManager);
-        if (mgrEmail && created) {
-          const mappedNew = await travelSPService.getTravelRequestById(created.Id || created.ID, created.Title);
-          if (mappedNew) {
-            await travelSPService.triggerTravelApprovalFlow(mappedNew, mgrEmail);
-          }
-        }
-      } catch (flowErr) {
-        console.warn('[TravelModule] Approval flow trigger skipped or failed:', flowErr);
-      }
-
-      addToast('Travel request submitted successfully.', 'success');
-      resetCreateForm();
-      setViewState('list');
-      await loadRequests();
-    } catch (err: any) {
-      const errMsg = err?.message || 'Failed to submit travel request.';
-      setFormErrors([errMsg]);
-      addToast(errMsg, 'error');
-      // Refresh list in case local backup was written
-      await loadRequests().catch(() => { /* ignore */ });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
 
   const handleOpenDetail = async (req: ITravelRequest): Promise<void> => {
     if (!isUserAuthorizedForRequest(req, user)) {
@@ -792,9 +456,6 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
 
   // Stats
   const totalCount = requests.length;
-  const approvedCount = requests.filter(r => isTravelApprovedForExpense(r.status)).length;
-  const cancelledOrRejectedCount = requests.filter(r => isTravelTerminalStatus(r.status)).length;
-  const pendingCount = totalCount - approvedCount - cancelledOrRejectedCount;
 
   // Timeline items for detail view
   const timelineItems = React.useMemo(() => {
@@ -833,7 +494,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                   : ''
               }`}
             >
-              <span>{t.type === 'success' ? '✅' : t.type === 'error' ? '❌' : 'ℹ️'}</span>
+              <span>{t.type === 'success' ? 'Ã¢Å“â€¦' : t.type === 'error' ? 'Ã¢ÂÅ’' : 'Ã¢â€žÂ¹Ã¯Â¸Â'}</span>
               <span>{t.message}</span>
             </div>
           ))}
@@ -944,7 +605,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
           >
             <div>
               <div style={{ fontSize: '24px', fontWeight: 800, color: '#0f172a' }}>
-                ✈️ My Travel Requests
+                Ã¢Å“Ë†Ã¯Â¸Â My Travel Requests
               </div>
               <div style={{ fontSize: '13px', fontWeight: 400, color: '#64748b', marginTop: '4px' }}>
                 Submit and track your Business & Deputation travel requests, approvals, and expenses
@@ -952,13 +613,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
             </div>
             <button
               type="button"
-              onClick={() => {
-                resetCreateForm();
-                setViewState('create');
-                if (!employeeId || !designation || !reportingManager || !businessUnit) {
-                  loadMasterData().catch(console.error);
-                }
-              }}
+              onClick={() => setViewState('create')}
               className={styles.button}
               style={{ fontSize: '13px', padding: '10px 18px' }}
             >
@@ -966,27 +621,44 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
             </button>
           </div>
 
-          {/* Stat Cards */}
-          <div className={styles.grid} style={{ marginBottom: '22px' }}>
-            <div className={styles.card} style={{ padding: '18px' }}>
-              <h3>Total Requests</h3>
-              <div className={styles.value}>{totalCount}</div>
-              <p>Raised by you</p>
+          {/* Stat Cards (Wireframe 6-card layout) */}
+          <div className={travelStyles.statsGrid} style={{ marginBottom: '20px' }}>
+            <div className={travelStyles.statCard}>
+              <div className={travelStyles.statLabel} style={{ color: '#64748b' }}>Total Travel</div>
+              <div className={travelStyles.statValue} style={{ color: '#0f172a' }}>{totalCount}</div>
             </div>
-            <div className={styles.card} style={{ padding: '18px' }}>
-              <h3>In Progress</h3>
-              <div className={styles.value} style={{ color: '#d97706' }}>{pendingCount}</div>
-              <p>Awaiting approvals</p>
+            <div className={travelStyles.statCard}>
+              <div className={travelStyles.statLabel} style={{ color: '#d97706' }}>Pending Rep. Manager</div>
+              <div className={travelStyles.statValue} style={{ color: '#d97706' }}>
+                {requests.filter(r => r.status === TRAVEL_STATUS.PendingReportingManager).length}
+              </div>
             </div>
-            <div className={styles.card} style={{ padding: '18px' }}>
-              <h3>Approved</h3>
-              <div className={styles.value} style={{ color: '#15803d' }}>{approvedCount}</div>
-              <p>Ready for Expense</p>
+            <div className={travelStyles.statCard}>
+              <div className={travelStyles.statLabel} style={{ color: '#0284c7' }}>Pending HR Review</div>
+              <div className={travelStyles.statValue} style={{ color: '#0284c7' }}>
+                {requests.filter(r => r.status === TRAVEL_STATUS.PendingHRReview).length}
+              </div>
             </div>
-            <div className={styles.card} style={{ padding: '18px' }}>
-              <h3>Cancelled / Rejected</h3>
-              <div className={styles.value} style={{ color: '#b91c1c' }}>{cancelledOrRejectedCount}</div>
-              <p>Closed without trip</p>
+            <div className={travelStyles.statCard}>
+              <div className={travelStyles.statLabel} style={{ color: '#4f46e5' }}>Pending Finance</div>
+              <div className={travelStyles.statValue} style={{ color: '#4f46e5' }}>
+                {requests.filter(r => r.status === TRAVEL_STATUS.PendingFinanceReview).length}
+              </div>
+            </div>
+            <div className={travelStyles.statCard}>
+              <div className={travelStyles.statLabel} style={{ color: '#9333ea' }}>Pending Purchase Admin</div>
+              <div className={travelStyles.statValue} style={{ color: '#9333ea' }}>
+                {requests.filter(r => r.status === TRAVEL_STATUS.PendingPurchaseAdmin).length}
+              </div>
+            </div>
+            <div
+              className={travelStyles.statCard}
+              style={{ backgroundColor: '#f0fdf4', border: '1.5px solid #86efac' }}
+            >
+              <div className={travelStyles.statLabel} style={{ color: '#166534' }}>Approved Ã¢Å“Â¨</div>
+              <div className={travelStyles.statValue} style={{ color: '#15803d' }}>
+                {requests.filter(r => r.status === TRAVEL_STATUS.Approved).length}
+              </div>
             </div>
           </div>
 
@@ -1069,7 +741,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                 cursor: 'pointer'
               }}
             >
-              ↻ Refresh
+              Ã¢â€ Â» Refresh
             </button>
           </div>
 
@@ -1118,7 +790,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
             </div>
           ) : filteredRequests.length === 0 ? (
             <div style={{ padding: '48px 24px', textAlign: 'center', backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-              <div style={{ fontSize: '40px', marginBottom: '12px' }}>✈️</div>
+              <div style={{ fontSize: '40px', marginBottom: '12px' }}>Ã¢Å“Ë†Ã¯Â¸Â</div>
               <h3 style={{ margin: '0 0 6px 0', fontSize: '18px', color: '#0f172a' }}>No travel requests found</h3>
               <p style={{ margin: '0 0 18px 0', fontSize: '13px', color: '#64748b' }}>
                 {requests.length === 0
@@ -1127,10 +799,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
               </p>
               <button
                 type="button"
-                onClick={() => {
-                  resetCreateForm();
-                  setViewState('create');
-                }}
+                onClick={() => setViewState('create')}
                 className={styles.primaryButton}
               >
                 + Create Travel Request
@@ -1167,12 +836,12 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                             {req.travelType || 'Business'}
                           </div>
                           <div style={{ fontSize: '11px', color: '#64748b' }}>
-                            {req.tripType} • {req.modeOfTransport}
+                            {req.tripType} Ã¢â‚¬Â¢ {req.modeOfTransport}
                           </div>
                         </td>
                         <td>
                           <div style={{ fontSize: '13px', color: '#0f172a', fontWeight: 600 }}>
-                            {req.origin ? `${req.origin} → ${req.destination}` : req.destination}
+                            {req.origin ? `${req.origin} Ã¢â€ â€™ ${req.destination}` : req.destination}
                           </div>
                           {req.projectName && (
                             <div style={{ fontSize: '11px', color: '#64748b' }}>{req.projectName}</div>
@@ -1281,557 +950,17 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
 
       {/* CREATE VIEW */}
       {viewState === 'create' && (
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
-            <div>
-              <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#0f172a' }}>
-                New Travel Request
-              </h2>
-              <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#64748b' }}>
-                Complete all mandatory fields (*) to submit your travel requisition.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setViewState('list')}
-              style={{
-                padding: '8px 14px',
-                borderRadius: '6px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#ffffff',
-                color: '#334155',
-                fontWeight: 600,
-                fontSize: '13px',
-                cursor: 'pointer'
-              }}
-            >
-              ← Back to Travel Requests
-            </button>
-          </div>
-
-          {formErrors.length > 0 && (
-            <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fca5a5', borderRadius: '8px', padding: '14px 18px', marginBottom: '18px', color: '#991b1b' }}>
-              <div style={{ fontWeight: 700, fontSize: '13px', marginBottom: '6px' }}>
-                Please resolve the following before submitting:
-              </div>
-              <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '12.5px' }}>
-                {formErrors.map((err, idx) => (
-                  <li key={idx}>{err}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <form
-            onSubmit={handleCreateSubmit}
-            style={{
-              backgroundColor: '#ffffff',
-              border: '1.5px solid #0f172a',
-              borderRadius: '12px',
-              padding: '24px',
-              boxShadow: '4px 4px 0px rgba(15, 23, 42, 0.08)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '24px'
-            }}
-          >
-            {/* Section 1: Employee & Keka Info */}
-            <div>
-              <h3 style={{ margin: '0 0 14px 0', fontSize: '15px', fontWeight: 700, color: '#1e3a8a', borderBottom: '1px solid #e2e8f0', paddingBottom: '8px' }}>
-                1. Employee & Organization Details
-              </h3>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Employee Name *
-                  </label>
-                  <input
-                    type="text"
-                    value={requestedBy}
-                    onChange={e => setRequestedBy(e.target.value)}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                    required
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Employee ID
-                  </label>
-                  <input
-                    type="text"
-                    value={employeeId}
-                    onChange={e => setEmployeeId(e.target.value)}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                    placeholder={kekaProfile ? '' : 'Auto-filled if available'}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Designation
-                  </label>
-                  <input
-                    type="text"
-                    value={designation}
-                    onChange={e => setDesignation(e.target.value)}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Department
-                  </label>
-                  <input
-                    type="text"
-                    value={department}
-                    onChange={e => setDepartment(e.target.value)}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Business Unit
-                  </label>
-                  <input
-                    type="text"
-                    value={businessUnit}
-                    onChange={e => setBusinessUnit(e.target.value)}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Reporting Manager
-                  </label>
-                  <input
-                    type="text"
-                    value={reportingManager}
-                    onChange={e => setReportingManager(e.target.value)}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Section 2: Project Allocation */}
-            <div>
-              <h3 style={{ margin: '0 0 14px 0', fontSize: '15px', fontWeight: 700, color: '#1e3a8a', borderBottom: '1px solid #e2e8f0', paddingBottom: '8px' }}>
-                2. Project Allocation
-              </h3>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Project / Account
-                  </label>
-                  <select
-                    value={projectName}
-                    onChange={e => handleProjectNameChange(e.target.value)}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                  >
-                    <option value="">-- Select Project / Account --</option>
-                    {projectGroups.map(name => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Project Code
-                  </label>
-                  {matchingProjectVariants.length > 1 ? (
-                    <select
-                      value={projectCode}
-                      onChange={e => handleProjectCodeChange(e.target.value)}
-                      className={styles.input}
-                      style={{ marginBottom: 0 }}
-                    >
-                      {matchingProjectVariants.map(v => (
-                        <option key={v.id} value={v.projectCode}>
-                          {v.projectCode} {v.subproject ? `- ${v.subproject}` : ''} {v.du ? `[${v.du}]` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type="text"
-                      value={projectCode}
-                      onChange={e => setProjectCode(e.target.value)}
-                      className={styles.input}
-                      style={{ marginBottom: 0 }}
-                    />
-                  )}
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Subproject
-                  </label>
-                  <input
-                    type="text"
-                    value={subproject}
-                    onChange={e => setSubproject(e.target.value)}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Delivery Unit (DU)
-                  </label>
-                  <input
-                    type="text"
-                    value={du}
-                    onChange={e => setDu(e.target.value)}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Section 3: Travel & Itinerary */}
-            <div>
-              <h3 style={{ margin: '0 0 14px 0', fontSize: '15px', fontWeight: 700, color: '#1e3a8a', borderBottom: '1px solid #e2e8f0', paddingBottom: '8px' }}>
-                3. Travel & Itinerary Details
-              </h3>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Type of Travel *
-                  </label>
-                  <select
-                    aria-label="Type of Travel"
-                    value={travelType}
-                    onChange={e => setTravelType(e.target.value)}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                    required
-                  >
-                    <option value="">-- Select Type of Travel --</option>
-                    {TRAVEL_TYPES.map(opt => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Trip Type *
-                  </label>
-                  <select
-                    aria-label="Trip Type"
-                    value={tripType}
-                    onChange={e => handleTripTypeChange(e.target.value as 'Domestic' | 'International')}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                    required
-                  >
-                    {TRIP_TYPES.map(opt => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Mode of Transport *
-                  </label>
-                  <select
-                    aria-label="Mode of Transport"
-                    value={modeOfTransport}
-                    onChange={e => handleModeChange(e.target.value)}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                  >
-                    {TRANSPORT_MODES.map(m => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Class / Category
-                  </label>
-                  <select
-                    aria-label="Class / Category"
-                    value={travelClass}
-                    onChange={e => setTravelClass(e.target.value)}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                  >
-                    {getTransportClasses(modeOfTransport).map(c => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Origin *
-                  </label>
-                  <LocationAutocomplete
-                    value={origin}
-                    onChange={setOrigin}
-                    placeholder="e.g., Trivandrum, Kerala"
-                    countrycodes={tripType === 'Domestic' ? 'in' : ''}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Destination *
-                  </label>
-                  <LocationAutocomplete
-                    value={destination}
-                    onChange={setDestination}
-                    placeholder={tripType === 'Domestic' ? 'e.g., Bangalore, Karnataka' : 'e.g., Frankfurt, Germany'}
-                    countrycodes={tripType === 'Domestic' ? 'in' : ''}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Departure Date *
-                  </label>
-                  <input
-                    aria-label="Departure Date"
-                    type="date"
-                    value={departureDate}
-                    min={getTodayLocalDateStr()}
-                    onChange={e => handleDepartureDateChange(e.target.value)}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Return Date *
-                  </label>
-                  <input
-                    aria-label="Return Date"
-                    type="date"
-                    value={returnDate}
-                    min={departureDate || getTodayLocalDateStr()}
-                    onChange={e => setReturnDate(e.target.value)}
-                    className={styles.input}
-                    style={{ marginBottom: 0 }}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div style={{ marginTop: '14px' }}>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                  Purpose of Travel *
-                </label>
-                <textarea
-                  aria-label="Purpose of Travel"
-                  value={purpose}
-                  onChange={e => setPurpose(e.target.value)}
-                  rows={3}
-                  placeholder="Describe the business purpose and justification for this trip..."
-                  className={styles.input}
-                  style={{ marginBottom: 0, resize: 'vertical' }}
-                  required
-                />
-              </div>
-            </div>
-
-            {/* Section 4: Arrangements, Conditional Total Cost & Attachments */}
-            <div>
-              <h3 style={{ margin: '0 0 14px 0', fontSize: '15px', fontWeight: 700, color: '#1e3a8a', borderBottom: '1px solid #e2e8f0', paddingBottom: '8px' }}>
-                4. Arrangements, Cost & Supporting Documents
-              </h3>
-
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', marginBottom: '16px' }}>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 600, color: '#334155', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={travelArrangedByCompany}
-                    onChange={e => setTravelArrangedByCompany(e.target.checked)}
-                  />
-                  Travel Arranged by Company
-                </label>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 600, color: '#334155', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={accommodationArrangedByCompany}
-                    onChange={e => setAccommodationArrangedByCompany(e.target.checked)}
-                  />
-                  Accommodation Arranged by Company
-                </label>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 600, color: '#334155', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={travelAdvanceRequired}
-                    onChange={e => {
-                      setTravelAdvanceRequired(e.target.checked);
-                      if (!e.target.checked) setAdvanceAmount('');
-                    }}
-                  />
-                  Travel Advance Required
-                </label>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
-                {travelAdvanceRequired && (
-                  <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                      Advance Amount ({tripType === 'International' ? forexExchange : 'INR'}) *
-                    </label>
-                    <input
-                      aria-label="Advance Amount"
-                      type="number"
-                      min="1"
-                      step="0.01"
-                      value={advanceAmount}
-                      onChange={e => setAdvanceAmount(e.target.value)}
-                      className={styles.input}
-                      style={{ marginBottom: 0 }}
-                      placeholder="Enter advance amount"
-                    />
-                  </div>
-                )}
-
-                {/* Total Cost & Forex shown ONLY when Trip Type is International */}
-                {tripType === 'International' && (
-                  <>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                        Total Cost ({forexExchange}) *
-                      </label>
-                      <input
-                        aria-label="Total Cost"
-                        type="number"
-                        min="1"
-                        step="0.01"
-                        value={totalCost}
-                        onChange={e => setTotalCost(e.target.value)}
-                        className={styles.input}
-                        style={{ marginBottom: 0 }}
-                        placeholder="Enter estimated total cost"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                        Forex Currency *
-                      </label>
-                      <select
-                        aria-label="Forex Currency"
-                        value={forexExchange}
-                        onChange={e => setForexExchange(e.target.value)}
-                        className={styles.input}
-                        style={{ marginBottom: 0 }}
-                      >
-                        {FOREX_CURRENCIES.map(c => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <div style={{ marginTop: '14px' }}>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
-                  Supporting Documents (Optional)
-                </label>
-                <input
-                  type="file"
-                  multiple
-                  accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                  onChange={e => {
-                    const files = e.target.files ? Array.prototype.slice.call(e.target.files) : [];
-                    if (files.length > 0) {
-                      setAttachedFiles(prev => [...prev, ...files]);
-                    }
-                  }}
-                />
-                {attachedFiles.length > 0 && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
-                    {attachedFiles.map((f, idx) => (
-                      <span
-                        key={`${f.name}-${idx}`}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                          backgroundColor: '#f1f5f9',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '6px',
-                          padding: '4px 10px',
-                          fontSize: '12px'
-                        }}
-                      >
-                        📎 {f.name}
-                        <button
-                          type="button"
-                          onClick={() => setAttachedFiles(prev => prev.filter((_, i) => i !== idx))}
-                          style={{ border: 'none', background: 'none', color: '#dc2626', cursor: 'pointer', fontWeight: 700 }}
-                        >
-                          ✕
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', borderTop: '1px solid #e2e8f0', paddingTop: '16px' }}>
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => setViewState('list')}
-                style={{
-                  padding: '10px 18px',
-                  borderRadius: '8px',
-                  border: '1px solid #cbd5e1',
-                  backgroundColor: '#f8fafc',
-                  color: '#334155',
-                  fontWeight: 600,
-                  cursor: 'pointer'
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className={styles.button}
-              >
-                {isSubmitting ? 'Submitting...' : 'Submit Travel Request'}
-              </button>
-            </div>
-          </form>
-        </div>
+        <TravelRequestForm
+          mode="self"
+          user={user}
+          context={context}
+          onCancel={() => setViewState('list')}
+          onCreated={() => {
+            setViewState('list');
+            loadRequests().catch(console.error);
+          }}
+          onNotify={addToast}
+        />
       )}
 
       {/* DETAIL VIEW */}
@@ -1855,7 +984,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                 cursor: 'pointer'
               }}
             >
-              ← Back to Travel Requests
+              Ã¢â€ Â Back to Travel Requests
             </button>
 
             {selectedTravel && (
@@ -1950,7 +1079,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
 
                     {!isTravelApprovedForExpense(selectedTravel.status) && !isTravelTerminalStatus(selectedTravel.status) && (
                       <div style={{ fontSize: '12px', color: '#64748b', backgroundColor: '#f8fafc', border: '1px dashed #cbd5e1', padding: '6px 12px', borderRadius: '6px' }}>
-                        🔒 Expense creation unlocks once status reaches <strong>Approved</strong>
+                        Ã°Å¸â€â€™ Expense creation unlocks once status reaches <strong>Approved</strong>
                       </div>
                     )}
                   </div>
@@ -1991,13 +1120,13 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                     <div>
                       <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Trip Type & Mode</div>
                       <div style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a', marginTop: '2px' }}>
-                        {selectedTravel.tripType} • {selectedTravel.modeOfTransport} ({selectedTravel.travelClass || 'Economy'})
+                        {selectedTravel.tripType} Ã¢â‚¬Â¢ {selectedTravel.modeOfTransport} ({selectedTravel.travelClass || 'Economy'})
                       </div>
                     </div>
                     <div>
                       <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Route</div>
                       <div style={{ fontSize: '14px', fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
-                        {selectedTravel.origin ? `${selectedTravel.origin} → ${selectedTravel.destination}` : selectedTravel.destination}
+                        {selectedTravel.origin ? `${selectedTravel.origin} Ã¢â€ â€™ ${selectedTravel.destination}` : selectedTravel.destination}
                       </div>
                     </div>
                     <div>
@@ -2012,7 +1141,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                         {selectedTravel.department || 'N/A'}
                       </div>
                       <div style={{ fontSize: '12px', color: '#64748b' }}>
-                        DU: {selectedTravel.du || 'N/A'} • BU: {selectedTravel.businessUnit || 'N/A'}
+                        DU: {selectedTravel.du || 'N/A'} Ã¢â‚¬Â¢ BU: {selectedTravel.businessUnit || 'N/A'}
                       </div>
                     </div>
                     <div>
@@ -2022,7 +1151,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                       </div>
                       <div style={{ fontSize: '12px', color: '#64748b' }}>
                         Code: {selectedTravel.projectCode || 'N/A'}
-                        {selectedTravel.subproject ? ` • ${selectedTravel.subproject}` : ''}
+                        {selectedTravel.subproject ? ` Ã¢â‚¬Â¢ ${selectedTravel.subproject}` : ''}
                       </div>
                     </div>
                     <div>
@@ -2112,7 +1241,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                               textDecoration: 'none'
                             }}
                           >
-                            📄 {att.FileName}
+                            Ã°Å¸â€œâ€ž {att.FileName}
                           </a>
                         ))}
                       </div>
@@ -2125,7 +1254,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0', padding: '18px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
                   <h4 style={{ margin: '0 0 14px 0', fontSize: '14px', fontWeight: 700, color: '#0f172a' }}>
-                    🕒 Status Timeline
+                    Ã°Å¸â€¢â€™ Status Timeline
                   </h4>
                   <div style={{ position: 'relative', paddingLeft: '22px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
                     <div
@@ -2163,7 +1292,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                               fontWeight: 800
                             }}
                           >
-                            {isCancelledOrRejected ? '✕' : isLast ? '•' : '✓'}
+                            {isCancelledOrRejected ? 'Ã¢Å“â€¢' : isLast ? 'Ã¢â‚¬Â¢' : 'Ã¢Å“â€œ'}
                           </div>
                           <div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -2187,7 +1316,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                             </div>
                             <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '2px' }}>
                               By <strong>{tx.author || 'System'}</strong>
-                              {tx.created ? ` • ${tx.created}` : ''}
+                              {tx.created ? ` Ã¢â‚¬Â¢ ${tx.created}` : ''}
                             </div>
                             {tx.comments && (
                               <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '3px', fontStyle: 'italic' }}>
@@ -2203,7 +1332,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
 
                 <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0', padding: '18px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
                   <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: 700, color: '#0f172a' }}>
-                    💬 Coordination Comments
+                    Ã°Å¸â€™Â¬ Coordination Comments
                   </h4>
                   <div style={{ maxHeight: '220px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '12px' }}>
                     {conversations.length === 0 ? (

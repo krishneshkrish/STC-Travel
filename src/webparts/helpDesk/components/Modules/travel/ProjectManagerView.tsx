@@ -6,6 +6,7 @@ import { TRAVEL_STATUS } from '../../../constants/travelStatuses';
 import { ITravelRequestExt } from '../../../types/travel';
 import { getStatusPillClass } from './ReportingManagerQueue';
 import { TravelCreateModal } from './TravelCreateModal';
+import { TravelRequestForm } from './TravelRequestForm';
 import styles from './travel.module.scss';
 
 export interface IProjectManagerViewProps {
@@ -25,7 +26,7 @@ export const ProjectManagerView: React.FC<IProjectManagerViewProps> = ({
   onSelectRequest,
   onCreated
 }) => {
-  const [modalMode, setModalMode] = React.useState<'self' | 'group' | null>(null);
+  const [createMode, setCreateMode] = React.useState<'self' | 'group' | null>(null);
   const [searchQuery, setSearchQuery] = React.useState<string>('');
   const [statusFilter, setStatusFilter] = React.useState<string>('All');
 
@@ -43,6 +44,27 @@ export const ProjectManagerView: React.FC<IProjectManagerViewProps> = ({
     });
   }, [requests, searchQuery, statusFilter]);
 
+  if (createMode === 'self') {
+    return (
+      <TravelRequestForm
+        mode="self"
+        user={user}
+        context={context}
+        onCancel={() => setCreateMode(null)}
+        onCreated={() => {
+          setCreateMode(null);
+          onCreated();
+        }}
+      />
+    );
+  }
+
+  const rmCount = requests.filter((r) => r.status === TRAVEL_STATUS.PendingReportingManager).length;
+  const hrCount = requests.filter((r) => r.status === TRAVEL_STATUS.PendingHRReview).length;
+  const finCount = requests.filter((r) => r.status === TRAVEL_STATUS.PendingFinanceReview).length;
+  const paCount = requests.filter((r) => r.status === TRAVEL_STATUS.PendingPurchaseAdmin).length;
+  const approvedCount = requests.filter((r) => r.status === TRAVEL_STATUS.Approved).length;
+
   return (
     <div>
       <div className={styles.pageHeader}>
@@ -58,19 +80,49 @@ export const ProjectManagerView: React.FC<IProjectManagerViewProps> = ({
               type="button"
               className={styles.btnPrimary}
               style={{ backgroundColor: '#4f46e5' }}
-              onClick={() => setModalMode('group')}
+              onClick={() => setCreateMode('group')}
             >
               + Group Travel Request
             </button>
             <button
               type="button"
               className={styles.btnPrimary}
-              onClick={() => setModalMode('self')}
+              onClick={() => setCreateMode('self')}
             >
               + New Travel Request
             </button>
           </div>
         )}
+      </div>
+
+      <div className={styles.statsGrid}>
+        <div className={styles.statCard}>
+          <div className={styles.statLabel} style={{ color: '#64748b' }}>Total Travel</div>
+          <div className={styles.statValue} style={{ color: '#0f172a' }}>{requests.length}</div>
+        </div>
+        <div className={styles.statCard}>
+          <div className={styles.statLabel} style={{ color: '#d97706' }}>Pending Rep. Manager</div>
+          <div className={styles.statValue} style={{ color: '#d97706' }}>{rmCount}</div>
+        </div>
+        <div className={styles.statCard}>
+          <div className={styles.statLabel} style={{ color: '#0284c7' }}>Pending HR Review</div>
+          <div className={styles.statValue} style={{ color: '#0284c7' }}>{hrCount}</div>
+        </div>
+        <div className={styles.statCard}>
+          <div className={styles.statLabel} style={{ color: '#4f46e5' }}>Pending Finance</div>
+          <div className={styles.statValue} style={{ color: '#4f46e5' }}>{finCount}</div>
+        </div>
+        <div className={styles.statCard}>
+          <div className={styles.statLabel} style={{ color: '#9333ea' }}>Pending Purchase Admin</div>
+          <div className={styles.statValue} style={{ color: '#9333ea' }}>{paCount}</div>
+        </div>
+        <div
+          className={styles.statCard}
+          style={{ backgroundColor: '#f0fdf4', border: '1.5px solid #86efac' }}
+        >
+          <div className={styles.statLabel} style={{ color: '#166534' }}>Approved ✨</div>
+          <div className={styles.statValue} style={{ color: '#15803d' }}>{approvedCount}</div>
+        </div>
       </div>
 
       <div className={styles.filterBar}>
@@ -185,14 +237,14 @@ export const ProjectManagerView: React.FC<IProjectManagerViewProps> = ({
         )}
       </div>
 
-      {modalMode && (
+      {createMode === 'group' && (
         <TravelCreateModal
-          mode={modalMode}
+          mode="group"
           user={user}
           context={context}
-          onClose={() => setModalMode(null)}
+          onClose={() => setCreateMode(null)}
           onCreated={() => {
-            setModalMode(null);
+            setCreateMode(null);
             onCreated();
           }}
         />

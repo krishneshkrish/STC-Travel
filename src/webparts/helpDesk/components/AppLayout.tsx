@@ -223,9 +223,8 @@ export const AppLayout: React.FC<IAppLayoutProps> = ({ user, activeTab, onTabCha
   const getNavItems = (): string[] => {
     const items = ['Dashboard', 'Tickets / IT Support'];
 
-    // Travel Requests & End User My Travel Requests entry point are applicable for every role
+    // Travel Requests entry point is applicable for every role
     items.push('Travel Requests');
-    items.push('My Travel Requests');
     items.push('Expense Claims');
 
     if (

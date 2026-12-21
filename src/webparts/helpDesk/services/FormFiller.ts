@@ -125,7 +125,7 @@ export const isTravelStatusMdApproved = (status?: string): boolean => {
   if (!lower || lower.indexOf('reject') !== -1 || lower.indexOf('cancel') !== -1) {
     return false;
   }
-  return lower === 'md approved' || lower.indexOf('md') !== -1;
+  return lower === 'approved' || lower === 'md approved' || lower.indexOf('md') !== -1;
 };
 
 const readStringProp = (travel: ITravelRequest, key: keyof ITravelRequest | null): string => {

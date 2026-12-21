@@ -102,7 +102,7 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
   const isOwnRequest = isOwnTravelRequest(travel, user);
   const isTerminal = isRejectedOrCancelledStatus(travel.status);
   const isAdminApproved =
-    (travel.status || '').trim().toLowerCase() === TravelWorkflowStatus.AdminApproved.toLowerCase();
+    (travel.status || '').trim().toLowerCase() === TravelWorkflowStatus.PendingMDApproval.toLowerCase();
   const isFinalApproved = isTravelApprovedForExpense(travel.status);
 
   // Travel Desk can cancel when status is Approved; for own requests, also throughout the workflow before expense creation
@@ -605,7 +605,7 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
               {!isAdminApproved && !canShowCancelButton && (
                 <span style={{ fontSize: '12.5px', color: '#64748b' }}>
                   Read-only monitoring view. &ldquo;Set status to MD Approval&rdquo; unlocks at{' '}
-                  <strong>Admin Approved</strong>; &ldquo;Cancel Request&rdquo; unlocks at{' '}
+                  <strong>Pending MD Approval</strong>; &ldquo;Cancel Request&rdquo; unlocks at{' '}
                   <strong>Approved</strong> (if no expense claim exists).
                 </span>
               )}

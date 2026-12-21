@@ -8,6 +8,7 @@ import { ProjectManagerTravelModule } from './travel/projectManager/ProjectManag
 import { HRTravelModule } from './travel/hr/HRTravelModule';
 import { FinanceTravelModule } from './travel/finance/FinanceTravelModule';
 import { TravelDeskTravelModule } from './travel/travelDesk/TravelDeskTravelModule';
+import { PurchaseAdminTravelModule } from './travel/purchaseAdmin/PurchaseAdminTravelModule';
 
 export {
   EndUserTravelModule,
@@ -43,6 +44,10 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
 
   if (user.role === UserRole.TravelPerson) {
     return <TravelDeskTravelModule user={user} context={context} onNavigate={onNavigate} />;
+  }
+
+  if (user.role === UserRole.PurchaseAdmin) {
+    return <PurchaseAdminTravelModule user={user} context={context} />;
   }
 
   return <EndUserTravelModule user={user} context={context} onNavigate={onNavigate} />;

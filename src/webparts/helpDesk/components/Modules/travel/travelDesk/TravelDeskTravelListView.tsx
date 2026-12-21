@@ -219,7 +219,7 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
       pa: requests.filter(r => norm(r.status).indexOf('pending purchase admin') !== -1).length,
       adminApproved: requests.filter(r => {
         const s = norm(r.status);
-        return s === 'admin approved' || s === 'admin_approved';
+        return s === 'pending md approval';
       }).length,
       ok: requests.filter(r => isTravelApprovedForExpense(r.status)).length
     };
@@ -233,7 +233,7 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
       .filter(r => {
         if (scopeFilter === 'actionable') {
           const rs = (r.status || '').trim().toLowerCase();
-          if (rs !== 'admin approved' && rs !== 'admin_approved') return false;
+          if (rs !== 'pending md approval') return false;
         } else if (scopeFilter === 'onbehalf') {
           if ((r.raisedMode || '').trim().toLowerCase() !== 'onbehalf') return false;
         } else if (scopeFilter === 'mine') {
@@ -250,6 +250,8 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
             if (rs.indexOf('pending finance') === -1 && rs !== 'finance approved') return false;
           } else if (sf === 'pending purchase admin') {
             if (rs.indexOf('pending purchase admin') === -1) return false;
+          } else if (sf === 'pending md approval') {
+            if (rs !== 'pending md approval') return false;
           } else if (sf === 'admin approved') {
             if (rs !== 'admin approved' && rs !== 'admin_approved') return false;
           } else if (sf === 'approved') {
@@ -768,14 +770,14 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
           '#9333ea'
         )}
         {renderStatCard(
-          'Admin Approved',
+          'Pending MD Approval',
           counts.adminApproved,
           'Ready for MD Approval',
           '#c2410c',
-          statusFilter === TravelWorkflowStatus.AdminApproved,
+          statusFilter === TravelWorkflowStatus.PendingMDApproval,
           () => {
             setScopeFilter('all');
-            setStatusFilter(TravelWorkflowStatus.AdminApproved);
+            setStatusFilter(TravelWorkflowStatus.PendingMDApproval);
           },
           '#c2410c'
         )}
@@ -833,7 +835,8 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
           <option value={TravelWorkflowStatus.PendingHRReview}>Pending HR Review</option>
           <option value={TravelWorkflowStatus.PendingFinanceReview}>Pending Finance Review</option>
           <option value={TravelWorkflowStatus.PendingPurchaseAdmin}>Pending Purchase Admin</option>
-          <option value={TravelWorkflowStatus.AdminApproved}>Admin Approved (MD Action)</option>
+          <option value={TravelWorkflowStatus.AdminApproved}>Admin Approved</option>
+          <option value={TravelWorkflowStatus.PendingMDApproval}>Pending MD Approval (MD Action)</option>
           <option value={TravelWorkflowStatus.Approved}>Approved</option>
           <option value={TravelWorkflowStatus.Rejected}>Rejected</option>
           <option value={TravelWorkflowStatus.Cancelled}>Cancelled</option>
@@ -904,7 +907,7 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
                 const isOnBehalf = (r.raisedMode || '').trim().toLowerCase() === 'onbehalf';
                 const isOwn = isOwnTravelRequest(r, user);
                 const canMdApprove =
-                  (r.status || '').trim().toLowerCase() === TravelWorkflowStatus.AdminApproved.toLowerCase();
+                  (r.status || '').trim().toLowerCase() === TravelWorkflowStatus.PendingMDApproval.toLowerCase();
                 const hasLinkedExpense = expenseClaims.some(c => doesExpenseClaimMatchTravel(c, r));
                 const canAddExpense = isOwn && isTravelApprovedForExpense(r.status);
 

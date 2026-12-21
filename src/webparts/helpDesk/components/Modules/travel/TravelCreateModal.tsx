@@ -84,6 +84,17 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
   const [advanceRequired, setAdvanceRequired] = React.useState<boolean>(false);
   const [advanceAmount, setAdvanceAmount] = React.useState<string>('');
 
+  const cleanProfileValue = (v?: string): string => {
+    const t = (v || '').trim();
+    const l = t.toLowerCase();
+    return l === 'not available' || l === 'n/a' || l === 'none' || l === '-' ? '' : t;
+  };
+
+  const cleanDuFromProfile = (v?: string): string => {
+    const cleaned = cleanProfileValue(v);
+    return cleaned.toLowerCase() === 'others' ? '' : cleaned;
+  };
+
   React.useEffect(() => {
     let cancelled = false;
     setProfileLoading(true);
@@ -94,16 +105,11 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
       .then((profile) => {
         if (cancelled) return;
         const cols = mapProfileToTravelColumns(profile);
-        const cleanVal = (v?: string): string => {
-          const t = (v || '').trim();
-          const l = t.toLowerCase();
-          return l === 'not available' || l === 'n/a' || l === 'none' || l === '-' ? '' : t;
-        };
-        const nextReq = cleanVal(cols.requestedBy) || user.displayName || user.email;
-        const nextDept = cleanVal(cols.department) || cleanVal(user.department);
-        const nextDu = cleanVal(cols.du);
-        const nextBu = cleanVal(cols.businessUnit);
-        const nextRm = cleanVal(cols.reportingManager);
+        const nextReq = cleanProfileValue(cols.requestedBy) || user.displayName || user.email;
+        const nextDept = cleanProfileValue(cols.department) || cleanProfileValue(user.department);
+        const nextDu = cleanDuFromProfile(cols.du);
+        const nextBu = cleanProfileValue(cols.businessUnit);
+        const nextRm = cleanProfileValue(cols.reportingManager);
         setProfileSource(profile.source);
         setRequestedBy(nextReq);
         setDepartment(nextDept);
@@ -150,10 +156,16 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
     };
   }, [context]);
 
+  const getProjectAccount = (p: IProjectData): string =>
+    (p.account || p.projectName || '').trim();
+
+  const getProjectSubproject = (p: IProjectData): string =>
+    (p.subproject || p.projectName || '').trim();
+
   const projectNameOptions = React.useMemo(() => {
     const names: string[] = [];
     projects.forEach((p) => {
-      const n = (p.projectName || '').trim();
+      const n = getProjectAccount(p);
       if (n && names.indexOf(n) === -1) names.push(n);
     });
     return names.sort();
@@ -162,7 +174,7 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
   const projectCodeOptions = React.useMemo(() => {
     const codes: string[] = [];
     projects.forEach((p) => {
-      if (projectName && (p.projectName || '').trim() !== projectName) return;
+      if (projectName && getProjectAccount(p) !== projectName) return;
       const c = (p.projectCode || '').trim();
       if (c && codes.indexOf(c) === -1) codes.push(c);
     });
@@ -172,25 +184,69 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
   const subprojectOptions = React.useMemo(() => {
     const subs: string[] = [];
     projects.forEach((p) => {
-      if (projectName && (p.projectName || '').trim() !== projectName) return;
+      if (projectName && getProjectAccount(p) !== projectName) return;
       if (projectCode && (p.projectCode || '').trim() !== projectCode) return;
-      const s = (p.subproject || '').trim();
+      const s = getProjectSubproject(p);
       if (s && subs.indexOf(s) === -1) subs.push(s);
     });
     return subs.sort();
   }, [projects, projectName, projectCode]);
 
+  const projectDu = React.useMemo(() => {
+    if (!projectName && !projectCode && !subproject) return '';
+    const byName = projectName
+      ? projects.filter((p) => getProjectAccount(p) === projectName)
+      : projects;
+    const byCode = projectCode
+      ? byName.filter((p) => (p.projectCode || '').trim() === projectCode)
+      : byName;
+    const bySub = subproject
+      ? byCode.filter((p) => getProjectSubproject(p) === subproject)
+      : byCode;
+    const candidates = bySub.length > 0 ? bySub : byCode.length > 0 ? byCode : byName;
+    for (let i = 0; i < candidates.length; i++) {
+      const val = cleanProfileValue(candidates[i].du);
+      if (val) return val;
+    }
+    return '';
+  }, [projects, projectName, projectCode, subproject]);
+
+  React.useEffect(() => {
+    if (profileLoading || lockedFields.du) return;
+    setDu(projectDu);
+  }, [profileLoading, lockedFields.du, projectDu]);
+
   const handleProjectNameChange = (nextName: string): void => {
     setProjectName(nextName);
+    const matchingRows = projects.filter((p) => getProjectAccount(p) === nextName);
     const matchingCodes: string[] = [];
-    projects.forEach((p) => {
-      if ((p.projectName || '').trim() === nextName) {
-        const c = (p.projectCode || '').trim();
-        if (c && matchingCodes.indexOf(c) === -1) matchingCodes.push(c);
-      }
+    matchingRows.forEach((p) => {
+      const c = (p.projectCode || '').trim();
+      if (c && matchingCodes.indexOf(c) === -1) matchingCodes.push(c);
     });
-    setProjectCode(matchingCodes.length === 1 ? matchingCodes[0] : '');
-    setSubproject('');
+    if (matchingCodes.length === 1) {
+      const singleCode = matchingCodes[0];
+      setProjectCode(singleCode);
+      const match = matchingRows.find((p) => (p.projectCode || '').trim() === singleCode);
+      setSubproject(match ? getProjectSubproject(match) : '');
+    } else {
+      setProjectCode('');
+      setSubproject('');
+    }
+  };
+
+  const handleProjectCodeChange = (nextCode: string): void => {
+    setProjectCode(nextCode);
+    if (!nextCode) {
+      setSubproject('');
+      return;
+    }
+    const matchingRows = projects.filter(
+      (p) =>
+        (!projectName || getProjectAccount(p) === projectName) &&
+        (p.projectCode || '').trim() === nextCode
+    );
+    setSubproject(matchingRows.length > 0 ? getProjectSubproject(matchingRows[0]) : '');
   };
 
   React.useEffect(() => {
@@ -439,31 +495,24 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
           <div className={styles.formGrid2} style={{ marginBottom: 0, marginTop: '10px' }}>
             <div>
               <label className={styles.formLabel}>DU (Delivery Unit) *</label>
-              {lockedFields.du && !profileLoading ? (
-                <input
-                  className={styles.formControl}
-                  style={{
-                    backgroundColor: '#f1f5f9',
-                    ...(!du.trim() ? { borderColor: '#dc2626' } : {})
-                  }}
-                  value={du}
-                  readOnly
-                  required
-                />
-              ) : (
-                <select
-                  className={styles.formControl}
-                  style={!du.trim() ? { borderColor: '#dc2626' } : undefined}
-                  value={du}
-                  onChange={(e) => setDu(e.target.value)}
-                  required
-                >
-                  <option value="">-- Select DU --</option>
-                  <option value="DU-1">DU-1</option>
-                  <option value="DU-2">DU-2</option>
-                  <option value="DU-3">DU-3</option>
-                </select>
-              )}
+              <input
+                className={styles.formControl}
+                style={{
+                  ...(lockedFields.du || projectDu ? { backgroundColor: '#f1f5f9' } : {}),
+                  ...(!du.trim() ? { borderColor: '#dc2626' } : {})
+                }}
+                placeholder={
+                  profileLoading
+                    ? 'Fetching...'
+                    : !projectName
+                    ? 'Select a project to populate DU'
+                    : 'Not available'
+                }
+                value={du}
+                onChange={(e) => setDu(e.target.value)}
+                readOnly={!profileLoading && (lockedFields.du || Boolean(projectDu))}
+                required
+              />
             </div>
             <div>
               <label className={styles.formLabel}>Business Unit *</label>
@@ -615,10 +664,7 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
               <select
                 className={styles.formControl}
                 value={projectCode}
-                onChange={(e) => {
-                  setProjectCode(e.target.value);
-                  setSubproject('');
-                }}
+                onChange={(e) => handleProjectCodeChange(e.target.value)}
                 required
               >
                 <option value="">Select Project Code</option>
@@ -640,21 +686,29 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
           </div>
           <div>
             <label className={styles.formLabel}>Subproject</label>
-            {projects.length > 0 ? (
+            {projects.length > 0 && subprojectOptions.length > 1 ? (
               <select
                 className={styles.formControl}
                 value={subproject}
                 onChange={(e) => setSubproject(e.target.value)}
               >
-                <option value="">
-                  {subprojectOptions.length === 0 ? 'None' : 'Select Subproject'}
-                </option>
+                <option value="">Select Subproject</option>
                 {subprojectOptions.map((sub) => (
                   <option key={sub} value={sub}>
                     {sub}
                   </option>
                 ))}
               </select>
+            ) : projects.length > 0 ? (
+              <input
+                className={styles.formControl}
+                style={subproject ? { backgroundColor: '#f1f5f9' } : undefined}
+                placeholder={
+                  projectCode ? 'Not available' : 'Auto-filled from Project Code'
+                }
+                value={subproject}
+                readOnly
+              />
             ) : (
               <input
                 className={styles.formControl}

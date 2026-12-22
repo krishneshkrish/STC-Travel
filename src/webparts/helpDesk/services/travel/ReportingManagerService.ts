@@ -280,16 +280,42 @@ export class ReportingManagerService {
       }
 
       const itemUrl = `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/items(${numericId})`;
-      await this.context.spHttpClient.post(itemUrl, SPHttpClient.configurations.v1, {
-        headers: {
-          Accept: 'application/json;odata=nometadata',
-          'Content-type': 'application/json;odata=nometadata',
-          'IF-MATCH': '*',
-          'X-HTTP-Method': 'MERGE',
-          ...(digest ? { 'X-RequestDigest': digest } : {})
-        },
+      const headers = {
+        Accept: 'application/json;odata=nometadata',
+        'Content-type': 'application/json;odata=nometadata',
+        'IF-MATCH': '*',
+        'X-HTTP-Method': 'MERGE',
+        ...(digest ? { 'X-RequestDigest': digest } : {})
+      };
+
+      const res = await this.context.spHttpClient.post(itemUrl, SPHttpClient.configurations.v1, {
+        headers,
         body: JSON.stringify(extendedBody)
       });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => res.statusText);
+        console.warn(
+          `[ReportingManagerService] Batch extended MERGE failed (${res.status}), retrying per column:`,
+          errText
+        );
+        const keys = Object.keys(extendedBody);
+        for (let i = 0; i < keys.length; i++) {
+          const k = keys[i];
+          try {
+            const singleRes = await this.context.spHttpClient.post(itemUrl, SPHttpClient.configurations.v1, {
+              headers,
+              body: JSON.stringify({ [k]: extendedBody[k] })
+            });
+            if (!singleRes.ok) {
+              const singleErr = await singleRes.text().catch(() => singleRes.statusText);
+              console.warn(`[ReportingManagerService] Column '${k}' failed to save (${singleRes.status}):`, singleErr);
+            }
+          } catch (colErr) {
+            console.warn(`[ReportingManagerService] Column '${k}' request error:`, colErr);
+          }
+        }
+      }
     } catch (err) {
       console.warn('[ReportingManagerService] Extended SharePoint columns write skipped:', err);
     }

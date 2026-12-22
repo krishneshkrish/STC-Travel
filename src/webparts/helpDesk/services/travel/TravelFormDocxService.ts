@@ -381,23 +381,29 @@ export class TravelFormDocxService {
   }
 
   /**
-   * Read-only lookup for missing employeeCode / designation via EmployeeDirectoryService (Keka/Graph).
+   * Read-only lookup for employeeCode / designation / company (businessUnit)
+   * via EmployeeDirectoryService (Keka primary -> Graph fallback).
    */
-  private async lookupDirectoryDetails(email?: string): Promise<{ employeeCode: string; designation: string }> {
-    if (!email) return { employeeCode: '', designation: '' };
+  private async lookupDirectoryDetails(email?: string): Promise<{
+    employeeCode: string;
+    designation: string;
+    company: string;
+  }> {
+    if (!email) return { employeeCode: '', designation: '', company: '' };
     try {
       const dir = EmployeeDirectoryService.fromContext(this.context);
       const profile = await dir.getEmployeeProfile(email);
       if (profile) {
         return {
           employeeCode: (profile.employeeId || '').trim(),
-          designation: (profile.designation || '').trim()
+          designation: (profile.designation || '').trim(),
+          company: (profile.businessUnit || '').trim()
         };
       }
     } catch {
       // Leave blank silently if directory lookup is unavailable
     }
-    return { employeeCode: '', designation: '' };
+    return { employeeCode: '', designation: '', company: '' };
   }
 
   /**
@@ -510,11 +516,17 @@ export class TravelFormDocxService {
       const t = rawTravellers[i];
       let empCode = !isGroup ? (mapped.employeeId || '').trim() : '';
       let desig = !isGroup ? (mapped.designation || '').trim() : '';
+      let company = '';
 
-      if ((!empCode || !desig) && t.email) {
+      if ((!empCode || !desig || !company) && t.email) {
         const dirInfo = await this.lookupDirectoryDetails(t.email);
         if (!empCode) empCode = dirInfo.employeeCode;
         if (!desig) desig = dirInfo.designation;
+        if (!company) company = dirInfo.company;
+      }
+
+      if (!company) {
+        company = (mapped.businessUnit || '').trim();
       }
 
       const otherTeamMembers = isGroup
@@ -549,7 +561,7 @@ export class TravelFormDocxService {
 
       const tourApprovalData: Record<string, any> = {
         refNo,
-        company: '',
+        company,
         division,
         name: t.name,
         designation: desig,
@@ -591,7 +603,7 @@ export class TravelFormDocxService {
       missingJustification.push('How the information obtained will impact the business objective/target');
 
       const missingTour: string[] = [];
-      missingTour.push('Company');
+      if (!company) missingTour.push('Company');
       if (!division) missingTour.push('Division');
       if (!t.name) missingTour.push('Name');
       if (!desig) missingTour.push('Designation');

@@ -36,7 +36,7 @@ export class GraphDirectoryProvider implements IDirectoryProvider {
       department: u.department || undefined,
       // DU and Business Unit are not standard Graph fields; never invent values
       du: undefined,
-      businessUnit: undefined,
+      businessUnit: u.companyName || undefined,
       designation: u.jobTitle || undefined,
       reportingManager
     };
@@ -67,7 +67,7 @@ export class GraphDirectoryProvider implements IDirectoryProvider {
         : `/users/${encodeURIComponent(targetEmail)}`;
       const userRes = await client
         .api(userEndpoint)
-        .select('id,displayName,mail,userPrincipalName,jobTitle,department,employeeId')
+        .select('id,displayName,mail,userPrincipalName,jobTitle,department,employeeId,companyName')
         .get();
 
       if (!userRes) return null;
@@ -127,7 +127,7 @@ export class GraphDirectoryProvider implements IDirectoryProvider {
         .api('/users')
         .header('ConsistencyLevel', 'eventual')
         .filter(`startswith(displayName,'${q}') or startswith(mail,'${q}')`)
-        .select('id,displayName,mail,userPrincipalName,jobTitle,department,employeeId')
+        .select('id,displayName,mail,userPrincipalName,jobTitle,department,employeeId,companyName')
         .top(15)
         .get();
 
@@ -145,7 +145,7 @@ export class GraphDirectoryProvider implements IDirectoryProvider {
       const client = await this.getClient();
       const res = await client
         .api('/me/directReports')
-        .select('id,displayName,mail,userPrincipalName,jobTitle,department,employeeId')
+        .select('id,displayName,mail,userPrincipalName,jobTitle,department,employeeId,companyName')
         .get();
 
       const items = (res && res.value) || [];

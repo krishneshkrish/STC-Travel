@@ -11,7 +11,10 @@ import { ExpenseSPService } from '../../../../services/ExpenseSPService';
 import { ExpenseService, IExpensePayload } from '../../../../services/ExpenseService';
 import { IUserInfo } from '../../../../services/AuthService';
 import { appendAuditEntry } from '../../../../services/AuditTrailHelper';
-import { TRAVEL_STATUS } from '../../../../constants/travelStatuses';
+import {
+  TRAVEL_STATUS,
+  getNextStatusAfterReportingManager
+} from '../../../../constants/travelStatuses';
 import {
   ITravelAttachment,
   ITravelConversationItem,
@@ -421,16 +424,12 @@ export class TravelDeskService {
       return true;
     }
 
-    // 3. Explicit VisibleInTravelDesk flag (BRD v1.1: visible after Reporting Manager approves)
-    if (req.visibleInTravelDesk === true) {
+    // 3. Explicit VisibleInTravelDesk flag OR already past Reporting Manager approval
+    if (req.visibleInTravelDesk === true || isPastReportingManagerStatus(req.status)) {
       return true;
     }
-    if (req.visibleInTravelDesk === false) {
-      return false;
-    }
 
-    // 4. VisibleInTravelDesk is null/undefined -> visible if already past Reporting Manager approval
-    return isPastReportingManagerStatus(req.status);
+    return false;
   }
 
   public async loadTravelDeskRequests(
@@ -577,21 +576,25 @@ export class TravelDeskService {
       requiredKeys.push('totalCostCol');
     }
 
-    this.assertSchemaForWrite(schema, requiredKeys, [TRAVEL_STATUS.PendingReportingManager]);
+    const effectiveTypeOfTravel = input.typeOfTravel || input.travelType || 'Business';
+    const initialStatus =
+      mode === 'OnBehalf'
+        ? getNextStatusAfterReportingManager(input.tripType, effectiveTypeOfTravel)
+        : TRAVEL_STATUS.PendingReportingManager;
+    const isVisibleImmediately = mode === 'OnBehalf';
 
-    const initialStatus = TRAVEL_STATUS.PendingReportingManager;
+    this.assertSchemaForWrite(schema, requiredKeys, [initialStatus]);
+
     const actorName = actor.displayName || actor.email || 'Travel Desk';
     const targetEmployee = (input.onBehalfEmployee || input.requestedBy || '').trim();
     const noteText = (input.onBehalfNote || '').trim();
 
     const actionText =
       mode === 'OnBehalf'
-        ? `Travel Desk (${actorName}) raised On-Behalf Travel Request for ${targetEmployee}${
+        ? `Reporting Manager step skipped: Travel Desk (${actorName}) raised On-Behalf Travel Request for ${targetEmployee}${
             noteText ? ` | Note: ${noteText}` : ''
           }`
-        : `Travel Desk (${actorName}) created Self Travel Request (${input.tripType || 'Domestic'} | ${
-            input.typeOfTravel || input.travelType || 'Business'
-          })`;
+        : `Travel Desk (${actorName}) created Self Travel Request (${input.tripType || 'Domestic'} | ${effectiveTypeOfTravel})`;
 
     const auditTrailJson = appendAuditEntry(null, {
       actorName,
@@ -618,10 +621,10 @@ export class TravelDeskService {
     }
 
     const extendedBody: { [key: string]: any } = {
-      [schema.colMap.visibleInTravelDeskCol!]: false,
+      [schema.colMap.visibleInTravelDeskCol!]: isVisibleImmediately,
       [schema.colMap.raisedModeCol!]: mode,
       [schema.colMap.auditTrailCol!]: auditTrailJson,
-      [schema.colMap.typeOfTravelCol!]: input.typeOfTravel || input.travelType || 'Business'
+      [schema.colMap.typeOfTravelCol!]: effectiveTypeOfTravel
     };
 
     if (mode === 'OnBehalf' && schema.colMap.onBehalfEmployeeCol) {
@@ -666,7 +669,7 @@ export class TravelDeskService {
       }),
       typeOfTravel: input.typeOfTravel || input.travelType,
       totalCost: isInternational ? input.totalCost : undefined,
-      visibleInTravelDesk: false,
+      visibleInTravelDesk: isVisibleImmediately,
       raisedMode: mode,
       onBehalfEmployee: mode === 'OnBehalf' ? targetEmployee : undefined,
       auditTrail: auditTrailJson

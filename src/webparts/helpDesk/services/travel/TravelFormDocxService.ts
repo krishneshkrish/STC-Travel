@@ -372,9 +372,9 @@ export class TravelFormDocxService {
       authorEmail: (rawItem.Author && rawItem.Author.EMail) || '',
       employeeId: extractText(pick([fieldMap.employeeId, 'EmployeeCode', 'EmployeeId'])),
       designation: extractText(pick(['Designation', 'JobTitle', 'designation'])),
-      raisedMode: extractText(pick(['RaisedMode', 'raisedMode'])),
-      onBehalfEmployee: extractText(pick(['OnBehalfEmployee', 'onBehalfEmployee'])),
-      groupEmployees: extractText(pick(['GroupEmployees', 'groupEmployees']))
+      raisedMode: extractText(pick(['RaisedMode', 'Raised_x0020_Mode', 'raisedMode'])),
+      onBehalfEmployee: extractText(pick(['OnBehalfEmployee', 'On_x0020_Behalf_x0020_Employee', 'onBehalfEmployee'])),
+      groupEmployees: extractText(pick(['GroupEmployees', 'Group_x0020_Employees', 'groupEmployees']))
     };
 
     return { mapped, raw: rawItem };

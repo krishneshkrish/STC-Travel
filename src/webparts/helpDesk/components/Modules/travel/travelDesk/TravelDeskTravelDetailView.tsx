@@ -19,6 +19,7 @@ import {
 } from '../services/TravelDeskService';
 import { TravelStatusTimeline } from '../components/TravelStatusTimeline';
 import { TravelAuditTrail } from '../components/TravelAuditTrail';
+import { GroupEmployeesDetail } from '../components/GroupEmployeesDetail';
 import { TravelFormsDownloadPanel } from './TravelFormsDownloadPanel';
 import styles from '../../../wireframe.module.scss';
 
@@ -432,6 +433,13 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
                 <div style={{ gridColumn: '1 / -1', minWidth: 0, overflowWrap: 'anywhere' }}>
                   Purpose: <span style={{ color: '#1e293b' }}>{travel.purpose || '—'}</span>
                 </div>
+
+                <GroupEmployeesDetail
+                  raisedMode={travel.raisedMode}
+                  onBehalfEmployee={travel.onBehalfEmployee}
+                  groupEmployees={travel.groupEmployees}
+                  style={{ gridColumn: '1 / -1', marginTop: '4px', paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}
+                />
 
                 {(hrDocNames.length > 0 || attachments.length > 0) && (
                   <div style={{ gridColumn: '1 / -1', minWidth: 0, overflowWrap: 'anywhere' }}>

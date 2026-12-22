@@ -44,9 +44,13 @@ const parsePreviewTravellers = (travel: ITravelRequest): Array<{ name: string; e
             .filter(x => Boolean(x.name));
         }
       } catch {
-        // fallback below
+        // fallback to delimiter split below
       }
     }
+    return trimmed
+      .split(/[;,\n]+/)
+      .map(name => ({ name: name.trim(), email: '' }))
+      .filter(x => Boolean(x.name));
   }
   return [];
 };

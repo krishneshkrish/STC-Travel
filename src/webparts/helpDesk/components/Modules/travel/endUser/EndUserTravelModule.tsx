@@ -14,6 +14,7 @@ import {
 import { LocationAutocomplete } from '../../LocationAutocomplete';
 import { TravelAuditTrail } from '../components/TravelAuditTrail';
 import { TravelStatusTimeline } from '../components/TravelStatusTimeline';
+import { GroupEmployeesDetail } from '../components/GroupEmployeesDetail';
 import styles from '../../../wireframe.module.scss';
 
 export interface ITravelModuleProps {
@@ -886,7 +887,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
   };
 
   return (
-    <div style={{ maxWidth: '1320px', margin: '0 auto' }}>
+    <div style={{ maxWidth: '1320px', width: '100%', boxSizing: 'border-box', margin: '0 auto', padding: '0 4px' }}>
       {/* Toast Notifications */}
       {toasts.length > 0 && (
         <div className={styles.toastContainer}>
@@ -1053,26 +1054,15 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
           )}
 
           {/* Filter Bar */}
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '10px',
-              border: '1px solid #e2e8f0',
-              padding: '14px 16px',
-              marginBottom: '18px',
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '12px',
-              alignItems: 'center'
-            }}
-          >
+          <div className={styles.travelFilterBar}>
             <input
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder="Search by Request #, Destination, Project, or Type..."
               style={{
-                flex: '1 1 260px',
+                flex: '1 1 240px',
+                minWidth: 0,
                 padding: '8px 12px',
                 borderRadius: '6px',
                 border: '1px solid #cbd5e1',
@@ -1084,6 +1074,8 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
               onChange={e => setStatusFilter(e.target.value)}
               aria-label="Filter by status"
               style={{
+                flex: '0 1 220px',
+                minWidth: 0,
                 padding: '8px 12px',
                 borderRadius: '6px',
                 border: '1px solid #cbd5e1',
@@ -1105,6 +1097,8 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
               onChange={e => setSortOrder(e.target.value as 'newest' | 'oldest')}
               aria-label="Sort requests"
               style={{
+                flex: '0 1 150px',
+                minWidth: 0,
                 padding: '8px 12px',
                 borderRadius: '6px',
                 border: '1px solid #cbd5e1',
@@ -1209,15 +1203,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
             </div>
           ) : (
             /* Wireframe 7-Column List Table */
-            <div
-              style={{
-                backgroundColor: '#ffffff',
-                borderRadius: '10px',
-                border: '1px solid #e2e8f0',
-                overflowX: 'auto',
-                boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)'
-              }}
-            >
+            <div className={styles.travelTableScroll}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left', minWidth: '860px' }}>
                 <thead>
                   <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
@@ -2103,6 +2089,13 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                         Purpose:{' '}
                         <span style={{ color: '#1e293b' }}>{selectedTravel.purpose || '—'}</span>
                       </div>
+
+                      <GroupEmployeesDetail
+                        raisedMode={selectedTravel.raisedMode}
+                        onBehalfEmployee={selectedTravel.onBehalfEmployee}
+                        groupEmployees={selectedTravel.groupEmployees}
+                        style={{ gridColumn: '1 / -1', marginTop: '4px', paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}
+                      />
                     </div>
                   </div>
 

@@ -7,6 +7,7 @@ import { ITravelRequestExt } from '../../../types/travel';
 import { ITravelTransactionItem } from './types/travelTypes';
 import { TravelStatusTimeline } from './components/TravelStatusTimeline';
 import { TravelAuditTrail } from './components/TravelAuditTrail';
+import { GroupEmployeesDetail } from './components/GroupEmployeesDetail';
 import { TravelRoleActionRegistry } from './TravelRoleActionRegistry';
 import styles from './travel.module.scss';
 
@@ -177,14 +178,16 @@ export const TravelDetailView: React.FC<ITravelDetailViewProps> = ({
                 <span style={{ color: '#64748b' }}>Purpose:</span> {request.purpose}
               </div>
 
-              {request.groupEmployees && request.groupEmployees.length > 0 && (
-                <div style={{ marginTop: '8px' }}>
-                  <span style={{ color: '#64748b' }}>Group Employees:</span>{' '}
-                  <strong>
-                    {request.groupEmployees.map((e) => `${e.name} (${e.email})`).join(', ')}
-                  </strong>
-                </div>
-              )}
+              <GroupEmployeesDetail
+                raisedMode={request.raisedMode}
+                onBehalfEmployee={request.onBehalfEmployee}
+                groupEmployees={
+                  request.groupEmployees && request.groupEmployees.length > 0
+                    ? JSON.stringify(request.groupEmployees)
+                    : undefined
+                }
+                style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}
+              />
 
               {request.hrDocuments && request.hrDocuments.length > 0 && (
                 <div style={{ marginTop: '8px' }}>

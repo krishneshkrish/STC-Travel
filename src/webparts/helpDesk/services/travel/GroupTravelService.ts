@@ -232,7 +232,11 @@ export class GroupTravelService {
     });
 
     const newId = String(
-      (createdItem && (createdItem.Id || createdItem.ID || createdItem.id)) ||
+      (createdItem &&
+        (createdItem.Id ||
+          createdItem.ID ||
+          createdItem.id ||
+          (createdItem.d && (createdItem.d.Id || createdItem.d.ID)))) ||
         `local-${Date.now()}`
     );
 
@@ -350,7 +354,11 @@ export class GroupTravelService {
     });
 
     const newId = String(
-      (createdItem && (createdItem.Id || createdItem.ID || createdItem.id)) ||
+      (createdItem &&
+        (createdItem.Id ||
+          createdItem.ID ||
+          createdItem.id ||
+          (createdItem.d && (createdItem.d.Id || createdItem.d.ID)))) ||
         `local-${Date.now()}`
     );
 
@@ -414,6 +422,32 @@ export class GroupTravelService {
     } as any);
   }
 
+  private async resolveGroupColumnInternalName(
+    siteUrl: string,
+    listTitle: string
+  ): Promise<string> {
+    try {
+      const fieldsUrl = `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/fields?$select=InternalName,Title,Hidden,ReadOnlyField`;
+      const res = await this.context.spHttpClient.get(fieldsUrl, SPHttpClient.configurations.v1);
+      if (res.ok) {
+        const data = await res.json();
+        const fields: any[] = data.value || (data.d && data.d.results) || [];
+        for (let i = 0; i < fields.length; i++) {
+          const f = fields[i];
+          if (!f || f.Hidden || f.ReadOnlyField) continue;
+          const intNorm = String(f.InternalName || '').toLowerCase().replace(/_x0020_/gi, '').replace(/[\s_]/g, '');
+          const titleNorm = String(f.Title || '').toLowerCase().replace(/_x0020_/gi, '').replace(/[\s_]/g, '');
+          if (intNorm === 'groupemployees' || titleNorm === 'groupemployees') {
+            return String(f.InternalName);
+          }
+        }
+      }
+    } catch {
+      // fall back to default internal name
+    }
+    return 'GroupEmployees';
+  }
+
   private async patchExtendedColumns(
     id: number,
     opts: {
@@ -426,56 +460,75 @@ export class GroupTravelService {
       auditTrailJson: string;
     }
   ): Promise<void> {
-    try {
-      const siteUrl = await this.spService.getTravelRequestSiteUrl();
-      const listTitle = await this.spService.getTravelRequestListTitle();
-      const digest = await this.spService.getRequestDigest(siteUrl);
+    const siteUrl = await this.spService.getTravelRequestSiteUrl();
+    const listTitle = await this.spService.getTravelRequestListTitle();
+    const digest = await this.spService.getRequestDigest(siteUrl);
 
-      const body: Record<string, any> = {
-        TypeOfTravel: opts.typeOfTravel,
-        VisibleInTravelDesk: opts.visibleInTravelDesk,
-        RaisedMode: opts.raisedMode,
-        AuditTrail: opts.auditTrailJson
-      };
-      if (opts.groupEmployees) {
-        body.GroupEmployees = JSON.stringify(opts.groupEmployees);
-      }
-      if (opts.tripType === 'International' && opts.totalCost !== undefined) {
-        body.TotalCost = Number(opts.totalCost);
-      }
+    const groupColName = opts.groupEmployees && opts.groupEmployees.length > 0
+      ? await this.resolveGroupColumnInternalName(siteUrl, listTitle)
+      : 'GroupEmployees';
 
-      const itemUrl = `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/items(${id})`;
-      const headers = {
-        Accept: 'application/json;odata=nometadata',
-        'Content-type': 'application/json;odata=nometadata',
-        'IF-MATCH': '*',
-        'X-HTTP-Method': 'MERGE',
-        ...(digest ? { 'X-RequestDigest': digest } : {})
-      };
+    const body: Record<string, any> = {
+      TypeOfTravel: opts.typeOfTravel,
+      VisibleInTravelDesk: opts.visibleInTravelDesk,
+      RaisedMode: opts.raisedMode,
+      AuditTrail: opts.auditTrailJson
+    };
+    if (opts.groupEmployees && opts.groupEmployees.length > 0) {
+      body[groupColName] = JSON.stringify(opts.groupEmployees);
+    }
+    if (opts.tripType === 'International' && opts.totalCost !== undefined) {
+      body.TotalCost = Number(opts.totalCost);
+    }
 
-      const res = await this.context.spHttpClient.post(itemUrl, SPHttpClient.configurations.v1, {
-        headers,
-        body: JSON.stringify(body)
-      });
+    const itemUrl = `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/items(${id})`;
+    const headers = {
+      Accept: 'application/json;odata=nometadata',
+      'Content-type': 'application/json;odata=nometadata',
+      'IF-MATCH': '*',
+      'X-HTTP-Method': 'MERGE',
+      ...(digest ? { 'X-RequestDigest': digest } : {})
+    };
 
-      // If any unprovisioned column caused 400 Bad Request, retry each column individually
-      // so provisioned columns like TypeOfTravel still persist in SharePoint.
-      if (!res.ok) {
-        const keys = Object.keys(body);
-        for (let i = 0; i < keys.length; i++) {
-          const k = keys[i];
-          try {
-            await this.context.spHttpClient.post(itemUrl, SPHttpClient.configurations.v1, {
-              headers,
-              body: JSON.stringify({ [k]: body[k] })
-            });
-          } catch {
-            // Skip unprovisioned column
+    const res = await this.context.spHttpClient.post(itemUrl, SPHttpClient.configurations.v1, {
+      headers,
+      body: JSON.stringify(body)
+    });
+
+    if (res.ok) {
+      return;
+    }
+
+    const batchErr = await res.text().catch(() => '');
+    console.warn(`[GroupTravelService] Batch MERGE failed (${res.status}), retrying per column:`, batchErr);
+
+    // Retry each column individually so provisioned columns still persist in SharePoint.
+    let groupEmployeesError: string | null = null;
+    const keys = Object.keys(body);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      try {
+        const singleRes = await this.context.spHttpClient.post(itemUrl, SPHttpClient.configurations.v1, {
+          headers,
+          body: JSON.stringify({ [k]: body[k] })
+        });
+        if (!singleRes.ok) {
+          const singleErr = await singleRes.text().catch(() => singleRes.statusText);
+          console.warn(`[GroupTravelService] Column '${k}' failed to save (${singleRes.status}):`, singleErr);
+          if (k === groupColName) {
+            groupEmployeesError = `Failed to save group members to SharePoint column '${groupColName}' (${singleRes.status}). Ensure '${groupColName}' exists on '${listTitle}' as Multiple lines of text (Plain text).`;
           }
         }
+      } catch (colErr) {
+        console.warn(`[GroupTravelService] Column '${k}' request error:`, colErr);
+        if (k === groupColName) {
+          groupEmployeesError = `Failed to save group members to SharePoint column '${groupColName}'.`;
+        }
       }
-    } catch (err) {
-      console.warn('[GroupTravelService] Extended columns patch skipped (using local cache):', err);
+    }
+
+    if (groupEmployeesError) {
+      throw new Error(groupEmployeesError);
     }
   }
 }

@@ -3,6 +3,7 @@ import { WebPartContext } from '@microsoft/sp-webpart-base';
 import { IUserInfo } from '../../../../services/AuthService';
 import { ITravelRequestExt } from '../../../../types/travel';
 import { GroupTravelService } from '../../../../services/travel/GroupTravelService';
+import { ReportingManagerService } from '../../../../services/travel/ReportingManagerService';
 import { EmployeeDirectoryService } from '../../../../services/directory/EmployeeDirectoryService';
 import { ProjectManagerView } from '../ProjectManagerView';
 import { ProjectManagerTravelDetailView } from './ProjectManagerTravelDetailView';
@@ -156,6 +157,16 @@ export const ProjectManagerTravelModule: React.FC<IProjectManagerTravelModulePro
           context={context}
           onBack={() => setSelectedRequest(null)}
           onChanged={handleChanged}
+          onRefresh={async () => {
+            const rmService = new ReportingManagerService(context);
+            const [fresh] = await Promise.all([
+              rmService.getTravelRequestById(selectedRequest.id, selectedRequest.travelNumber),
+              loadRequests()
+            ]);
+            if (fresh) {
+              setSelectedRequest(fresh);
+            }
+          }}
         />
       ) : (
         <ProjectManagerView

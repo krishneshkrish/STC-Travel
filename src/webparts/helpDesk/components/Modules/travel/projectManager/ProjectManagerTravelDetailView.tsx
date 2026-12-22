@@ -15,6 +15,7 @@ export interface IProjectManagerTravelDetailViewProps {
   context: WebPartContext;
   onBack: () => void;
   onChanged: () => void;
+  onRefresh?: () => Promise<void>;
 }
 
 export const ProjectManagerTravelDetailView: React.FC<IProjectManagerTravelDetailViewProps> = ({
@@ -22,7 +23,7 @@ export const ProjectManagerTravelDetailView: React.FC<IProjectManagerTravelDetai
   currentUser,
   context,
   onBack,
-  onChanged
+  onRefresh
 }) => {
   const [transactions, setTransactions] = React.useState<ITravelTransactionItem[]>([]);
   const [isLoadingTx, setIsLoadingTx] = React.useState<boolean>(false);
@@ -50,8 +51,10 @@ export const ProjectManagerTravelDetailView: React.FC<IProjectManagerTravelDetai
   const handleRefresh = async (): Promise<void> => {
     setIsRefreshing(true);
     try {
-      await loadTransactions();
-      onChanged();
+      await Promise.all([
+        loadTransactions(),
+        onRefresh ? onRefresh() : Promise.resolve()
+      ]);
     } finally {
       setIsRefreshing(false);
     }

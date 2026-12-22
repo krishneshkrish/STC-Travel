@@ -16,6 +16,7 @@ export interface IReportingManagerTravelDetailViewProps {
   context: WebPartContext;
   onBack: () => void;
   onChanged: () => void;
+  onRefresh?: () => Promise<void>;
 }
 
 export const ReportingManagerTravelDetailView: React.FC<IReportingManagerTravelDetailViewProps> = ({
@@ -23,7 +24,8 @@ export const ReportingManagerTravelDetailView: React.FC<IReportingManagerTravelD
   currentUser,
   context,
   onBack,
-  onChanged
+  onChanged,
+  onRefresh
 }) => {
   const [transactions, setTransactions] = React.useState<ITravelTransactionItem[]>([]);
   const [isLoadingTx, setIsLoadingTx] = React.useState<boolean>(false);
@@ -51,8 +53,10 @@ export const ReportingManagerTravelDetailView: React.FC<IReportingManagerTravelD
   const handleRefresh = async (): Promise<void> => {
     setIsRefreshing(true);
     try {
-      await loadTransactions();
-      onChanged();
+      await Promise.all([
+        loadTransactions(),
+        onRefresh ? onRefresh() : Promise.resolve()
+      ]);
     } finally {
       setIsRefreshing(false);
     }

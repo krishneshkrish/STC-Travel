@@ -1947,6 +1947,27 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
               )}
               <button
                 type="button"
+                disabled={isLoadingDetail}
+                onClick={() => {
+                  if (selectedTravel) {
+                    void handleOpenDetail(selectedTravel);
+                  }
+                }}
+                style={{
+                  backgroundColor: '#f8fafc',
+                  color: '#0f172a',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '7px',
+                  padding: '8px 14px',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: isLoadingDetail ? 'wait' : 'pointer'
+                }}
+              >
+                {isLoadingDetail ? 'Refreshing...' : '↻ Refresh'}
+              </button>
+              <button
+                type="button"
                 onClick={() => setViewState('list')}
                 style={{
                   backgroundColor: '#ffffff',

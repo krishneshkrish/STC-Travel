@@ -8,7 +8,7 @@ import { EmployeeDirectoryService } from '../../../../services/directory/Employe
 import { TravelRoleActionRegistry } from '../TravelRoleActionRegistry';
 import { ReportingManagerPanel } from '../ReportingManagerPanel';
 import { ReportingManagerQueue } from '../ReportingManagerQueue';
-import { TravelDetailView } from '../TravelDetailView';
+import { ReportingManagerTravelDetailView } from './ReportingManagerTravelDetailView';
 import styles from '../travel.module.scss';
 
 export interface IReportingManagerTravelModuleProps {
@@ -172,7 +172,7 @@ export const ReportingManagerTravelModule: React.FC<IReportingManagerTravelModul
       )}
 
       {selectedRequest ? (
-        <TravelDetailView
+        <ReportingManagerTravelDetailView
           request={selectedRequest}
           currentUser={activeUser}
           context={context}

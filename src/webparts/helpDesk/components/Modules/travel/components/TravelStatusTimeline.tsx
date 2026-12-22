@@ -44,7 +44,12 @@ const getStageIndexFromStatus = (status: string, hrRequired: boolean): number =>
   if (s.indexOf('finance approved') !== -1 || s.indexOf('pending purchase admin') !== -1) {
     return hrRequired ? 4 : 3;
   }
-  if (s === 'admin approved' || s === 'admin_approved') {
+  if (
+    s === 'admin approved' ||
+    s === 'admin_approved' ||
+    s === 'pending md approval' ||
+    s.indexOf('pending md') !== -1
+  ) {
     return hrRequired ? 5 : 4;
   }
   if (
@@ -113,8 +118,8 @@ export const TravelStatusTimeline: React.FC<ITravelStatusTimelineProps> = ({
       {
         key: 'md',
         role: 'Travel Desk: MD Approval',
-        description: 'Travel Person sets status to MD Approval',
-        matchKeywords: ['md approved', 'approved']
+        description: 'Pending MD Approval — Travel Person sets status to Approved',
+        matchKeywords: ['pending md', 'md approved', 'approved']
       },
       {
         key: 'approved',

@@ -9,6 +9,7 @@ export const TRAVEL_STATUS = {
   PendingFinanceReview: 'Pending Finance Review',
   PendingPurchaseAdmin: 'Pending Purchase Admin',
   AdminApproved: 'Admin Approved',
+  PendingMDApproval: 'Pending MD Approval',
   Approved: 'Approved',
   Rejected: 'Rejected',
   Cancelled: 'Cancelled'

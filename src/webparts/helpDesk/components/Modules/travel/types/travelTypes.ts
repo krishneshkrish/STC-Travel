@@ -6,6 +6,7 @@ export const TravelWorkflowStatus = {
   PendingFinanceReview: 'Pending Finance Review',
   PendingPurchaseAdmin: 'Pending Purchase Admin',
   AdminApproved: 'Admin Approved',
+  PendingMDApproval: 'Pending MD Approval',
   Approved: 'Approved',
   Rejected: 'Rejected',
   Cancelled: 'Cancelled'
@@ -90,6 +91,9 @@ export const getTravelStatusBadgeStyle = (status?: string): IStatusBadgeStyle =>
   }
   if (s === 'approved' || s === 'md approved' || s === 'booked' || s === 'completed' || s === 'travel completed') {
     return { bg: '#dcfce7', color: '#15803d', border: '#bbf7d0' };
+  }
+  if (s === 'pending md approval' || s.indexOf('pending md') !== -1) {
+    return { bg: '#ffedd5', color: '#9a3412', border: '#fed7aa' };
   }
   if (s.indexOf('purchase admin') !== -1 || s === 'admin approved' || s === 'admin_approved') {
     return { bg: '#fae8ff', color: '#86198f', border: '#f5d0fe' };

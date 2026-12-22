@@ -362,6 +362,7 @@ export const TravelDeskTravelModule: React.FC<ITravelDeskTravelModuleProps> = ({
 
       {viewState === 'detail' && selectedTravel ? (
         <TravelDeskTravelDetailView
+          context={context}
           user={user}
           travel={selectedTravel}
           attachments={attachments}

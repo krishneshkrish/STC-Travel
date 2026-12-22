@@ -355,6 +355,7 @@ export class TravelDeskService {
     const onBehalfRaw = extractText(
       (colMap?.onBehalfEmployeeCol && raw[colMap.onBehalfEmployeeCol]) || raw.OnBehalfEmployee || base.onBehalfEmployee
     );
+    const groupEmployeesRaw = extractText(raw.GroupEmployees || raw.groupEmployees || base.groupEmployees);
     const auditTrailRaw = extractText(
       (colMap?.auditTrailCol && raw[colMap.auditTrailCol]) || raw.AuditTrail || base.auditTrail
     );
@@ -379,6 +380,7 @@ export class TravelDeskService {
       visibleInTravelDesk,
       raisedMode: raisedModeRaw || undefined,
       onBehalfEmployee: onBehalfRaw || undefined,
+      groupEmployees: groupEmployeesRaw || undefined,
       auditTrail: auditTrailRaw || undefined,
       hrDocuments: hrDocsRaw || undefined,
       typeOfTravel: typeOfTravelRaw || base.typeOfTravel,
@@ -417,7 +419,7 @@ export class TravelDeskService {
       return true;
     }
 
-    // 3. Explicit VisibleInTravelDesk flag
+    // 3. Explicit VisibleInTravelDesk flag (BRD v1.1: visible after Reporting Manager approves)
     if (req.visibleInTravelDesk === true) {
       return true;
     }
@@ -670,7 +672,7 @@ export class TravelDeskService {
   }
 
   /**
-   * "Set status to MD Approval": permitted only when status is 'Admin Approved'.
+   * "Set status to MD Approval": permitted only when status is 'Pending MD Approval'.
    * Sets SharePoint Status to 'Approved' and writes AuditTrail + transaction.
    * Does not call any Power Automate flow.
    */
@@ -681,9 +683,9 @@ export class TravelDeskService {
       throw new Error('Invalid Travel Request ID for MD Approval.');
     }
 
-    if ((travel.status || '').trim().toLowerCase() !== TRAVEL_STATUS.AdminApproved.toLowerCase()) {
+    if ((travel.status || '').trim().toLowerCase() !== TRAVEL_STATUS.PendingMDApproval.toLowerCase()) {
       throw new Error(
-        `Cannot set MD Approval when status is '${travel.status}'. Status must be '${TRAVEL_STATUS.AdminApproved}'.`
+        `Cannot set MD Approval when status is '${travel.status}'. Status must be '${TRAVEL_STATUS.PendingMDApproval}'.`
       );
     }
 

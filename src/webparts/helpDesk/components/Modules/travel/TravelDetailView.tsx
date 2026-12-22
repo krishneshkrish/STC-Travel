@@ -7,7 +7,7 @@ import { ITravelRequestExt } from '../../../types/travel';
 import { ITravelTransactionItem } from './types/travelTypes';
 import { TravelStatusTimeline } from './components/TravelStatusTimeline';
 import { TravelAuditTrail } from './components/TravelAuditTrail';
-import { GroupEmployeesDetail } from './components/GroupEmployeesDetail';
+import { TravelRequisitionDetailsCard } from './components/TravelRequisitionDetailsCard';
 import { TravelRoleActionRegistry } from './TravelRoleActionRegistry';
 import styles from './travel.module.scss';
 
@@ -53,7 +53,19 @@ export const TravelDetailView: React.FC<ITravelDetailViewProps> = ({
 
   const RoleActionPanel = TravelRoleActionRegistry.get(currentUser.role);
   const typeOfTravel = request.typeOfTravel || request.travelType || 'Business';
-  const currency = request.currency || 'INR';
+  const normalizedRequest = React.useMemo(
+    () => ({
+      ...request,
+      hrDocuments: Array.isArray(request.hrDocuments)
+        ? request.hrDocuments.join(',')
+        : request.hrDocuments,
+      groupEmployees:
+        request.groupEmployees && request.groupEmployees.length > 0
+          ? JSON.stringify(request.groupEmployees)
+          : undefined
+    }),
+    [request]
+  );
 
   return (
     <div>
@@ -74,129 +86,8 @@ export const TravelDetailView: React.FC<ITravelDetailViewProps> = ({
 
       <div className={styles.detailGrid}>
         {/* Left Column: Requisition Details + Role Action + Audit Trail */}
-        <div>
-          <div className={styles.cardPad}>
-            <strong style={{ fontSize: '14px', display: 'block', marginBottom: '10px' }}>
-              Travel Requisition Details
-            </strong>
-            <div className={styles.kekaBox} style={{ fontSize: '12.5px', marginBottom: 0 }}>
-              <div className={styles.formGrid2} style={{ gap: '8px', marginBottom: 0 }}>
-                <div>
-                  <span style={{ color: '#64748b' }}>Requested By:</span>{' '}
-                  <strong>{request.requestedBy}</strong>
-                </div>
-                <div>
-                  <span style={{ color: '#64748b' }}>Dept / DU / BU:</span>{' '}
-                  <strong>
-                    {request.department} / {request.du || '-'} / {request.businessUnit || '-'}
-                  </strong>
-                </div>
-                <div>
-                  <span style={{ color: '#64748b' }}>Trip Type:</span>{' '}
-                  <strong>{request.tripType}</strong>
-                </div>
-                <div>
-                  <span style={{ color: '#64748b' }}>Type of Travel:</span>{' '}
-                  <strong>{typeOfTravel}</strong>
-                </div>
-                <div>
-                  <span style={{ color: '#64748b' }}>Route:</span>{' '}
-                  <strong>
-                    {request.origin || '-'} &rarr; {request.destination}
-                  </strong>
-                </div>
-                <div>
-                  <span style={{ color: '#64748b' }}>Mode:</span>{' '}
-                  <strong>{request.modeOfTransport}</strong>
-                </div>
-                <div>
-                  <span style={{ color: '#64748b' }}>Dates:</span>{' '}
-                  <strong>
-                    {request.departureDate} to {request.returnDate}
-                  </strong>
-                </div>
-                <div>
-                  <span style={{ color: '#64748b' }}>Project:</span>{' '}
-                  <strong>
-                    {request.projectName || '-'} ({request.projectCode || '-'})
-                  </strong>
-                </div>
-                <div>
-                  <span style={{ color: '#64748b' }}>Anticipated Cost:</span>{' '}
-                  <strong>
-                    {currency} {Number(request.anticipatedCost || 0).toLocaleString('en-IN')}
-                  </strong>
-                  {request.originalAnticipatedCost !== undefined &&
-                    request.originalAnticipatedCost !== request.anticipatedCost && (
-                      <span
-                        style={{
-                          marginLeft: '6px',
-                          fontSize: '11px',
-                          color: '#64748b',
-                          textDecoration: 'line-through'
-                        }}
-                      >
-                        {currency} {Number(request.originalAnticipatedCost).toLocaleString('en-IN')}
-                      </span>
-                    )}
-                </div>
-                <div>
-                  <span style={{ color: '#64748b' }}>Travel Advance Cost:</span>{' '}
-                  <strong>
-                    INR {Number(request.advanceAmount || 0).toLocaleString('en-IN')}
-                  </strong>
-                  {request.originalAdvanceAmount !== undefined &&
-                    request.originalAdvanceAmount !== request.advanceAmount && (
-                      <span
-                        style={{
-                          marginLeft: '6px',
-                          fontSize: '11px',
-                          color: '#64748b',
-                          textDecoration: 'line-through'
-                        }}
-                      >
-                        INR {Number(request.originalAdvanceAmount).toLocaleString('en-IN')}
-                      </span>
-                    )}
-                </div>
-                {request.tripType === 'International' && (
-                  <div>
-                    <span style={{ color: '#64748b' }}>Total Cost (Read-Only):</span>{' '}
-                    <strong>
-                      {currency}{' '}
-                      {Number(request.totalCost || 0).toLocaleString('en-IN')}
-                    </strong>
-                  </div>
-                )}
-                <div>
-                  <span style={{ color: '#64748b' }}>Reporting Manager:</span>{' '}
-                  <strong>{request.reportingManager || '-'}</strong>
-                </div>
-              </div>
-
-              <div style={{ marginTop: '8px' }}>
-                <span style={{ color: '#64748b' }}>Purpose:</span> {request.purpose}
-              </div>
-
-              <GroupEmployeesDetail
-                raisedMode={request.raisedMode}
-                onBehalfEmployee={request.onBehalfEmployee}
-                groupEmployees={
-                  request.groupEmployees && request.groupEmployees.length > 0
-                    ? JSON.stringify(request.groupEmployees)
-                    : undefined
-                }
-                style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}
-              />
-
-              {request.hrDocuments && request.hrDocuments.length > 0 && (
-                <div style={{ marginTop: '8px' }}>
-                  <span style={{ color: '#64748b' }}>HR Supporting Docs:</span>{' '}
-                  <strong>{request.hrDocuments.join(', ')}</strong>
-                </div>
-              )}
-            </div>
-          </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', minWidth: 0 }}>
+          <TravelRequisitionDetailsCard travel={normalizedRequest} />
 
           <div className={styles.cardPad}>
             <strong style={{ fontSize: '14px', display: 'block', marginBottom: '10px' }}>

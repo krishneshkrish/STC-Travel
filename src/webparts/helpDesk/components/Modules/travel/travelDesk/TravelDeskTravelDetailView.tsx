@@ -8,10 +8,8 @@ import {
   ITravelConversationItem,
   ITravelTransactionItem,
   TravelWorkflowStatus,
-  getEffectiveTypeOfTravel,
   getTravelStatusBadgeStyle,
-  isRejectedOrCancelledStatus,
-  parseHrDocuments
+  isRejectedOrCancelledStatus
 } from '../types/travelTypes';
 import {
   isOwnTravelRequest,
@@ -19,7 +17,7 @@ import {
 } from '../services/TravelDeskService';
 import { TravelStatusTimeline } from '../components/TravelStatusTimeline';
 import { TravelAuditTrail } from '../components/TravelAuditTrail';
-import { GroupEmployeesDetail } from '../components/GroupEmployeesDetail';
+import { TravelRequisitionDetailsCard } from '../components/TravelRequisitionDetailsCard';
 import { TravelFormsDownloadPanel } from './TravelFormsDownloadPanel';
 import styles from '../../../wireframe.module.scss';
 
@@ -94,15 +92,6 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
   }, [travel.id]);
 
   const statusBadge = getTravelStatusBadgeStyle(travel.status);
-  const effectiveType = getEffectiveTypeOfTravel(travel);
-  const hrDocNames = React.useMemo(() => parseHrDocuments(travel.hrDocuments), [travel.hrDocuments]);
-  const currency =
-    travel.tripType === 'International' && travel.forexExchange
-      ? travel.forexExchange
-      : travel.currency || 'INR';
-  const cost = Number(travel.anticipatedCost || travel.estimatedCost || 0);
-  const advance = Number(travel.advanceAmount || 0);
-  const isInternational = (travel.tripType || '').trim().toLowerCase() === 'international';
 
   const isOwnRequest = isOwnTravelRequest(travel, user);
   const isTerminal = isRejectedOrCancelledStatus(travel.status);
@@ -315,157 +304,7 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
       <div className={styles.travelDetailLayout}>
         {/* LEFT COLUMN (wide): Travel Requisition Details + Role Action (Travel Desk) */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', minWidth: 0 }}>
-          {/* Travel Requisition Details */}
-          <div style={cardStyle}>
-            <h3 style={{ margin: '0 0 14px 0', fontSize: '15.5px', fontWeight: 700, color: '#0f172a' }}>
-              Travel Requisition Details
-            </h3>
-
-            <div
-              style={{
-                backgroundColor: '#f8fafc',
-                border: '1px solid #f1f5f9',
-                borderRadius: '8px',
-                padding: '16px'
-              }}
-            >
-              <div
-                className={styles.travelReqDetailsGrid}
-                style={{ fontSize: '13px', color: '#475569', lineHeight: 1.5 }}
-              >
-                <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                  Requested By:{' '}
-                  <strong style={{ color: '#0f172a' }}>
-                    {travel.requestedBy || travel.employeeName || '—'}
-                  </strong>
-                  {travel.raisedMode && travel.raisedMode.toLowerCase() === 'onbehalf' && (
-                    <span
-                      style={{
-                        marginLeft: '6px',
-                        fontSize: '11px',
-                        fontWeight: 700,
-                        color: '#0369a1',
-                        backgroundColor: '#e0f2fe',
-                        padding: '1px 6px',
-                        borderRadius: '4px'
-                      }}
-                    >
-                      On-Behalf
-                    </span>
-                  )}
-                </div>
-                <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                  Dept / DU / BU:{' '}
-                  <strong style={{ color: '#0f172a' }}>
-                    {[travel.department || '—', travel.du || '—', travel.businessUnit || '—'].join(' / ')}
-                  </strong>
-                </div>
-
-                <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                  Trip Type: <strong style={{ color: '#0f172a' }}>{travel.tripType || 'Domestic'}</strong>
-                </div>
-                <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                  Type of Travel: <strong style={{ color: '#0f172a' }}>{effectiveType}</strong>
-                </div>
-
-                <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                  Route:{' '}
-                  <strong style={{ color: '#0f172a' }}>
-                    {travel.origin ? `${travel.origin} \u2192 ${travel.destination}` : travel.destination || '—'}
-                  </strong>
-                </div>
-                <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                  Mode: <strong style={{ color: '#0f172a' }}>{travel.modeOfTransport || '—'}</strong>
-                </div>
-
-                <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                  Dates:{' '}
-                  <strong style={{ color: '#0f172a' }}>
-                    {travel.departureDate || '—'} to {travel.returnDate || '—'}
-                  </strong>
-                </div>
-                <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                  Project:{' '}
-                  <strong style={{ color: '#0f172a' }}>
-                    {travel.projectName || '—'}
-                    {travel.projectCode ? ` (${travel.projectCode})` : ''}
-                  </strong>
-                </div>
-
-                <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                  Anticipated Cost:{' '}
-                  <strong style={{ color: '#0f172a' }}>
-                    {currency} {cost.toLocaleString('en-IN')}
-                  </strong>
-                </div>
-                <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                  Travel Advance Cost:{' '}
-                  <strong style={{ color: '#0f172a' }}>
-                    INR {advance.toLocaleString('en-IN')}
-                  </strong>
-                </div>
-
-                {isInternational && travel.totalCost !== undefined && (
-                  <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                    Total Cost (Intl):{' '}
-                    <strong style={{ color: '#0f172a' }}>
-                      {currency} {Number(travel.totalCost).toLocaleString('en-IN')}
-                    </strong>
-                  </div>
-                )}
-                <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                  Reporting Manager:{' '}
-                  <strong style={{ color: '#0f172a' }}>{travel.reportingManager || '—'}</strong>
-                </div>
-
-                <div style={{ gridColumn: '1 / -1', minWidth: 0, overflowWrap: 'anywhere' }}>
-                  Arrangements:{' '}
-                  <strong style={{ color: '#0f172a' }}>
-                    {[
-                      travel.travelArrangedByCompany ? 'Co. Travel' : null,
-                      travel.accommodationArrangedByCompany ? 'Co. Accom' : null
-                    ]
-                      .filter(Boolean)
-                      .join(' / ') || 'Self Arranged'}
-                  </strong>
-                </div>
-
-                <div style={{ gridColumn: '1 / -1', minWidth: 0, overflowWrap: 'anywhere' }}>
-                  Purpose: <span style={{ color: '#1e293b' }}>{travel.purpose || '—'}</span>
-                </div>
-
-                <GroupEmployeesDetail
-                  raisedMode={travel.raisedMode}
-                  onBehalfEmployee={travel.onBehalfEmployee}
-                  groupEmployees={travel.groupEmployees}
-                  style={{ gridColumn: '1 / -1', marginTop: '4px', paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}
-                />
-
-                {(hrDocNames.length > 0 || attachments.length > 0) && (
-                  <div style={{ gridColumn: '1 / -1', minWidth: 0, overflowWrap: 'anywhere' }}>
-                    HR Supporting Docs:{' '}
-                    {attachments.length > 0 ? (
-                      <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '8px', marginLeft: '4px' }}>
-                        {attachments.map(att => (
-                          <a
-                            key={att.ServerRelativeUrl}
-                            href={att.ServerRelativeUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={{ color: '#1d4ed8', fontWeight: 700, textDecoration: 'underline' }}
-                          >
-                            {att.FileName}
-                          </a>
-                        ))}
-                      </span>
-                    ) : (
-                      <strong style={{ color: '#0f172a' }}>{hrDocNames.join(', ')}</strong>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+          <TravelRequisitionDetailsCard travel={travel} attachments={attachments} />
 
           {/* Role Action (Travel Desk) */}
           <div style={cardStyle}>

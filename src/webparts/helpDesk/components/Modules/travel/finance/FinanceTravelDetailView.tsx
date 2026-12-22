@@ -12,6 +12,7 @@ import {
 } from '../types/travelTypes';
 import { TravelStatusTimeline } from '../components/TravelStatusTimeline';
 import { TravelAuditTrail } from '../components/TravelAuditTrail';
+import { formatGroupEmployeesText } from '../components/GroupEmployeesDetail';
 
 export interface IFinanceTravelDetailViewProps {
     user: IUserInfo;
@@ -471,7 +472,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
                                     <div style={fieldValueStyle}>{travel.raisedMode}</div>
                                     {(travel.onBehalfEmployee || travel.groupEmployees) && (
                                         <div style={fieldSubStyle}>
-                                            {[travel.onBehalfEmployee, travel.groupEmployees].filter(Boolean).join(' • ')}
+                                            {[travel.onBehalfEmployee, formatGroupEmployeesText(travel.groupEmployees)].filter(Boolean).join(' • ')}
                                         </div>
                                     )}
                                 </div>

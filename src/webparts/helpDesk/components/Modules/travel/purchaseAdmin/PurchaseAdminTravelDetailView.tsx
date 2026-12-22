@@ -13,6 +13,7 @@ import {
 } from '../types/travelTypes';
 import { TravelStatusTimeline } from '../components/TravelStatusTimeline';
 import { TravelAuditTrail } from '../components/TravelAuditTrail';
+import { GroupEmployeesDetail } from '../components/GroupEmployeesDetail';
 
 export interface IPurchaseAdminTravelDetailViewProps {
   user: IUserInfo;
@@ -485,6 +486,13 @@ export const PurchaseAdminTravelDetailView: React.FC<IPurchaseAdminTravelDetailV
                 </div>
               </div>
             )}
+
+            <GroupEmployeesDetail
+              raisedMode={travel.raisedMode}
+              onBehalfEmployee={travel.onBehalfEmployee}
+              groupEmployees={travel.groupEmployees}
+              style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid #f1f5f9' }}
+            />
 
             {/* HR Supporting Documents & Attachments */}
             {(hrDocNames.length > 0 || attachments.length > 0) && (

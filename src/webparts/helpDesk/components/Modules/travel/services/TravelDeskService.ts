@@ -355,7 +355,9 @@ export class TravelDeskService {
     const onBehalfRaw = extractText(
       (colMap?.onBehalfEmployeeCol && raw[colMap.onBehalfEmployeeCol]) || raw.OnBehalfEmployee || base.onBehalfEmployee
     );
-    const groupEmployeesRaw = extractText(raw.GroupEmployees || raw.groupEmployees || base.groupEmployees);
+    const groupEmployeesRaw = extractText(
+      raw.GroupEmployees || raw.Group_x0020_Employees || raw.groupEmployees || base.groupEmployees
+    );
     const auditTrailRaw = extractText(
       (colMap?.auditTrailCol && raw[colMap.auditTrailCol]) || raw.AuditTrail || base.auditTrail
     );

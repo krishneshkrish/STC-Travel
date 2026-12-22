@@ -14,6 +14,7 @@ import {
 import { LocationAutocomplete } from '../../LocationAutocomplete';
 import { TravelAuditTrail } from '../components/TravelAuditTrail';
 import { TravelStatusTimeline } from '../components/TravelStatusTimeline';
+import { TravelRequisitionDetailsCard } from '../components/TravelRequisitionDetailsCard';
 import styles from '../../../wireframe.module.scss';
 
 export interface ITravelModuleProps {
@@ -886,7 +887,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
   };
 
   return (
-    <div style={{ maxWidth: '1320px', margin: '0 auto' }}>
+    <div style={{ maxWidth: '1320px', width: '100%', boxSizing: 'border-box', margin: '0 auto', padding: '0 4px' }}>
       {/* Toast Notifications */}
       {toasts.length > 0 && (
         <div className={styles.toastContainer}>
@@ -1053,26 +1054,15 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
           )}
 
           {/* Filter Bar */}
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '10px',
-              border: '1px solid #e2e8f0',
-              padding: '14px 16px',
-              marginBottom: '18px',
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '12px',
-              alignItems: 'center'
-            }}
-          >
+          <div className={styles.travelFilterBar}>
             <input
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder="Search by Request #, Destination, Project, or Type..."
               style={{
-                flex: '1 1 260px',
+                flex: '1 1 240px',
+                minWidth: 0,
                 padding: '8px 12px',
                 borderRadius: '6px',
                 border: '1px solid #cbd5e1',
@@ -1084,6 +1074,8 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
               onChange={e => setStatusFilter(e.target.value)}
               aria-label="Filter by status"
               style={{
+                flex: '0 1 220px',
+                minWidth: 0,
                 padding: '8px 12px',
                 borderRadius: '6px',
                 border: '1px solid #cbd5e1',
@@ -1105,6 +1097,8 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
               onChange={e => setSortOrder(e.target.value as 'newest' | 'oldest')}
               aria-label="Sort requests"
               style={{
+                flex: '0 1 150px',
+                minWidth: 0,
                 padding: '8px 12px',
                 borderRadius: '6px',
                 border: '1px solid #cbd5e1',
@@ -1209,15 +1203,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
             </div>
           ) : (
             /* Wireframe 7-Column List Table */
-            <div
-              style={{
-                backgroundColor: '#ffffff',
-                borderRadius: '10px',
-                border: '1px solid #e2e8f0',
-                overflowX: 'auto',
-                boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)'
-              }}
-            >
+            <div className={styles.travelTableScroll}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left', minWidth: '860px' }}>
                 <thead>
                   <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
@@ -1961,6 +1947,27 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
               )}
               <button
                 type="button"
+                disabled={isLoadingDetail}
+                onClick={() => {
+                  if (selectedTravel) {
+                    void handleOpenDetail(selectedTravel);
+                  }
+                }}
+                style={{
+                  backgroundColor: '#f8fafc',
+                  color: '#0f172a',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '7px',
+                  padding: '8px 14px',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: isLoadingDetail ? 'wait' : 'pointer'
+                }}
+              >
+                {isLoadingDetail ? 'Refreshing...' : '↻ Refresh'}
+              </button>
+              <button
+                type="button"
                 onClick={() => setViewState('list')}
                 style={{
                   backgroundColor: '#ffffff',
@@ -1995,148 +2002,9 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
             <div className={styles.travelDetailLayout}>
               {/* LEFT COLUMN (wide): Travel Requisition Details + Role Action (End User) */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', minWidth: 0 }}>
-                {/* Card A: Travel Requisition Details */}
-                <div
-                  style={{
-                    backgroundColor: '#ffffff',
-                    borderRadius: '10px',
-                    border: '1px solid #e2e8f0',
-                    padding: '20px',
-                    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)'
-                  }}
-                >
-                  <h3 style={{ margin: '0 0 14px 0', fontSize: '15.5px', fontWeight: 700, color: '#0f172a' }}>
-                    Travel Requisition Details
-                  </h3>
+                <TravelRequisitionDetailsCard travel={selectedTravel} attachments={attachments} />
 
-                  <div
-                    style={{
-                      backgroundColor: '#f8fafc',
-                      border: '1px solid #f1f5f9',
-                      borderRadius: '8px',
-                      padding: '16px'
-                    }}
-                  >
-                    <div className={styles.travelReqDetailsGrid} style={{ fontSize: '13px', color: '#475569', lineHeight: 1.5 }}>
-                      <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                        Requested By:{' '}
-                        <strong style={{ color: '#0f172a' }}>
-                          {selectedTravel.requestedBy || selectedTravel.employeeName || '—'}
-                        </strong>
-                      </div>
-                      <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                        Dept / DU / BU:{' '}
-                        <strong style={{ color: '#0f172a' }}>
-                          {[
-                            selectedTravel.department || '—',
-                            selectedTravel.du || '—',
-                            selectedTravel.businessUnit || '—'
-                          ].join(' / ')}
-                        </strong>
-                      </div>
-
-                      <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                        Trip Type:{' '}
-                        <strong style={{ color: '#0f172a' }}>{selectedTravel.tripType || 'Domestic'}</strong>
-                      </div>
-                      <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                        Type of Travel:{' '}
-                        <strong style={{ color: '#0f172a' }}>
-                          {selectedTravel.typeOfTravel || selectedTravel.travelType || 'Business'}
-                        </strong>
-                      </div>
-
-                      <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                        Route:{' '}
-                        <strong style={{ color: '#0f172a' }}>
-                          {selectedTravel.origin
-                            ? `${selectedTravel.origin} → ${selectedTravel.destination}`
-                            : selectedTravel.destination || '—'}
-                        </strong>
-                      </div>
-                      <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                        Mode:{' '}
-                        <strong style={{ color: '#0f172a' }}>{selectedTravel.modeOfTransport || '—'}</strong>
-                      </div>
-
-                      <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                        Dates:{' '}
-                        <strong style={{ color: '#0f172a' }}>
-                          {selectedTravel.departureDate || '—'} to {selectedTravel.returnDate || '—'}
-                        </strong>
-                      </div>
-                      <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                        Project:{' '}
-                        <strong style={{ color: '#0f172a' }}>
-                          {selectedTravel.projectName || '—'}
-                          {selectedTravel.projectCode ? ` (${selectedTravel.projectCode})` : ''}
-                        </strong>
-                      </div>
-
-                      <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                        Anticipated Cost:{' '}
-                        <strong style={{ color: '#0f172a' }}>
-                          {getDetailCurrencyLabel(selectedTravel)}{' '}
-                          {Number(selectedTravel.anticipatedCost || selectedTravel.estimatedCost || 0).toLocaleString('en-IN')}
-                        </strong>
-                      </div>
-                      <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                        Travel Advance Cost:{' '}
-                        <strong style={{ color: '#0f172a' }}>
-                          INR {Number(selectedTravel.advanceAmount || 0).toLocaleString('en-IN')}
-                        </strong>
-                      </div>
-
-                      <div style={{ gridColumn: '1 / -1', minWidth: 0, overflowWrap: 'anywhere' }}>
-                        Arrangements:{' '}
-                        <strong style={{ color: '#0f172a' }}>
-                          {[
-                            selectedTravel.travelArrangedByCompany ? 'Co. Travel' : null,
-                            selectedTravel.accommodationArrangedByCompany ? 'Co. Accom' : null
-                          ]
-                            .filter(Boolean)
-                            .join(' / ') || 'Self Arranged'}
-                        </strong>
-                      </div>
-
-                      <div style={{ gridColumn: '1 / -1', minWidth: 0, overflowWrap: 'anywhere' }}>
-                        Purpose:{' '}
-                        <span style={{ color: '#1e293b' }}>{selectedTravel.purpose || '—'}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {attachments.length > 0 && (
-                    <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid #e2e8f0' }}>
-                      <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', marginBottom: '6px' }}>
-                        Supporting Documents
-                      </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                        {attachments.map(att => (
-                          <a
-                            key={att.ServerRelativeUrl}
-                            href={att.ServerRelativeUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={{
-                              padding: '4px 10px',
-                              borderRadius: '6px',
-                              border: '1px solid #cbd5e1',
-                              backgroundColor: '#f8fafc',
-                              color: '#1d4ed8',
-                              fontSize: '12px',
-                              textDecoration: 'none'
-                            }}
-                          >
-                            {att.FileName}
-                          </a>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Card B: Role Action (End User) + Dynamic UI Audit Trail */}
+                {/* Card B: Role Action (End User) + Audit Trail */}
                 <div
                   style={{
                     backgroundColor: '#ffffff',
@@ -2210,7 +2078,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
 
                   <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
                     <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
-                      Dynamic UI Audit Trail
+                      Audit Trail
                     </div>
                     <TravelAuditTrail
                       auditTrailRaw={selectedTravel.auditTrail}

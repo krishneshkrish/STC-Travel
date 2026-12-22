@@ -44,9 +44,13 @@ const parsePreviewTravellers = (travel: ITravelRequest): Array<{ name: string; e
             .filter(x => Boolean(x.name));
         }
       } catch {
-        // fallback below
+        // fallback to delimiter split below
       }
     }
+    return trimmed
+      .split(/[;,\n]+/)
+      .map(name => ({ name: name.trim(), email: '' }))
+      .filter(x => Boolean(x.name));
   }
   return [];
 };
@@ -293,7 +297,7 @@ export const TravelFormsDownloadPanel: React.FC<ITravelFormsDownloadPanelProps> 
       >
         <div>
           <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>
-            Travel Forms (Word — Browser Only)
+            Travel Forms (docx)
           </div>
           <div style={{ fontSize: '11.5px', color: '#64748b' }}>
             Generated fresh in your browser from SharePoint. Nothing is saved or uploaded.

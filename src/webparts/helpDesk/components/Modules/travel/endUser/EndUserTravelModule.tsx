@@ -2210,7 +2210,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
 
                   <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
                     <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
-                      Dynamic UI Audit Trail
+                      Audit Trail
                     </div>
                     <TravelAuditTrail
                       auditTrailRaw={selectedTravel.auditTrail}

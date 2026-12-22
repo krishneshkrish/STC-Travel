@@ -1,11 +1,12 @@
 import * as React from 'react';
 import { WebPartContext } from '@microsoft/sp-webpart-base';
 import { IUserInfo } from '../../../services/AuthService';
+import { TravelSPService } from '../../../services/TravelSPService';
 import { UserRole } from '../../../services/RoleHelper';
-import { parseAuditTrail } from '../../../services/AuditTrailHelper';
 import { ITravelRequestExt } from '../../../types/travel';
+import { ITravelTransactionItem } from './types/travelTypes';
 import { TravelStatusTimeline } from './components/TravelStatusTimeline';
-import { AuditTrailView } from './AuditTrailView';
+import { TravelAuditTrail } from './components/TravelAuditTrail';
 import { TravelRoleActionRegistry } from './TravelRoleActionRegistry';
 import styles from './travel.module.scss';
 
@@ -20,13 +21,34 @@ export interface ITravelDetailViewProps {
 export const TravelDetailView: React.FC<ITravelDetailViewProps> = ({
   request,
   currentUser,
+  context,
   onBack,
   onChanged
 }) => {
-  const auditEntries = React.useMemo(
-    () => parseAuditTrail(request.auditTrail),
-    [request.auditTrail]
-  );
+  const [transactions, setTransactions] = React.useState<ITravelTransactionItem[]>([]);
+  const [isLoadingTx, setIsLoadingTx] = React.useState<boolean>(false);
+
+  React.useEffect(() => {
+    let active = true;
+    const spService = new TravelSPService(context);
+    setIsLoadingTx(true);
+    spService
+      .getTravelTransactions(request.id, request.travelNumber)
+      .then(items => {
+        if (active && Array.isArray(items)) {
+          setTransactions(items as ITravelTransactionItem[]);
+        }
+      })
+      .catch(() => {
+        if (active) setTransactions([]);
+      })
+      .finally(() => {
+        if (active) setIsLoadingTx(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [context, request.id, request.travelNumber, request.status]);
 
   const RoleActionPanel = TravelRoleActionRegistry.get(currentUser.role);
   const typeOfTravel = request.typeOfTravel || request.travelType || 'Business';
@@ -197,7 +219,10 @@ export const TravelDetailView: React.FC<ITravelDetailViewProps> = ({
             <strong style={{ fontSize: '12px', display: 'block', marginTop: '14px' }}>
               Audit Trail
             </strong>
-            <AuditTrailView audit={auditEntries} />
+            <TravelAuditTrail
+              auditTrailRaw={request.auditTrail}
+              transactions={transactions}
+            />
           </div>
         </div>
 
@@ -210,7 +235,8 @@ export const TravelDetailView: React.FC<ITravelDetailViewProps> = ({
               : request.hrDocuments,
             groupEmployees: undefined
           }}
-          transactions={[]}
+          transactions={transactions}
+          isLoading={isLoadingTx}
         />
       </div>
     </div>

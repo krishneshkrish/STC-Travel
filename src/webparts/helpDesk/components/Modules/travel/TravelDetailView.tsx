@@ -4,10 +4,9 @@ import { IUserInfo } from '../../../services/AuthService';
 import { UserRole } from '../../../services/RoleHelper';
 import { parseAuditTrail } from '../../../services/AuditTrailHelper';
 import { ITravelRequestExt } from '../../../types/travel';
-import { StatusTimeline } from './StatusTimeline';
+import { TravelStatusTimeline } from './components/TravelStatusTimeline';
 import { AuditTrailView } from './AuditTrailView';
 import { TravelRoleActionRegistry } from './TravelRoleActionRegistry';
-import { getStatusPillClass } from './ReportingManagerQueue';
 import styles from './travel.module.scss';
 
 export interface ITravelDetailViewProps {
@@ -202,30 +201,17 @@ export const TravelDetailView: React.FC<ITravelDetailViewProps> = ({
           </div>
         </div>
 
-        {/* Right Column: Flipkart-style Status Timeline */}
-        <div className={styles.cardPad}>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: '14px',
-              paddingBottom: '10px',
-              borderBottom: '1px solid #e2e8f0'
-            }}
-          >
-            <strong style={{ fontSize: '14px', color: '#0f172a' }}>Status Timeline</strong>
-            <span className={`${styles.statusPill} ${getStatusPillClass(request.status)}`}>
-              {request.status}
-            </span>
-          </div>
-          <StatusTimeline
-            status={request.status}
-            tripType={request.tripType}
-            typeOfTravel={typeOfTravel}
-            audit={auditEntries}
-          />
-        </div>
+        {/* Right Column: Standard Status Timeline */}
+        <TravelStatusTimeline
+          travel={{
+            ...request,
+            hrDocuments: Array.isArray(request.hrDocuments)
+              ? request.hrDocuments.join(',')
+              : request.hrDocuments,
+            groupEmployees: undefined
+          }}
+          transactions={[]}
+        />
       </div>
     </div>
   );

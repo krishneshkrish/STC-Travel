@@ -1,20 +1,19 @@
 import * as React from 'react';
 import { WebPartContext } from '@microsoft/sp-webpart-base';
 import { IUserInfo } from '../../../../services/AuthService';
-import { RoleHelper } from '../../../../services/RoleHelper';
 import { TravelSPService, ITravelRequest, IProjectData } from '../../../../services/TravelSPService';
 import { ExpenseService, IExpensePayload } from '../../../../services/ExpenseService';
 import { ExpenseSPService } from '../../../../services/ExpenseSPService';
-import { KekaService, IKekaEmployee } from '../../../../services/KekaService';
+import { IKekaEmployee } from '../../../../services/KekaService';
 import { EmployeeDirectoryService } from '../../../../services/directory/EmployeeDirectoryService';
 import { Endpoints } from '../../../../constants/endpoints';
 import {
-  isManagerRaiserRole,
-  TRAVEL_STATUS,
+  getInitialTravelStatus,
   TripType
 } from '../../../../constants/travelStatuses';
 import { LocationAutocomplete } from '../../LocationAutocomplete';
 import { TravelAuditTrail } from '../components/TravelAuditTrail';
+import { TravelStatusTimeline } from '../components/TravelStatusTimeline';
 import styles from '../../../wireframe.module.scss';
 
 export interface ITravelModuleProps {
@@ -130,57 +129,6 @@ const getTodayLocalDateStr = (): string => {
   return `${y}-${m.length < 2 ? '0' + m : m}-${d.length < 2 ? '0' + d : d}`;
 };
 
-interface IEndUserTimelineStep {
-  key: string;
-  title: string;
-  caption: string;
-  matchKeywords: string[];
-}
-
-const getEndUserStepperIndex = (status?: string): number => {
-  const s = (status || '').trim().toLowerCase();
-  if (!s || s === 'request submitted' || s.indexOf('pending reporting manager') !== -1) {
-    return 1;
-  }
-  if (
-    s.indexOf('pending hr') !== -1 ||
-    s.indexOf('reporting manager approved') !== -1 ||
-    s.indexOf('rep.manager approved') !== -1 ||
-    s.indexOf('manager approved') !== -1 ||
-    s.indexOf('pending project manager') !== -1 ||
-    s.indexOf('pending business head') !== -1 ||
-    s.indexOf('pending bh') !== -1 ||
-    s.indexOf('pending finance') !== -1
-  ) {
-    return 2;
-  }
-  if (
-    s.indexOf('finance approved') !== -1 ||
-    s.indexOf('pending purchase admin') !== -1 ||
-    s.indexOf('pending admin') !== -1
-  ) {
-    return 3;
-  }
-  if (
-    s === 'admin approved' ||
-    s === 'admin_approved' ||
-    s.indexOf('pending md') !== -1 ||
-    s.indexOf('pending travel desk') !== -1
-  ) {
-    return 4;
-  }
-  if (
-    s === 'approved' ||
-    s === 'md approved' ||
-    s === 'md_approved' ||
-    s.indexOf('booked') !== -1 ||
-    s.indexOf('completed') !== -1
-  ) {
-    return 5;
-  }
-  return 1;
-};
-
 const isUserAuthorizedForRequest = (req: ITravelRequest, user: IUserInfo): boolean => {
   if (!req) return false;
   const userEmail = (user.email || '').toLowerCase().trim();
@@ -224,7 +172,6 @@ const doesClaimMatchTravel = (claim: IExpensePayload, travel: ITravelRequest): b
 export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNavigate }) => {
   const travelSPService = React.useMemo(() => new TravelSPService(context), [context]);
   const expenseSPService = React.useMemo(() => new ExpenseSPService(context), [context]);
-  const kekaService = React.useMemo(() => new KekaService(context), [context]);
 
   const [viewState, setViewState] = React.useState<ViewState>('list');
   const [requests, setRequests] = React.useState<ITravelRequest[]>([]);
@@ -500,11 +447,12 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
       setProjectCode(first.projectCode || '');
       setSubproject(first.subproject || first.projectName || '');
       if (first.department) setDepartment(first.department);
-      if (first.du) setDu(first.du);
+      if (!isDuFromProfile) setDu(first.du || '');
       if (first.businessUnit) setBusinessUnit(first.businessUnit);
     } else {
       setProjectCode('');
       setSubproject('');
+      if (!isDuFromProfile) setDu('');
     }
   };
 
@@ -514,7 +462,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
     if (match) {
       setSubproject(match.subproject || match.projectName || '');
       if (match.department) setDepartment(match.department);
-      if (match.du) setDu(match.du);
+      if (!isDuFromProfile) setDu(match.du || '');
       if (match.businessUnit) setBusinessUnit(match.businessUnit);
     }
   };
@@ -615,20 +563,14 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
     const effectiveCost = costNum || 0;
     const effectiveCurrency = tripType === 'International' ? forexExchange : 'INR';
     const effectiveAdvance = travelAdvanceRequired ? Number(advanceAmount) || 0 : 0;
-    const isDomesticDeputation =
-      (tripType || '').trim().toLowerCase() === 'domestic' &&
-      (travelType || '').trim().toLowerCase() === 'deputation';
-    const isRmOrPmUser =
-      isManagerRaiserRole(user.role) ||
-      (user.groups || []).some(group => isManagerRaiserRole(RoleHelper.determineRole([group])));
-    const initialStatus = !isRmOrPmUser
-      ? TRAVEL_STATUS.PendingReportingManager
-      : isDomesticDeputation
-      ? TRAVEL_STATUS.PendingHRReview
-      : TRAVEL_STATUS.PendingFinanceReview;
+    const initialStatus = getInitialTravelStatus({
+      raisedByRole: user.role,
+      tripType,
+      typeOfTravel: travelType
+    });
 
     try {
-      const created = await travelSPService.createTravelRequest(
+      await travelSPService.createTravelRequest(
         {
           requestedBy: requestedBy.trim() || user.displayName || '',
           employeeName: requestedBy.trim() || user.displayName || '',
@@ -642,6 +584,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
           projectCode: projectCode.trim(),
           subproject: subproject.trim(),
           travelType,
+          typeOfTravel: travelType,
           tripType,
           modeOfTransport,
           travelClass,
@@ -664,18 +607,6 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
         },
         attachedFiles
       );
-
-      try {
-        const mgrEmail = await kekaService.resolveManagerEmail(user.email, reportingManager);
-        if (mgrEmail && created) {
-          const mappedNew = await travelSPService.getTravelRequestById(created.Id || created.ID, created.Title);
-          if (mappedNew) {
-            await travelSPService.triggerTravelApprovalFlow(mappedNew, mgrEmail);
-          }
-        }
-      } catch (flowErr) {
-        console.warn('[EndUserTravelModule] Approval flow trigger skipped or failed:', flowErr);
-      }
 
       addToast('Travel request submitted successfully.', 'success');
       resetCreateForm();
@@ -927,49 +858,6 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
 
   const linkedExpenseForDetail = selectedTravel ? findExpenseForTravel(selectedTravel) : null;
 
-  const endUserTimelineSteps: IEndUserTimelineStep[] = React.useMemo(() => {
-    const tripLabel = selectedTravel?.tripType || 'Domestic';
-    const typeLabel = selectedTravel?.typeOfTravel || selectedTravel?.travelType || 'Business';
-    return [
-      {
-        key: 'created',
-        title: 'Ticket Created (End User)',
-        caption: `Trip: ${tripLabel} • Type: ${typeLabel}`,
-        matchKeywords: ['request submitted', 'ticket created', 'submitted', 'created']
-      },
-      {
-        key: 'rm',
-        title: 'Reporting Manager',
-        caption: 'Verify / Edit Cost & Advance, then Approve',
-        matchKeywords: ['pending reporting manager', 'reporting manager approved', 'rep.manager approved', 'manager approved', 'pending hr']
-      },
-      {
-        key: 'finance',
-        title: 'Finance Team',
-        caption: 'Reviewed HR Docs & Cost',
-        matchKeywords: ['pending finance', 'finance approved']
-      },
-      {
-        key: 'admin',
-        title: 'Purchase Admin (Admin Approval)',
-        caption: 'Admin Head Approval',
-        matchKeywords: ['pending purchase admin', 'pending admin', 'admin approved', 'admin_approved']
-      },
-      {
-        key: 'md',
-        title: 'Travel Desk: MD Approval',
-        caption: 'Travel Person sets status to MD Approval',
-        matchKeywords: ['pending md', 'pending travel desk', 'md approved', 'md_approved']
-      },
-      {
-        key: 'approved',
-        title: 'Approved (Final)',
-        caption: 'Ready for End User Expense Claim',
-        matchKeywords: ['approved', 'booked', 'tickets booked', 'completed', 'travel completed']
-      }
-    ];
-  }, [selectedTravel]);
-
   const modalLabelStyle: React.CSSProperties = {
     display: 'block',
     fontSize: '12px',
@@ -990,42 +878,12 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
     minHeight: '36px'
   };
 
-  const getStepTimestamp = (stepIdx: number): string => {
-    if (!selectedTravel) return '';
-    if (stepIdx === 0) {
-      return timelineItems[0]?.created || selectedTravel.created || '';
-    }
-    const step = endUserTimelineSteps[stepIdx];
-    if (!step) return '';
-    for (let i = timelineItems.length - 1; i >= 0; i--) {
-      const txStatus = (timelineItems[i].status || '').toLowerCase();
-      if (step.matchKeywords.some(kw => txStatus.indexOf(kw) !== -1)) {
-        return timelineItems[i].created || '';
-      }
-    }
-    return '';
-  };
-
   const getDetailCurrencyLabel = (req: ITravelRequest): string => {
     if (req.tripType === 'International' && req.forexExchange) {
       return req.forexExchange;
     }
     return req.currency || 'INR';
   };
-
-  const isDetailTerminal = selectedTravel ? isTravelTerminalStatus(selectedTravel.status) : false;
-  const activeStepIndex = selectedTravel ? getEndUserStepperIndex(selectedTravel.status) : 1;
-  const maxProgressedStepBeforeTerminal = React.useMemo(() => {
-    if (!selectedTravel || !isDetailTerminal) return activeStepIndex;
-    let highest = 0;
-    timelineItems.forEach(tx => {
-      const st = (tx.status || '').toLowerCase();
-      if (st.indexOf('cancel') !== -1 || st.indexOf('reject') !== -1) return;
-      const idxStep = getEndUserStepperIndex(tx.status);
-      if (idxStep > highest) highest = idxStep;
-    });
-    return highest;
-  }, [selectedTravel, isDetailTerminal, activeStepIndex, timelineItems]);
 
   return (
     <div style={{ maxWidth: '1320px', margin: '0 auto' }}>
@@ -1525,7 +1383,6 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
       {viewState === 'create' && (
         <div
           className={styles.travelModalBackdrop}
-          onClick={() => !isSubmitting && setViewState('list')}
         >
           <div
             className={styles.travelModalDialog}
@@ -1615,42 +1472,20 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                     <span>DU (Delivery Unit):</span>
-                    {!isLoadingProfile && !isDuFromProfile ? (
-                      <select
-                        aria-label="DU (Delivery Unit)"
-                        value={du}
-                        onChange={e => setDu(e.target.value)}
-                        style={{
-                          ...modalInputStyle,
-                          width: 'auto',
-                          minWidth: '115px',
-                          minHeight: '28px',
-                          padding: '2px 8px',
-                          fontSize: '12px',
-                          fontWeight: 600
-                        }}
-                      >
-                        <option value="">Select DU</option>
-                        <option value="DU-1">DU-1</option>
-                        <option value="DU-2">DU-2</option>
-                        <option value="DU-3">DU-3</option>
-                      </select>
-                    ) : (
-                      <span
-                        style={{
-                          display: 'inline-block',
-                          backgroundColor: '#ffffff',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '4px',
-                          padding: '2px 8px',
-                          fontWeight: 700,
-                          color: '#0f172a',
-                          fontSize: '12px'
-                        }}
-                      >
-                        {du || '—'}
-                      </span>
-                    )}
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        backgroundColor: '#ffffff',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: '4px',
+                        padding: '2px 8px',
+                        fontWeight: 700,
+                        color: '#0f172a',
+                        fontSize: '12px'
+                      }}
+                    >
+                      {isLoadingProfile ? 'Loading...' : (du || '—')}
+                    </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                     <span>Business Unit:</span>
@@ -2387,207 +2222,11 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
 
               {/* RIGHT COLUMN (narrower): Status Timeline + Coordination Comments */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', minWidth: 0 }}>
-                {/* Card: Status Timeline */}
-                <div
-                  style={{
-                    backgroundColor: '#ffffff',
-                    borderRadius: '10px',
-                    border: '1px solid #e2e8f0',
-                    padding: '20px',
-                    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)'
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '10px',
-                      marginBottom: '18px',
-                      flexWrap: 'wrap'
-                    }}
-                  >
-                    <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '7px' }}>
-                      <span>{'📦'}</span>
-                      <span>Status Timeline</span>
-                    </h3>
-                    {(() => {
-                      const badge = getStatusBadgeStyle(selectedTravel.status);
-                      return (
-                        <span
-                          style={{
-                            padding: '4px 10px',
-                            borderRadius: '999px',
-                            fontSize: '11.5px',
-                            fontWeight: 700,
-                            backgroundColor: badge.bg,
-                            color: badge.color,
-                            border: `1px solid ${badge.border}`
-                          }}
-                        >
-                          {selectedTravel.status || 'Pending Reporting Manager'}
-                        </span>
-                      );
-                    })()}
-                  </div>
-
-                  {isLoadingDetail ? (
-                    <div style={{ fontSize: '12.5px', color: '#64748b' }}>Loading status history...</div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column' }}>
-                      {endUserTimelineSteps.map((step, idx) => {
-                        const isTerminalStopped = isDetailTerminal;
-                        const isCompleted = isTerminalStopped
-                          ? idx <= maxProgressedStepBeforeTerminal
-                          : idx < activeStepIndex || (idx === 5 && activeStepIndex === 5);
-                        const isCurrent = !isTerminalStopped && idx === activeStepIndex && !isCompleted;
-                        const ts = isCompleted || (isCurrent && idx === 0) ? getStepTimestamp(idx) : '';
-                        const hasNextLine = idx < endUserTimelineSteps.length - 1 || isTerminalStopped;
-
-                        return (
-                          <div key={step.key} style={{ display: 'flex', alignItems: 'stretch', gap: '12px' }}>
-                            {/* Left indicator + vertical connector */}
-                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '24px', flexShrink: 0 }}>
-                              {isCompleted ? (
-                                <div
-                                  style={{
-                                    width: '22px',
-                                    height: '22px',
-                                    borderRadius: '50%',
-                                    backgroundColor: '#16a34a',
-                                    color: '#ffffff',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    fontSize: '12px',
-                                    fontWeight: 800,
-                                    flexShrink: 0
-                                  }}
-                                >
-                                  {'✓'}
-                                </div>
-                              ) : isCurrent ? (
-                                <div
-                                  style={{
-                                    width: '22px',
-                                    height: '22px',
-                                    borderRadius: '50%',
-                                    border: '2px solid #2563eb',
-                                    backgroundColor: '#eff6ff',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    flexShrink: 0
-                                  }}
-                                >
-                                  <div
-                                    style={{
-                                      width: '9px',
-                                      height: '9px',
-                                      borderRadius: '50%',
-                                      backgroundColor: '#2563eb'
-                                    }}
-                                  />
-                                </div>
-                              ) : (
-                                <div
-                                  style={{
-                                    width: '22px',
-                                    height: '22px',
-                                    borderRadius: '50%',
-                                    border: '2px solid #cbd5e1',
-                                    backgroundColor: '#f8fafc',
-                                    flexShrink: 0
-                                  }}
-                                />
-                              )}
-
-                              {hasNextLine && (
-                                <div
-                                  style={{
-                                    width: '2px',
-                                    flex: 1,
-                                    minHeight: '22px',
-                                    marginTop: '3px',
-                                    marginBottom: '3px',
-                                    backgroundColor: isCompleted ? '#16a34a' : '#e2e8f0'
-                                  }}
-                                />
-                              )}
-                            </div>
-
-                            {/* Step text */}
-                            <div style={{ paddingBottom: idx < endUserTimelineSteps.length - 1 || isTerminalStopped ? '16px' : '2px', minWidth: 0 }}>
-                              <div
-                                style={{
-                                  fontSize: '13.5px',
-                                  fontWeight: isCompleted || isCurrent ? 700 : 600,
-                                  color: isCompleted || isCurrent ? '#0f172a' : '#94a3b8',
-                                  lineHeight: 1.3
-                                }}
-                              >
-                                {step.title}
-                              </div>
-                              <div
-                                style={{
-                                  fontSize: '12px',
-                                  color: isCompleted || isCurrent ? '#64748b' : '#94a3b8',
-                                  marginTop: '2px',
-                                  lineHeight: 1.4
-                                }}
-                              >
-                                {step.caption}
-                              </div>
-                              {ts && (
-                                <div
-                                  style={{
-                                    fontSize: '11.5px',
-                                    fontWeight: 600,
-                                    color: '#16a34a',
-                                    marginTop: '3px'
-                                  }}
-                                >
-                                  {ts}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-
-                      {isDetailTerminal && (
-                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '24px', flexShrink: 0 }}>
-                            <div
-                              style={{
-                                width: '22px',
-                                height: '22px',
-                                borderRadius: '50%',
-                                backgroundColor: '#dc2626',
-                                color: '#ffffff',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: '12px',
-                                fontWeight: 800
-                              }}
-                            >
-                              {'✕'}
-                            </div>
-                          </div>
-                          <div>
-                            <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#b91c1c' }}>
-                              {selectedTravel.status || 'Cancelled'}
-                            </div>
-                            <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-                              Request workflow stopped
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
+                <TravelStatusTimeline
+                  travel={selectedTravel}
+                  transactions={timelineItems}
+                  isLoading={isLoadingDetail}
+                />
 
                 {/* Preserved: Coordination Comments */}
                 <div

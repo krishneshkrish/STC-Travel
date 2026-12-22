@@ -355,6 +355,7 @@ export class TravelDeskService {
     const onBehalfRaw = extractText(
       (colMap?.onBehalfEmployeeCol && raw[colMap.onBehalfEmployeeCol]) || raw.OnBehalfEmployee || base.onBehalfEmployee
     );
+    const groupEmployeesRaw = extractText(raw.GroupEmployees || raw.groupEmployees || base.groupEmployees);
     const auditTrailRaw = extractText(
       (colMap?.auditTrailCol && raw[colMap.auditTrailCol]) || raw.AuditTrail || base.auditTrail
     );
@@ -379,6 +380,7 @@ export class TravelDeskService {
       visibleInTravelDesk,
       raisedMode: raisedModeRaw || undefined,
       onBehalfEmployee: onBehalfRaw || undefined,
+      groupEmployees: groupEmployeesRaw || undefined,
       auditTrail: auditTrailRaw || undefined,
       hrDocuments: hrDocsRaw || undefined,
       typeOfTravel: typeOfTravelRaw || base.typeOfTravel,

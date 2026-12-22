@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { WebPartContext } from '@microsoft/sp-webpart-base';
 import { IUserInfo } from '../../../../services/AuthService';
 import { ITravelRequest } from '../../../../services/TravelSPService';
 import { IExpensePayload } from '../../../../services/ExpenseService';
@@ -18,9 +19,11 @@ import {
 } from '../services/TravelDeskService';
 import { TravelStatusTimeline } from '../components/TravelStatusTimeline';
 import { TravelAuditTrail } from '../components/TravelAuditTrail';
+import { TravelFormsDownloadPanel } from './TravelFormsDownloadPanel';
 import styles from '../../../wireframe.module.scss';
 
 export interface ITravelDeskTravelDetailViewProps {
+  context: WebPartContext;
   user: IUserInfo;
   travel: ITravelRequest;
   attachments: ITravelAttachment[];
@@ -59,6 +62,7 @@ const secondaryButtonStyle: React.CSSProperties = {
 };
 
 export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewProps> = ({
+  context,
   user,
   travel,
   attachments,
@@ -610,6 +614,9 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
                 </span>
               )}
             </div>
+
+            {/* Travel Desk Word Form Downloads (browser-only, eligible from Pending MD Approval onward) */}
+            <TravelFormsDownloadPanel context={context} travel={travel} />
 
             {/* Dynamic UI Audit Trail */}
             <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>

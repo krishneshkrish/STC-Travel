@@ -14,6 +14,21 @@ export const TravelWorkflowStatus = {
 
 export type TravelStatusValue = string;
 
+export const getTransportClasses = (mode: string): string[] => {
+  switch (mode) {
+    case 'Flight':
+      return ['Economy', 'Premium Economy', 'Business Class', 'First Class'];
+    case 'Train':
+      return ['1AC', '2AC', '3AC', 'AC Chair Car', 'Sleeper'];
+    case 'Bus':
+      return ['AC Sleeper', 'Sleeper', 'AC Seater', 'Semi-Sleeper'];
+    case 'Cab':
+      return ['Sedan', 'SUV', 'Hatchback'];
+    default:
+      return ['Standard'];
+  }
+};
+
 export interface ITravelAuditEntry {
   time: string;
   actor?: string;

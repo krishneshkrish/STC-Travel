@@ -38,7 +38,7 @@ export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNa
     return <HRTravelModule user={user} context={context} />;
   }
 
-  if (user.role === UserRole.FinanceTeam) {
+  if (user.role === UserRole.PurchasePerson) {
     return <FinanceTravelModule user={user} context={context} />;
   }
 

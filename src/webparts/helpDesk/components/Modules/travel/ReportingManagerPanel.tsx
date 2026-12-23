@@ -58,10 +58,10 @@ export const ReportingManagerPanel: React.FC<IReportingManagerPanelProps> = ({
   );
   const approveLabel = hrNeeded
     ? 'Approve \u2192 Travel + HR'
-    : 'Approve \u2192 Travel + Finance';
+    : 'Approve \u2192 Travel + Finance Manager';
   const routeHint = hrNeeded
     ? 'Routes to Travel Desk + HR.'
-    : 'Domestic + Business: HR approval is skipped (routes to Travel Desk + Finance).';
+    : 'Domestic + Business: HR approval is skipped (routes to Travel Desk + Finance Manager).';
 
   const handleApprove = async (): Promise<void> => {
     if (submitting) return;
@@ -104,11 +104,15 @@ export const ReportingManagerPanel: React.FC<IReportingManagerPanelProps> = ({
     }
   };
 
+  const isInternational = (request.tripType || '').trim().toLowerCase() === 'international';
+  const advCurrency = isInternational ? request.forexExchange || request.currency || 'INR' : 'INR';
+
   return (
     <div>
       <div className={`${styles.alert} ${styles.alertWarn}`}>
-        <strong>Reporting Manager Action:</strong> Verify Anticipated Travel Cost &amp; Travel
-        Advance Cost (INR). Edit if needed before approving.
+        <strong>Reporting Manager Action:</strong> Verify Anticipated Travel Cost (INR) &amp;{' '}
+        {isInternational ? `Travel Forex Advance (${advCurrency})` : 'Travel Advance Cost (INR)'}.
+        Edit if needed before approving.
         <div style={{ fontSize: '11px', marginTop: '4px' }}>{routeHint}</div>
       </div>
 
@@ -116,9 +120,7 @@ export const ReportingManagerPanel: React.FC<IReportingManagerPanelProps> = ({
 
       <div className={styles.formGrid2}>
         <div>
-          <label className={styles.formLabel}>
-            Anticipated Travel Cost ({request.currency || 'INR'})
-          </label>
+          <label className={styles.formLabel}>Anticipated Travel Cost (INR)</label>
           <input
             type="number"
             className={styles.formControl}
@@ -129,11 +131,17 @@ export const ReportingManagerPanel: React.FC<IReportingManagerPanelProps> = ({
           />
         </div>
         <div>
-          <label className={styles.formLabel}>Travel Advance Cost (INR)</label>
+          <label className={styles.formLabel}>
+            {isInternational ? `Travel Forex Advance (${advCurrency})` : 'Travel Advance Cost (INR)'}
+          </label>
           <input
             type="number"
             className={styles.formControl}
-            placeholder="Enter advance amount"
+            placeholder={
+              isInternational
+                ? `Enter forex advance amount in ${advCurrency}`
+                : 'Enter advance amount'
+            }
             value={advanceAmount}
             onChange={(e) => setAdvanceAmount(e.target.value)}
             disabled={submitting}

@@ -94,6 +94,11 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
   const statusBadge = getTravelStatusBadgeStyle(travel.status);
 
   const isOwnRequest = isOwnTravelRequest(travel, user);
+  const isOnBehalfRequest = (travel.raisedMode || '').trim().toLowerCase() === 'onbehalf';
+  const showAsCancel = isOwnRequest || isOnBehalfRequest;
+  const actionLabel = showAsCancel ? 'Cancel' : 'Reject';
+  const actionNoun = showAsCancel ? 'Cancellation' : 'Rejection';
+  const actionVerbGerund = showAsCancel ? 'Cancelling' : 'Rejecting';
   const isTerminal = isRejectedOrCancelledStatus(travel.status);
   const isAdminApproved =
     (travel.status || '').trim().toLowerCase() === TravelWorkflowStatus.PendingMDApproval.toLowerCase();
@@ -116,7 +121,7 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
     setActionError(null);
     const trimmed = cancelReason.trim();
     if (!trimmed) {
-      setActionError('Please provide a reason for cancelling this travel request.');
+      setActionError(`Please provide a reason for ${showAsCancel ? 'cancelling' : 'rejecting'} this travel request.`);
       return;
     }
     try {
@@ -126,7 +131,7 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
       setShowCancelModal(false);
       setCancelReason('');
     } catch (err: any) {
-      setActionError(err?.message || 'Failed to cancel travel request.');
+      setActionError(err?.message || `Failed to ${showAsCancel ? 'cancel' : 'reject'} travel request.`);
     }
   };
 
@@ -172,21 +177,21 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
             onClick={e => e.stopPropagation()}
           >
             <h3 style={{ margin: '0 0 8px 0', fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>
-              Confirm Travel Request Cancellation
+              Confirm Travel Request {actionNoun}
             </h3>
             <p style={{ margin: '0 0 14px 0', fontSize: '13px', color: '#475569', lineHeight: 1.5 }}>
-              Cancel travel request <strong>{travel.travelNumber}</strong> ({travel.destination})? Its
+              {actionLabel} travel request <strong>{travel.travelNumber}</strong> ({travel.destination})? Its
               status will change to <strong>Cancelled</strong> and be recorded in the audit trail.
             </p>
             <div style={{ marginBottom: '14px' }}>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
-                Cancellation Reason <span style={{ color: '#dc2626' }}>*</span>
+                {actionNoun} Reason <span style={{ color: '#dc2626' }}>*</span>
               </label>
               <textarea
                 value={cancelReason}
                 onChange={e => setCancelReason(e.target.value)}
                 rows={3}
-                placeholder="Provide reason for cancelling this travel request..."
+                placeholder={`Provide reason for ${showAsCancel ? 'cancelling' : 'rejecting'} this travel request...`}
                 style={{
                   width: '100%',
                   boxSizing: 'border-box',
@@ -229,7 +234,7 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
                   cursor: isSubmittingAction ? 'not-allowed' : 'pointer'
                 }}
               >
-                {isSubmittingAction ? 'Cancelling...' : 'Confirm Cancellation'}
+                {isSubmittingAction ? `${actionVerbGerund}...` : `Confirm ${actionNoun}`}
               </button>
             </div>
           </div>
@@ -378,7 +383,7 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
                   marginBottom: '14px'
                 }}
               >
-                Linked expense claim ({linkedExpense.claimReference || 'Claim'}) exists — cancellation is disabled.
+                Linked expense claim ({linkedExpense.claimReference || 'Claim'}) exists — {actionNoun.toLowerCase()} is disabled.
               </div>
             )}
 
@@ -443,7 +448,7 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
                       cursor: isSubmittingAction || isCancelBlockedByExpense ? 'not-allowed' : 'pointer'
                     }}
                   >
-                    {'\u2715'} Cancel Request
+                    {'\u2715'} {actionLabel} Request
                   </button>
                   <span style={{ fontSize: '12px', color: '#64748b' }}>
                     {isFinalApproved
@@ -456,7 +461,7 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
               {!isAdminApproved && !canShowCancelButton && (
                 <span style={{ fontSize: '12.5px', color: '#64748b' }}>
                   Read-only monitoring view. &ldquo;Set status to MD Approval&rdquo; unlocks at{' '}
-                  <strong>Pending MD Approval</strong>; &ldquo;Cancel Request&rdquo; unlocks at{' '}
+                  <strong>Pending MD Approval</strong>; &ldquo;{actionLabel} Request&rdquo; unlocks at{' '}
                   <strong>Approved</strong> (if no expense claim exists).
                 </span>
               )}

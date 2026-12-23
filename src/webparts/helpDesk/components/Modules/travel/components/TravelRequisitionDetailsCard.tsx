@@ -170,37 +170,28 @@ export const TravelRequisitionDetailsCard: React.FC<ITravelRequisitionDetailsCar
         <div>
           <div style={fieldLabelStyle}>Anticipated Cost</div>
           <div style={{ ...fieldValueStyle, fontWeight: 700 }}>
-            {currency} {cost.toLocaleString('en-IN')}
+            INR {cost.toLocaleString('en-IN')}
           </div>
           {travel.originalAnticipatedCost !== undefined &&
             travel.originalAnticipatedCost !== cost && (
               <div style={{ ...fieldSubStyle, textDecoration: 'line-through' }}>
-                {currency} {Number(travel.originalAnticipatedCost).toLocaleString('en-IN')}
+                INR {Number(travel.originalAnticipatedCost).toLocaleString('en-IN')}
               </div>
             )}
         </div>
 
         <div>
-          <div style={fieldLabelStyle}>Travel Advance</div>
+          <div style={fieldLabelStyle}>{isInternational ? 'Travel Forex Advance' : 'Travel Advance'}</div>
           <div style={{ ...fieldValueStyle, fontWeight: 700 }}>
-            INR {advance.toLocaleString('en-IN')}
+            {isInternational ? currency : 'INR'} {advance.toLocaleString('en-IN')}
           </div>
           {travel.originalAdvanceAmount !== undefined &&
             travel.originalAdvanceAmount !== advance && (
               <div style={{ ...fieldSubStyle, textDecoration: 'line-through' }}>
-                INR {Number(travel.originalAdvanceAmount).toLocaleString('en-IN')}
+                {isInternational ? currency : 'INR'} {Number(travel.originalAdvanceAmount).toLocaleString('en-IN')}
               </div>
             )}
         </div>
-
-        {isInternational && travel.totalCost !== undefined && (
-          <div>
-            <div style={fieldLabelStyle}>Total Cost (Intl)</div>
-            <div style={{ ...fieldValueStyle, fontWeight: 700 }}>
-              {currency} {Number(travel.totalCost).toLocaleString('en-IN')}
-            </div>
-          </div>
-        )}
 
         {(travel.raisedMode || raisedSubParts.length > 0) && (
           <div>

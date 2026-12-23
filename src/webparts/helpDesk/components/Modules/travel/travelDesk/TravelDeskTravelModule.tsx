@@ -242,7 +242,7 @@ export const TravelDeskTravelModule: React.FC<ITravelDeskTravelModuleProps> = ({
         actor: user
       });
       addToast(
-        `${params.mode === 'OnBehalf' ? 'On-Behalf' : 'Travel'} request ${created.travelNumber} submitted (Pending Reporting Manager).`,
+        `${params.mode === 'OnBehalf' ? 'On-Behalf' : 'Travel'} request ${created.travelNumber} submitted (${created.status}).`,
         'success'
       );
       await loadList(true);

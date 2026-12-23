@@ -16,6 +16,7 @@ import {
   GroupTravelService
 } from '../../../services/travel/GroupTravelService';
 import { LocationAutocomplete } from '../LocationAutocomplete';
+import { getTransportClasses } from './types/travelTypes';
 import styles from '../../wireframe.module.scss';
 
 export interface ITravelRequestFormProps {
@@ -97,6 +98,7 @@ export const TravelRequestForm: React.FC<ITravelRequestFormProps> = ({
   const [travelType, setTravelType] = React.useState<string>('');
   const [tripType, setTripType] = React.useState<TripType>('Domestic');
   const [modeOfTransport, setModeOfTransport] = React.useState<string>('Flight');
+  const [travelClass, setTravelClass] = React.useState<string>('Economy');
   const [origin, setOrigin] = React.useState<string>('');
   const [destination, setDestination] = React.useState<string>('');
   const [departureDate, setDepartureDate] = React.useState<string>('');
@@ -326,7 +328,7 @@ export const TravelRequestForm: React.FC<ITravelRequestFormProps> = ({
             typeOfTravel: travelType as TypeOfTravel,
             tripType,
             modeOfTransport,
-            travelClass: 'Economy',
+            travelClass,
             origin: origin.trim(),
             destination: destination.trim(),
             departureDate,
@@ -368,7 +370,7 @@ export const TravelRequestForm: React.FC<ITravelRequestFormProps> = ({
             typeOfTravel: travelType as TypeOfTravel,
             tripType,
             modeOfTransport,
-            travelClass: 'Economy',
+            travelClass,
             origin: origin.trim(),
             destination: destination.trim(),
             departureDate,
@@ -406,7 +408,7 @@ export const TravelRequestForm: React.FC<ITravelRequestFormProps> = ({
           travelType,
           tripType,
           modeOfTransport,
-          travelClass: 'Economy',
+          travelClass,
           origin: origin.trim(),
           destination: destination.trim(),
           departureDate,
@@ -445,7 +447,7 @@ export const TravelRequestForm: React.FC<ITravelRequestFormProps> = ({
     : targetStatus === TRAVEL_STATUS.PendingHRReview
     ? 'Submit Request → HR'
     : targetStatus === TRAVEL_STATUS.PendingFinanceReview
-    ? 'Submit Request → Finance'
+    ? 'Submit Request → Finance Manager'
     : 'Submit Request → Reporting Manager';
 
   return (
@@ -708,23 +710,8 @@ export const TravelRequestForm: React.FC<ITravelRequestFormProps> = ({
             </div>
 
             <div>
-              <label style={{ ...modalLabelStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span>
-                  Type of Travel <span style={{ color: '#dc2626' }}>*</span>
-                </span>
-                <span
-                  style={{
-                    backgroundColor: '#dcfce7',
-                    color: '#15803d',
-                    fontSize: '10px',
-                    fontWeight: 700,
-                    padding: '1px 6px',
-                    borderRadius: '4px',
-                    letterSpacing: '0.03em'
-                  }}
-                >
-                  NEW
-                </span>
+              <label style={modalLabelStyle}>
+                Type of Travel <span style={{ color: '#dc2626' }}>*</span>
               </label>
               <select
                 value={travelType}
@@ -746,7 +733,14 @@ export const TravelRequestForm: React.FC<ITravelRequestFormProps> = ({
               </label>
               <select
                 value={modeOfTransport}
-                onChange={(e) => setModeOfTransport(e.target.value)}
+                onChange={(e) => {
+                  const nextMode = e.target.value;
+                  setModeOfTransport(nextMode);
+                  const allowed = getTransportClasses(nextMode);
+                  if (allowed.indexOf(travelClass) === -1) {
+                    setTravelClass(allowed[0]);
+                  }
+                }}
                 style={modalInputStyle}
               >
                 {TRANSPORT_MODES.map((m) => (
@@ -758,8 +752,24 @@ export const TravelRequestForm: React.FC<ITravelRequestFormProps> = ({
             </div>
           </div>
 
-          {/* Row 2 (2 cols): Origin*, Destination* */}
-          <div className={styles.travelGrid2} style={{ marginBottom: '14px' }}>
+          {/* Row 2 (3 cols): Travel Class*, Origin*, Destination* */}
+          <div className={styles.travelGrid3} style={{ marginBottom: '14px' }}>
+            <div>
+              <label style={modalLabelStyle}>
+                Travel Class <span style={{ color: '#dc2626' }}>*</span>
+              </label>
+              <select
+                value={travelClass}
+                onChange={(e) => setTravelClass(e.target.value)}
+                style={modalInputStyle}
+              >
+                {getTransportClasses(modeOfTransport).map((cls) => (
+                  <option key={cls} value={cls}>
+                    {cls}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div>
               <label style={modalLabelStyle}>
                 Origin <span style={{ color: '#dc2626' }}>*</span>
@@ -900,11 +910,11 @@ export const TravelRequestForm: React.FC<ITravelRequestFormProps> = ({
             />
           </div>
 
-          {/* Row 6: Anticipated Travel Cost (half width, + Currency for International) */}
+          {/* Row 6: Anticipated Travel Cost (always INR, + Currency for International) */}
           <div className={styles.travelGrid2} style={{ marginBottom: '14px' }}>
             <div>
               <label style={modalLabelStyle}>
-                Anticipated Travel Cost ({tripType === 'International' ? forexExchange : 'INR ₹'}){' '}
+                Anticipated Travel Cost (INR ₹){' '}
                 <span style={{ color: '#dc2626' }}>*</span>
               </label>
               <input
@@ -983,7 +993,7 @@ export const TravelRequestForm: React.FC<ITravelRequestFormProps> = ({
                 }}
                 style={{ width: '15px', height: '15px', accentColor: '#2563eb' }}
               />
-              <span>Travel Advance Required</span>
+              <span>{tripType === 'International' ? 'Travel Forex Advance Required' : 'Travel Advance Required'}</span>
             </label>
           </div>
 
@@ -991,7 +1001,8 @@ export const TravelRequestForm: React.FC<ITravelRequestFormProps> = ({
             <div className={styles.travelGrid2} style={{ marginBottom: '20px' }}>
               <div>
                 <label style={modalLabelStyle}>
-                  Advance Amount (INR) <span style={{ color: '#dc2626' }}>*</span>
+                  {tripType === 'International' ? `Advance Forex Amount (${forexExchange})` : 'Advance Amount (INR)'}{' '}
+                  <span style={{ color: '#dc2626' }}>*</span>
                 </label>
                 <input
                   type="number"
@@ -999,7 +1010,11 @@ export const TravelRequestForm: React.FC<ITravelRequestFormProps> = ({
                   step="1"
                   value={advanceAmount}
                   onChange={(e) => setAdvanceAmount(e.target.value)}
-                  placeholder="Enter required advance amount in INR"
+                  placeholder={
+                    tripType === 'International'
+                      ? `Enter required forex advance amount in ${forexExchange}`
+                      : 'Enter required advance amount in INR'
+                  }
                   style={modalInputStyle}
                 />
               </div>

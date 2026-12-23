@@ -170,7 +170,7 @@ export class TravelFinanceService {
                 minute: '2-digit'
             }),
             actor: actorName,
-            role: 'Finance',
+            role: 'Finance Manager',
             text
         };
     }
@@ -231,7 +231,7 @@ export class TravelFinanceService {
             : '';
 
         const auditText =
-            `Finance (${actorName}) verified travel costs, advance and supporting documents, ` +
+            `Finance Manager (${actorName}) verified travel costs, advance and supporting documents, ` +
             `and forwarded the request to Purchase Admin (${TravelWorkflowStatus.PendingPurchaseAdmin})${remarksSuffix}`;
 
         const existingAudit = parseAuditTrail(travel.auditTrail);
@@ -297,7 +297,7 @@ export class TravelFinanceService {
         const optCols = await this.detectOptionalColumns();
 
         const auditText =
-            `Finance (${actorName}) rejected travel request. Reason: ${cleanReason}`;
+            `Finance Manager (${actorName}) rejected travel request. Reason: ${cleanReason}`;
 
         const existingAudit = parseAuditTrail(travel.auditTrail);
         const updatedAudit = [

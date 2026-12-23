@@ -149,7 +149,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
     }, [travel.id]);
 
     const canActAsFinance =
-        (user.role === UserRole.FinanceTeam || user.role === UserRole.SuperAdmin) &&
+        (user.role === UserRole.PurchasePerson || user.role === UserRole.SuperAdmin) &&
         travel.status === 'Pending Finance Review';
 
     const travelType = getEffectiveTypeOfTravel(travel);
@@ -208,13 +208,13 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
     const actionCard = (
         <div style={cardStyle}>
             <h4 style={{ margin: '0 0 14px 0', fontSize: '14px', fontWeight: 700, color: '#0f172a' }}>
-                Role Action (Finance)
+                Role Action (Finance Manager)
             </h4>
 
             {canActAsFinance ? (
                 <div>
                     <div style={infoBannerStyle}>
-                        <strong>Finance Review Required:</strong> Verify the anticipated cost, travel advance and supporting documents. Approve to forward the request to Purchase Admin, or reject with a reason.
+                        <strong>Finance Manager Review Required:</strong> Verify the anticipated cost, travel advance and supporting documents. Approve to forward the request to Purchase Admin, or reject with a reason.
                     </div>
 
                     {actionError && (
@@ -235,7 +235,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
                             lineHeight: 1.6
                         }}
                     >
-                        <div style={{ ...fieldLabelStyle, marginBottom: '6px' }}>Finance Verification Checklist</div>
+                        <div style={{ ...fieldLabelStyle, marginBottom: '6px' }}>Finance Manager Verification Checklist</div>
                         <div>• Verify anticipated travel cost.</div>
                         <div>• Verify requested travel advance.</div>
                         <div>• Review HR supporting documents and attachments.</div>
@@ -243,7 +243,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
 
                     <div style={{ marginBottom: '14px' }}>
                         <label style={{ ...formLabelStyle, marginBottom: '4px' }}>
-                            Finance Remarks (required if rejecting)
+                            Finance Manager Remarks (required if rejecting)
                         </label>
                         <textarea
                             rows={3}
@@ -308,7 +308,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
                         lineHeight: 1.5
                     }}
                 >
-                    Read-only view. Finance actions are available to Finance Team members when the request is in <strong>Pending Finance Review</strong>. Current status: <strong>{travel.status}</strong>.
+                    Read-only view. Finance Manager actions are available to Finance Manager members when the request is in <strong>Pending Finance Review</strong>. Current status: <strong>{travel.status}</strong>.
                 </div>
             )}
 
@@ -439,30 +439,20 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
                             <div>
                                 <div style={fieldLabelStyle}>Anticipated Cost</div>
                                 <div style={{ ...fieldValueStyle, fontWeight: 700 }}>
-                                    {currency} {cost.toLocaleString('en-IN')}
+                                    INR {cost.toLocaleString('en-IN')}
                                 </div>
                                 {travel.originalAnticipatedCost !== undefined && travel.originalAnticipatedCost !== cost && (
                                     <div style={{ ...fieldSubStyle, textDecoration: 'line-through' }}>
-                                        {currency} {travel.originalAnticipatedCost.toLocaleString('en-IN')}
+                                        INR {travel.originalAnticipatedCost.toLocaleString('en-IN')}
                                     </div>
                                 )}
                             </div>
-                            {isInternational && (
-                                <div>
-                                    <div style={fieldLabelStyle}>Total Cost (Intl)</div>
-                                    <div style={{ ...fieldValueStyle, fontWeight: 700 }}>
-                                        {travel.totalCost !== undefined
-                                            ? `${currency} ${Number(travel.totalCost).toLocaleString('en-IN')}`
-                                            : 'Not specified'}
-                                    </div>
-                                </div>
-                            )}
                             <div>
-                                <div style={fieldLabelStyle}>Travel Advance</div>
-                                <div style={fieldValueStyle}>INR {advance.toLocaleString('en-IN')}</div>
+                                <div style={fieldLabelStyle}>{isInternational ? 'Travel Forex Advance' : 'Travel Advance'}</div>
+                                <div style={fieldValueStyle}>{isInternational ? currency : 'INR'} {advance.toLocaleString('en-IN')}</div>
                                 {travel.originalAdvanceAmount !== undefined && travel.originalAdvanceAmount !== advance && (
                                     <div style={{ ...fieldSubStyle, textDecoration: 'line-through' }}>
-                                        INR {travel.originalAdvanceAmount.toLocaleString('en-IN')}
+                                        {isInternational ? currency : 'INR'} {travel.originalAdvanceAmount.toLocaleString('en-IN')}
                                     </div>
                                 )}
                             </div>

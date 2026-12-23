@@ -81,29 +81,94 @@ export const ProjectManagerView: React.FC<IProjectManagerViewProps> = ({
       </div>
 
       <div className={styles.statsGrid}>
-        <div className={styles.statCard}>
+        <div
+          className={styles.statCard}
+          role="button"
+          tabIndex={0}
+          onClick={() => setStatusFilter('All')}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setStatusFilter('All'); }}
+          style={{
+            cursor: 'pointer',
+            outline: statusFilter === 'All' ? '2px solid #0f172a' : 'none',
+            outlineOffset: '-2px'
+          }}
+        >
           <div className={styles.statLabel} style={{ color: '#64748b' }}>Total Travel</div>
           <div className={styles.statValue} style={{ color: '#0f172a' }}>{requests.length}</div>
         </div>
-        <div className={styles.statCard}>
+        <div
+          className={styles.statCard}
+          role="button"
+          tabIndex={0}
+          onClick={() => setStatusFilter(statusFilter === TRAVEL_STATUS.PendingReportingManager ? 'All' : TRAVEL_STATUS.PendingReportingManager)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setStatusFilter(statusFilter === TRAVEL_STATUS.PendingReportingManager ? 'All' : TRAVEL_STATUS.PendingReportingManager); }}
+          style={{
+            cursor: 'pointer',
+            outline: statusFilter === TRAVEL_STATUS.PendingReportingManager ? '2px solid #d97706' : 'none',
+            outlineOffset: '-2px'
+          }}
+        >
           <div className={styles.statLabel} style={{ color: '#d97706' }}>Pending Rep. Manager</div>
           <div className={styles.statValue} style={{ color: '#d97706' }}>{rmCount}</div>
         </div>
-        <div className={styles.statCard}>
+        <div
+          className={styles.statCard}
+          role="button"
+          tabIndex={0}
+          onClick={() => setStatusFilter(statusFilter === TRAVEL_STATUS.PendingHRReview ? 'All' : TRAVEL_STATUS.PendingHRReview)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setStatusFilter(statusFilter === TRAVEL_STATUS.PendingHRReview ? 'All' : TRAVEL_STATUS.PendingHRReview); }}
+          style={{
+            cursor: 'pointer',
+            outline: statusFilter === TRAVEL_STATUS.PendingHRReview ? '2px solid #0284c7' : 'none',
+            outlineOffset: '-2px'
+          }}
+        >
           <div className={styles.statLabel} style={{ color: '#0284c7' }}>Pending HR Review</div>
           <div className={styles.statValue} style={{ color: '#0284c7' }}>{hrCount}</div>
         </div>
-        <div className={styles.statCard}>
-          <div className={styles.statLabel} style={{ color: '#4f46e5' }}>Pending Finance</div>
+        <div
+          className={styles.statCard}
+          role="button"
+          tabIndex={0}
+          onClick={() => setStatusFilter(statusFilter === TRAVEL_STATUS.PendingFinanceReview ? 'All' : TRAVEL_STATUS.PendingFinanceReview)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setStatusFilter(statusFilter === TRAVEL_STATUS.PendingFinanceReview ? 'All' : TRAVEL_STATUS.PendingFinanceReview); }}
+          style={{
+            cursor: 'pointer',
+            outline: statusFilter === TRAVEL_STATUS.PendingFinanceReview ? '2px solid #4f46e5' : 'none',
+            outlineOffset: '-2px'
+          }}
+        >
+          <div className={styles.statLabel} style={{ color: '#4f46e5' }}>Pending Finance Manager</div>
           <div className={styles.statValue} style={{ color: '#4f46e5' }}>{finCount}</div>
         </div>
-        <div className={styles.statCard}>
+        <div
+          className={styles.statCard}
+          role="button"
+          tabIndex={0}
+          onClick={() => setStatusFilter(statusFilter === TRAVEL_STATUS.PendingPurchaseAdmin ? 'All' : TRAVEL_STATUS.PendingPurchaseAdmin)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setStatusFilter(statusFilter === TRAVEL_STATUS.PendingPurchaseAdmin ? 'All' : TRAVEL_STATUS.PendingPurchaseAdmin); }}
+          style={{
+            cursor: 'pointer',
+            outline: statusFilter === TRAVEL_STATUS.PendingPurchaseAdmin ? '2px solid #9333ea' : 'none',
+            outlineOffset: '-2px'
+          }}
+        >
           <div className={styles.statLabel} style={{ color: '#9333ea' }}>Pending Purchase Admin</div>
           <div className={styles.statValue} style={{ color: '#9333ea' }}>{paCount}</div>
         </div>
         <div
           className={styles.statCard}
-          style={{ backgroundColor: '#f0fdf4', border: '1.5px solid #86efac' }}
+          role="button"
+          tabIndex={0}
+          onClick={() => setStatusFilter(statusFilter === TRAVEL_STATUS.Approved ? 'All' : TRAVEL_STATUS.Approved)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setStatusFilter(statusFilter === TRAVEL_STATUS.Approved ? 'All' : TRAVEL_STATUS.Approved); }}
+          style={{
+            backgroundColor: '#f0fdf4',
+            border: '1.5px solid #86efac',
+            cursor: 'pointer',
+            outline: statusFilter === TRAVEL_STATUS.Approved ? '2px solid #15803d' : 'none',
+            outlineOffset: '-2px'
+          }}
         >
           <div className={styles.statLabel} style={{ color: '#166534' }}>Approved ✨</div>
           <div className={styles.statValue} style={{ color: '#15803d' }}>{approvedCount}</div>

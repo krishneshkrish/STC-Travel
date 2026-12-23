@@ -441,35 +441,29 @@ export const PurchaseAdminTravelDetailView: React.FC<IPurchaseAdminTravelDetailV
               <div>
                 <div style={fieldLabelStyle}>Anticipated Cost (Read-only)</div>
                 <div style={{ ...fieldValueStyle, fontWeight: 700 }}>
-                  {currency} {cost.toLocaleString('en-IN')}
+                  INR {cost.toLocaleString('en-IN')}
                 </div>
                 {travel.originalAnticipatedCost !== undefined &&
                   travel.originalAnticipatedCost !== cost && (
                     <div style={{ ...fieldSubStyle, textDecoration: 'line-through' }}>
-                      {currency} {Number(travel.originalAnticipatedCost).toLocaleString('en-IN')}
+                      INR {Number(travel.originalAnticipatedCost).toLocaleString('en-IN')}
                     </div>
                   )}
               </div>
               <div>
-                <div style={fieldLabelStyle}>Travel Advance (Read-only)</div>
+                <div style={fieldLabelStyle}>
+                  {isInternational ? 'Travel Forex Advance (Read-only)' : 'Travel Advance (Read-only)'}
+                </div>
                 <div style={{ ...fieldValueStyle, fontWeight: 700 }}>
-                  INR {advance.toLocaleString('en-IN')}
+                  {isInternational ? currency : 'INR'} {advance.toLocaleString('en-IN')}
                 </div>
                 {travel.originalAdvanceAmount !== undefined &&
                   travel.originalAdvanceAmount !== advance && (
                     <div style={{ ...fieldSubStyle, textDecoration: 'line-through' }}>
-                      INR {Number(travel.originalAdvanceAmount).toLocaleString('en-IN')}
+                      {isInternational ? currency : 'INR'} {Number(travel.originalAdvanceAmount).toLocaleString('en-IN')}
                     </div>
                   )}
               </div>
-              {isInternational && (
-                <div>
-                  <div style={fieldLabelStyle}>Total Cost (International)</div>
-                  <div style={{ ...fieldValueStyle, fontWeight: 700 }}>
-                    {currency} {Number(travel.totalCost || 0).toLocaleString('en-IN')}
-                  </div>
-                </div>
-              )}
             </div>
 
             {travel.purpose && (

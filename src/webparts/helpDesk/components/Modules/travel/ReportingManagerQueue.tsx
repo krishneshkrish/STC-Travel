@@ -86,11 +86,33 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
       </div>
 
       <div className={styles.statsGrid}>
-        <div className={styles.statCard}>
+        <div
+          className={styles.statCard}
+          role="button"
+          tabIndex={0}
+          onClick={() => setStatusFilter('All')}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setStatusFilter('All'); }}
+          style={{
+            cursor: 'pointer',
+            outline: statusFilter === 'All' ? '2px solid #0f172a' : 'none',
+            outlineOffset: '-2px'
+          }}
+        >
           <div className={styles.statLabel} style={{ color: '#64748b' }}>Total Travel</div>
           <div className={styles.statValue} style={{ color: '#0f172a' }}>{requests.length}</div>
         </div>
-        <div className={styles.statCard}>
+        <div
+          className={styles.statCard}
+          role="button"
+          tabIndex={0}
+          onClick={() => setStatusFilter(statusFilter === TRAVEL_STATUS.PendingReportingManager ? 'All' : TRAVEL_STATUS.PendingReportingManager)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setStatusFilter(statusFilter === TRAVEL_STATUS.PendingReportingManager ? 'All' : TRAVEL_STATUS.PendingReportingManager); }}
+          style={{
+            cursor: 'pointer',
+            outline: statusFilter === TRAVEL_STATUS.PendingReportingManager ? '2px solid #d97706' : 'none',
+            outlineOffset: '-2px'
+          }}
+        >
           <div className={styles.statLabel} style={{ color: '#d97706' }}>
             Pending Rep. Manager
           </div>
@@ -98,7 +120,18 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
             {pendingCount}
           </div>
         </div>
-        <div className={styles.statCard}>
+        <div
+          className={styles.statCard}
+          role="button"
+          tabIndex={0}
+          onClick={() => setStatusFilter(statusFilter === TRAVEL_STATUS.PendingHRReview ? 'All' : TRAVEL_STATUS.PendingHRReview)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setStatusFilter(statusFilter === TRAVEL_STATUS.PendingHRReview ? 'All' : TRAVEL_STATUS.PendingHRReview); }}
+          style={{
+            cursor: 'pointer',
+            outline: statusFilter === TRAVEL_STATUS.PendingHRReview ? '2px solid #0284c7' : 'none',
+            outlineOffset: '-2px'
+          }}
+        >
           <div className={styles.statLabel} style={{ color: '#0284c7' }}>
             Pending HR Review
           </div>
@@ -106,15 +139,37 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
             {hrCount}
           </div>
         </div>
-        <div className={styles.statCard}>
+        <div
+          className={styles.statCard}
+          role="button"
+          tabIndex={0}
+          onClick={() => setStatusFilter(statusFilter === TRAVEL_STATUS.PendingFinanceReview ? 'All' : TRAVEL_STATUS.PendingFinanceReview)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setStatusFilter(statusFilter === TRAVEL_STATUS.PendingFinanceReview ? 'All' : TRAVEL_STATUS.PendingFinanceReview); }}
+          style={{
+            cursor: 'pointer',
+            outline: statusFilter === TRAVEL_STATUS.PendingFinanceReview ? '2px solid #4f46e5' : 'none',
+            outlineOffset: '-2px'
+          }}
+        >
           <div className={styles.statLabel} style={{ color: '#4f46e5' }}>
-            Pending Finance
+            Pending Finance Manager
           </div>
           <div className={styles.statValue} style={{ color: '#4f46e5' }}>
             {finCount}
           </div>
         </div>
-        <div className={styles.statCard}>
+        <div
+          className={styles.statCard}
+          role="button"
+          tabIndex={0}
+          onClick={() => setStatusFilter(statusFilter === TRAVEL_STATUS.PendingPurchaseAdmin ? 'All' : TRAVEL_STATUS.PendingPurchaseAdmin)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setStatusFilter(statusFilter === TRAVEL_STATUS.PendingPurchaseAdmin ? 'All' : TRAVEL_STATUS.PendingPurchaseAdmin); }}
+          style={{
+            cursor: 'pointer',
+            outline: statusFilter === TRAVEL_STATUS.PendingPurchaseAdmin ? '2px solid #9333ea' : 'none',
+            outlineOffset: '-2px'
+          }}
+        >
           <div className={styles.statLabel} style={{ color: '#9333ea' }}>
             Pending Purchase Admin
           </div>
@@ -124,7 +179,17 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
         </div>
         <div
           className={styles.statCard}
-          style={{ backgroundColor: '#f0fdf4', border: '1.5px solid #86efac' }}
+          role="button"
+          tabIndex={0}
+          onClick={() => setStatusFilter(statusFilter === TRAVEL_STATUS.Approved ? 'All' : TRAVEL_STATUS.Approved)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setStatusFilter(statusFilter === TRAVEL_STATUS.Approved ? 'All' : TRAVEL_STATUS.Approved); }}
+          style={{
+            backgroundColor: '#f0fdf4',
+            border: '1.5px solid #86efac',
+            cursor: 'pointer',
+            outline: statusFilter === TRAVEL_STATUS.Approved ? '2px solid #15803d' : 'none',
+            outlineOffset: '-2px'
+          }}
         >
           <div className={styles.statLabel} style={{ color: '#166534' }}>
             Approved ✨
@@ -193,7 +258,6 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
                 {filtered.map((req) => {
                   const typeOfTravel = req.typeOfTravel || req.travelType || 'Business';
                   const isBus = typeOfTravel.toLowerCase() === 'business';
-                  const currency = req.currency || 'INR';
                   const hasCostChanged =
                     req.originalAnticipatedCost !== undefined &&
                     req.originalAnticipatedCost !== req.anticipatedCost;
@@ -231,7 +295,7 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
                         </div>
                       </td>
                       <td style={{ fontWeight: 600, color: '#0f172a' }}>
-                        {currency} {Number(req.anticipatedCost || 0).toLocaleString('en-IN')}
+                        INR {Number(req.anticipatedCost || 0).toLocaleString('en-IN')}
                         {hasCostChanged && (
                           <div
                             style={{
@@ -240,7 +304,7 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
                               textDecoration: 'line-through'
                             }}
                           >
-                            {currency}{' '}
+                            INR{' '}
                             {Number(req.originalAnticipatedCost).toLocaleString('en-IN')}
                           </div>
                         )}
@@ -256,10 +320,34 @@ export const ReportingManagerQueue: React.FC<IReportingManagerQueueProps> = ({
                       >
                         <button
                           type="button"
-                          className={styles.btnView}
                           onClick={() => onSelectRequest(req)}
+                          style={
+                            req.status === TRAVEL_STATUS.PendingReportingManager
+                              ? {
+                                  padding: '5px 10px',
+                                  borderRadius: '6px',
+                                  border: 'none',
+                                  backgroundColor: '#0f172a',
+                                  color: '#ffffff',
+                                  fontSize: '12px',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  whiteSpace: 'nowrap'
+                                }
+                              : {
+                                  padding: '5px 10px',
+                                  borderRadius: '6px',
+                                  border: '1px solid #cbd5e1',
+                                  backgroundColor: '#ffffff',
+                                  color: '#0f172a',
+                                  fontSize: '12px',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                  whiteSpace: 'nowrap'
+                                }
+                          }
                         >
-                          View Details
+                          {req.status === TRAVEL_STATUS.PendingReportingManager ? 'Review & Approve' : 'View Details'}
                         </button>
                       </td>
                     </tr>

@@ -12,6 +12,7 @@ import {
   TripType
 } from '../../../../constants/travelStatuses';
 import { LocationAutocomplete } from '../../LocationAutocomplete';
+import { getTransportClasses } from '../types/travelTypes';
 import { TravelAuditTrail } from '../components/TravelAuditTrail';
 import { TravelStatusTimeline } from '../components/TravelStatusTimeline';
 import { TravelRequisitionDetailsCard } from '../components/TravelRequisitionDetailsCard';
@@ -106,21 +107,6 @@ const TRAVEL_TYPES = ['Business', 'Deputation'] as const;
 const TRIP_TYPES = ['Domestic', 'International'] as const;
 const TRANSPORT_MODES = ['Flight', 'Train', 'Bus', 'Cab'] as const;
 const FOREX_CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'SGD', 'JPY', 'AUD'] as const;
-
-const getTransportClasses = (mode: string): string[] => {
-  switch (mode) {
-    case 'Flight':
-      return ['Economy', 'Business Class'];
-    case 'Train':
-      return ['AC Sleeper', 'Sleeper'];
-    case 'Bus':
-      return ['AC Sleeper', 'Sleeper', 'Semi-Sleeper'];
-    case 'Cab':
-      return ['Sedan', 'SUV', 'Hatchback'];
-    default:
-      return ['Economy'];
-  }
-};
 
 const getTodayLocalDateStr = (): string => {
   const now = new Date();
@@ -879,13 +865,6 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
     minHeight: '36px'
   };
 
-  const getDetailCurrencyLabel = (req: ITravelRequest): string => {
-    if (req.tripType === 'International' && req.forexExchange) {
-      return req.forexExchange;
-    }
-    return req.currency || 'INR';
-  };
-
   return (
     <div style={{ maxWidth: '1320px', width: '100%', boxSizing: 'border-box', margin: '0 auto', padding: '0 4px' }}>
       {/* Toast Notifications */}
@@ -1224,7 +1203,6 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                     const canCancel = !isTravelTerminalStatus(req.status) && !linkedExpense && !expenseCheckError;
                     const typeVal = req.typeOfTravel || req.travelType || 'Business';
                     const isDeputation = typeVal.toLowerCase() === 'deputation';
-                    const costCurrency = getDetailCurrencyLabel(req);
                     const rawCost = Number(req.anticipatedCost || req.estimatedCost || 0);
 
                     return (
@@ -1277,7 +1255,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                           </div>
                         </td>
                         <td style={{ padding: '12px 14px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap' }}>
-                          {costCurrency} {rawCost.toLocaleString('en-IN')}
+                          INR {rawCost.toLocaleString('en-IN')}
                         </td>
                         <td style={{ padding: '12px 14px' }}>
                           <span
@@ -1556,23 +1534,8 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                 </div>
 
                 <div>
-                  <label style={{ ...modalLabelStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span>
-                      Type of Travel <span style={{ color: '#dc2626' }}>*</span>
-                    </span>
-                    <span
-                      style={{
-                        backgroundColor: '#dcfce7',
-                        color: '#15803d',
-                        fontSize: '10px',
-                        fontWeight: 700,
-                        padding: '1px 6px',
-                        borderRadius: '4px',
-                        letterSpacing: '0.03em'
-                      }}
-                    >
-                      NEW
-                    </span>
+                  <label style={modalLabelStyle}>
+                    Type of Travel <span style={{ color: '#dc2626' }}>*</span>
                   </label>
                   <select
                     value={travelType}
@@ -1606,8 +1569,24 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                 </div>
               </div>
 
-              {/* Row 2 (2 cols): Origin*, Destination* */}
-              <div className={styles.travelGrid2} style={{ marginBottom: '14px' }}>
+              {/* Row 2 (3 cols): Travel Class*, Origin*, Destination* */}
+              <div className={styles.travelGrid3} style={{ marginBottom: '14px' }}>
+                <div>
+                  <label style={modalLabelStyle}>
+                    Travel Class <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <select
+                    value={travelClass}
+                    onChange={e => setTravelClass(e.target.value)}
+                    style={modalInputStyle}
+                  >
+                    {getTransportClasses(modeOfTransport).map(cls => (
+                      <option key={cls} value={cls}>
+                        {cls}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div>
                   <label style={modalLabelStyle}>
                     Origin <span style={{ color: '#dc2626' }}>*</span>
@@ -1748,11 +1727,11 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                 />
               </div>
 
-              {/* Row 6: Anticipated Travel Cost (half width, + Currency for International) */}
+              {/* Row 6: Anticipated Travel Cost (always INR, + Currency for International) */}
               <div className={styles.travelGrid2} style={{ marginBottom: '14px' }}>
                 <div>
                   <label style={modalLabelStyle}>
-                    Anticipated Travel Cost ({tripType === 'International' ? forexExchange : 'INR ₹'}){' '}
+                    Anticipated Travel Cost (INR ₹){' '}
                     <span style={{ color: '#dc2626' }}>*</span>
                   </label>
                   <input
@@ -1831,7 +1810,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                     }}
                     style={{ width: '15px', height: '15px', accentColor: '#2563eb' }}
                   />
-                  <span>Travel Advance Required</span>
+                  <span>{tripType === 'International' ? 'Travel Forex Advance Required' : 'Travel Advance Required'}</span>
                 </label>
               </div>
 
@@ -1839,7 +1818,8 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                 <div className={styles.travelGrid2} style={{ marginBottom: '20px' }}>
                   <div>
                     <label style={modalLabelStyle}>
-                      Advance Amount (INR) <span style={{ color: '#dc2626' }}>*</span>
+                      {tripType === 'International' ? `Advance Forex Amount (${forexExchange})` : 'Advance Amount (INR)'}{' '}
+                      <span style={{ color: '#dc2626' }}>*</span>
                     </label>
                     <input
                       type="number"
@@ -1847,7 +1827,11 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
                       step="1"
                       value={advanceAmount}
                       onChange={e => setAdvanceAmount(e.target.value)}
-                      placeholder="Enter required advance amount in INR"
+                      placeholder={
+                        tripType === 'International'
+                          ? `Enter required forex advance amount in ${forexExchange}`
+                          : 'Enter required advance amount in INR'
+                      }
                       style={modalInputStyle}
                     />
                   </div>

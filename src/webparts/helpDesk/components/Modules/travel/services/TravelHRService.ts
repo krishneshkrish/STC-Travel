@@ -314,7 +314,7 @@ export class TravelHRService {
     const existingAttachments = await this.spService.getTravelRequestAttachments(itemId);
     const existingHrDocs = parseHrDocuments(travel.hrDocuments);
     if (files.length === 0 && existingHrDocs.length === 0 && existingAttachments.length === 0) {
-      throw new Error('Please upload at least one HR supporting document before forwarding to Finance.');
+      throw new Error('Please upload at least one HR supporting document before forwarding to Finance Manager.');
     }
 
     const uploadedNames: string[] = [];
@@ -344,7 +344,7 @@ export class TravelHRService {
       ? `uploaded ${uploadedNames.join(', ')}`
       : `verified supporting document(s) (${mergedDocs.join(', ')})`;
     const remarksSuffix = remarks && remarks.trim() ? ` | Remarks: ${remarks.trim()}` : '';
-    const auditText = `HR (${actorName}) ${docSummary} & forwarded to Finance (${TravelWorkflowStatus.PendingFinanceReview})${remarksSuffix}`;
+    const auditText = `HR (${actorName}) ${docSummary} & forwarded to Finance Manager (${TravelWorkflowStatus.PendingFinanceReview})${remarksSuffix}`;
 
     const existingAudit = parseAuditTrail(travel.auditTrail);
     const updatedAudit = [...existingAudit, this.buildAuditEntry(actorName, auditText)];

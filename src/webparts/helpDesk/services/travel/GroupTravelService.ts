@@ -184,13 +184,6 @@ export class GroupTravelService {
       throw new Error('Please select at least one team employee for the Group Travel Request.');
     }
 
-    if (
-      input.tripType === 'International' &&
-      (input.totalCost === undefined || isNaN(Number(input.totalCost)) || Number(input.totalCost) <= 0)
-    ) {
-      throw new Error('Total Cost is required for International Travel Requests.');
-    }
-
     const resolvedRm = resolveGroupReportingManager(input.groupEmployees);
     const reportingManagerValue =
       resolvedRm.email || resolvedRm.name || input.reportingManager || '';
@@ -316,13 +309,6 @@ export class GroupTravelService {
     },
     actor: IUserInfo
   ): Promise<ITravelRequestExt> {
-    if (
-      input.tripType === 'International' &&
-      (input.totalCost === undefined || isNaN(Number(input.totalCost)) || Number(input.totalCost) <= 0)
-    ) {
-      throw new Error('Total Cost is required for International Travel Requests.');
-    }
-
     const initialStatus = getInitialTravelStatus({
       raisedByRole: actor.role,
       tripType: input.tripType,

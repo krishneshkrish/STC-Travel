@@ -168,7 +168,7 @@ export const PurchaseAdminTravelListView: React.FC<IPurchaseAdminTravelListViewP
             ✈️ Travel Requests — Purchase Admin Review
           </div>
           <div style={{ fontSize: '13px', fontWeight: 400, color: '#64748b', marginTop: '4px' }}>
-            Review Finance-approved travel requests and approve (Admin Approved) for Travel Desk MD Approval, or reject with a reason
+            Review Finance Manager-approved travel requests and approve (Admin Approved) for Travel Desk MD Approval, or reject with a reason
           </div>
         </div>
       </div>
@@ -214,7 +214,7 @@ export const PurchaseAdminTravelListView: React.FC<IPurchaseAdminTravelListViewP
         {renderStatCard(
           'Pending Finance Review',
           counts.finance,
-          'With Finance Team',
+          'With Finance Manager',
           '#4f46e5',
           statusFilter === TravelWorkflowStatus.PendingFinanceReview,
           () => {
@@ -356,7 +356,6 @@ export const PurchaseAdminTravelListView: React.FC<IPurchaseAdminTravelListViewP
                 const isBusiness = travelType.toLowerCase() === 'business';
                 const cost = Number(r.anticipatedCost || r.estimatedCost || 0);
                 const origCost = r.originalAnticipatedCost;
-                const curr = r.forexExchange || r.currency || 'INR';
 
                 return (
                   <tr key={r.id} onClick={() => onSelectTravel(r)} style={{ cursor: 'pointer' }}>
@@ -403,10 +402,10 @@ export const PurchaseAdminTravelListView: React.FC<IPurchaseAdminTravelListViewP
                       </div>
                     </td>
                     <td style={{ fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap' }}>
-                      {curr} {cost.toLocaleString('en-IN')}
+                      INR {cost.toLocaleString('en-IN')}
                       {origCost !== undefined && origCost !== cost && (
                         <div style={{ fontSize: '10px', color: '#64748b', textDecoration: 'line-through' }}>
-                          {curr} {Number(origCost).toLocaleString('en-IN')}
+                          INR {Number(origCost).toLocaleString('en-IN')}
                         </div>
                       )}
                     </td>
@@ -431,18 +430,33 @@ export const PurchaseAdminTravelListView: React.FC<IPurchaseAdminTravelListViewP
                       <button
                         type="button"
                         onClick={() => onSelectTravel(r)}
-                        style={{
-                          backgroundColor: '#f1f5f9',
-                          color: '#334155',
-                          border: '1px solid #cbd5e1',
-                          padding: '6px 12px',
-                          borderRadius: '6px',
-                          fontWeight: 600,
-                          fontSize: '12px',
-                          cursor: 'pointer'
-                        }}
+                        style={
+                          (r.status || '').trim().toLowerCase() === 'pending purchase admin'
+                            ? {
+                                padding: '5px 10px',
+                                borderRadius: '6px',
+                                border: 'none',
+                                backgroundColor: '#0f172a',
+                                color: '#ffffff',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap'
+                              }
+                            : {
+                                padding: '5px 10px',
+                                borderRadius: '6px',
+                                border: '1px solid #cbd5e1',
+                                backgroundColor: '#ffffff',
+                                color: '#0f172a',
+                                fontSize: '12px',
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap'
+                              }
+                        }
                       >
-                        👁 View Details
+                        {(r.status || '').trim().toLowerCase() === 'pending purchase admin' ? 'Review & Approve' : 'View Details'}
                       </button>
                     </td>
                   </tr>

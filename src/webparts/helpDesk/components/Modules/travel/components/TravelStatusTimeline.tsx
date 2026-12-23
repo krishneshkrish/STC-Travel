@@ -94,8 +94,8 @@ export const TravelStatusTimeline: React.FC<ITravelStatusTimelineProps> = ({
     if (hrRequired) {
       base.push({
         key: 'hr',
-        role: 'Travel Desk View + HR Docs',
-        description: 'Visible in Travel Desk; HR uploads supporting docs',
+        role: 'HR Documents',
+        description: 'HR uploads supporting documents',
         matchKeywords: ['hr', 'pending finance review']
       });
     }
@@ -103,10 +103,10 @@ export const TravelStatusTimeline: React.FC<ITravelStatusTimelineProps> = ({
     base.push(
       {
         key: 'finance',
-        role: 'Finance Team',
+        role: 'Finance Manager',
         description: hrRequired
           ? 'Review HR Docs & Cost'
-          : 'Visible in Travel Desk; Finance reviews Cost (HR skipped)',
+          : 'Visible in Travel Desk; Finance Manager reviews Cost (HR skipped)',
         matchKeywords: ['finance', 'pending purchase admin']
       },
       {
@@ -290,7 +290,7 @@ export const TravelStatusTimeline: React.FC<ITravelStatusTimelineProps> = ({
             marginBottom: '14px'
           }}
         >
-          <strong>Conditional HR Rule:</strong> Domestic + Business travel skips HR approval and routes directly from Reporting Manager to Finance.
+          <strong>Conditional HR Rule:</strong> Domestic + Business travel skips HR approval and routes directly from Reporting Manager to Finance Manager.
         </div>
       )}
 

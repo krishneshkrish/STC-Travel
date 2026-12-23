@@ -444,10 +444,7 @@ export class TravelFormDocxService {
     const anticipatedTravelDate =
       depDate && retDate ? `${depDate} to ${retDate}` : depDate || retDate || '';
     const totalDays = calculateInclusiveDaysIST(mapped.departureDate, mapped.returnDate);
-    const division = [mapped.department, mapped.du, mapped.businessUnit]
-      .map(p => (p || '').trim())
-      .filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx)
-      .join(' / ');
+    const division = (mapped.businessUnit || '').trim();
     const conferenceMeeting = [mapped.projectName, mapped.projectCode, mapped.subproject]
       .map(p => (p || '').trim())
       .filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx)
@@ -540,10 +537,16 @@ export class TravelFormDocxService {
       const refNo = `RFMTVMP-${requestId}-${empCode}`;
       const safeEmpCode = sanitizeFileNamePart(empCode, `T${i + 1}`);
 
+      const projectCodeDu = [mapped.projectCode, mapped.du]
+        .map(p => (p || '').trim())
+        .filter(Boolean)
+        .join(' / ');
+
       const justificationData: Record<string, string> = {
         name: t.name,
         employeeCode: empCode,
         designation: desig,
+        projectCodeDu,
         refNo,
         submissionDate,
         anticipatedTravelDate,

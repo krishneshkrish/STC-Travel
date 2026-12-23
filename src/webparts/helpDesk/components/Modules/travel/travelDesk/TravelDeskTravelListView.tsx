@@ -20,6 +20,7 @@ import {
   TravelWorkflowStatus,
   getEffectiveTypeOfTravel,
   getTravelStatusBadgeStyle,
+  getTransportClasses,
   isHrRequiredForTravel,
   isPendingHrReviewStatus
 } from '../types/travelTypes';
@@ -188,6 +189,7 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
   const [tripType, setTripType] = React.useState<TripType>('Domestic');
   const [travelType, setTravelType] = React.useState<string>('Business');
   const [modeOfTransport, setModeOfTransport] = React.useState<string>('Flight');
+  const [travelClass, setTravelClass] = React.useState<string>('Economy');
   const [origin, setOrigin] = React.useState<string>('');
   const [destination, setDestination] = React.useState<string>('');
   const [departureDate, setDepartureDate] = React.useState<string>('');
@@ -197,7 +199,6 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
   const [subproject, setSubproject] = React.useState<string>('');
   const [purpose, setPurpose] = React.useState<string>('');
   const [anticipatedCost, setAnticipatedCost] = React.useState<string>('');
-  const [totalCost, setTotalCost] = React.useState<string>('');
   const [forexExchange, setForexExchange] = React.useState<string>('USD');
   const [travelArrangedByCompany, setTravelArrangedByCompany] = React.useState<boolean>(true);
   const [accommodationArrangedByCompany, setAccommodationArrangedByCompany] = React.useState<boolean>(true);
@@ -353,6 +354,7 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
     setTripType('Domestic');
     setTravelType('Business');
     setModeOfTransport('Flight');
+    setTravelClass('Economy');
     setOrigin('');
     setDestination('');
     setDepartureDate('');
@@ -362,7 +364,6 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
     setSubproject('');
     setPurpose('');
     setAnticipatedCost('');
-    setTotalCost('');
     setForexExchange('USD');
     setTravelArrangedByCompany(true);
     setAccommodationArrangedByCompany(true);
@@ -514,11 +515,6 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
       errors.push('Anticipated Travel Cost is mandatory and must be greater than 0.');
     }
 
-    const totCostNum = Number(totalCost);
-    if (isInternational && (!totalCost || isNaN(totCostNum) || totCostNum <= 0)) {
-      errors.push('Total Cost is mandatory for International trips and must be greater than 0.');
-    }
-
     if (travelAdvanceRequired) {
       const advNum = Number(advanceAmount);
       if (!advanceAmount || isNaN(advNum) || advNum <= 0) {
@@ -560,7 +556,7 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
           typeOfTravel: travelType as TypeOfTravel,
           tripType,
           modeOfTransport,
-          travelClass: modeOfTransport === 'Flight' ? 'Economy' : 'Standard',
+          travelClass,
           origin: origin.trim(),
           destination: destination.trim(),
           departureDate,
@@ -572,7 +568,7 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
           advanceAmount: travelAdvanceRequired ? Number(advanceAmount) || 0 : 0,
           anticipatedCost: antCostNum,
           estimatedCost: antCostNum,
-          totalCost: isInternational ? totCostNum : undefined,
+          totalCost: undefined,
           forexExchange: effectiveCurrency,
           currency: effectiveCurrency,
           onBehalfEmployee: targetEmployeeStr,
@@ -630,7 +626,7 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
             {'\u2708'} Travel Requests
           </div>
           <div style={{ fontSize: '13px', fontWeight: 400, color: '#64748b', marginTop: '4px' }}>
-            Reporting Manager (Verify/Edit Cost) {'\u2192'} Travel Desk + HR (Docs) {'\u2192'} Finance {'\u2192'} Purchase Admin
+            Reporting Manager (Verify/Edit Cost) {'\u2192'} Travel Desk + HR (Docs) {'\u2192'} Finance Manager {'\u2192'} Purchase Admin
           </div>
         </div>
 
@@ -746,9 +742,9 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
           '#0284c7'
         )}
         {renderStatCard(
-          'Pending Finance',
+          'Pending Finance Manager',
           counts.fin,
-          'With Finance team',
+          'With Finance Manager',
           '#4f46e5',
           statusFilter === TravelWorkflowStatus.PendingFinanceReview,
           () => {
@@ -902,7 +898,6 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
                 const tType = getEffectiveTypeOfTravel(r);
                 const isDeputation = tType.toLowerCase() === 'deputation';
                 const hrRequired = isHrRequiredForTravel(r);
-                const curr = r.tripType === 'International' && r.forexExchange ? r.forexExchange : r.currency || 'INR';
                 const cost = Number(r.anticipatedCost || r.estimatedCost || 0);
                 const isOnBehalf = (r.raisedMode || '').trim().toLowerCase() === 'onbehalf';
                 const isOwn = isOwnTravelRequest(r, user);
@@ -970,12 +965,7 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
                       </div>
                     </td>
                     <td style={{ fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap' }}>
-                      {curr} {cost.toLocaleString('en-IN')}
-                      {r.tripType === 'International' && r.totalCost !== undefined && (
-                        <div style={{ fontSize: '11px', fontWeight: 500, color: '#475569', marginTop: '2px' }}>
-                          Total: {curr} {Number(r.totalCost).toLocaleString('en-IN')}
-                        </div>
-                      )}
+                      INR {cost.toLocaleString('en-IN')}
                     </td>
                     <td>
                       <span
@@ -1418,22 +1408,8 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
                 </div>
 
                 <div>
-                  <label style={{ ...modalLabelStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span>
-                      Type of Travel <span style={{ color: '#dc2626' }}>*</span>
-                    </span>
-                    <span
-                      style={{
-                        backgroundColor: '#dcfce7',
-                        color: '#15803d',
-                        fontSize: '10px',
-                        fontWeight: 700,
-                        padding: '1px 6px',
-                        borderRadius: '4px'
-                      }}
-                    >
-                      NEW
-                    </span>
+                  <label style={modalLabelStyle}>
+                    Type of Travel <span style={{ color: '#dc2626' }}>*</span>
                   </label>
                   <select
                     value={travelType}
@@ -1454,7 +1430,14 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
                   </label>
                   <select
                     value={modeOfTransport}
-                    onChange={e => setModeOfTransport(e.target.value)}
+                    onChange={e => {
+                      const nextMode = e.target.value;
+                      setModeOfTransport(nextMode);
+                      const allowed = getTransportClasses(nextMode);
+                      if (allowed.indexOf(travelClass) === -1) {
+                        setTravelClass(allowed[0]);
+                      }
+                    }}
                     style={modalInputStyle}
                   >
                     {TRANSPORT_MODES.map(m => (
@@ -1466,8 +1449,24 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
                 </div>
               </div>
 
-              {/* Row 2: Origin & Destination */}
-              <div className={styles.travelGrid2} style={{ marginBottom: '14px' }}>
+              {/* Row 2 (3 cols): Travel Class*, Origin & Destination */}
+              <div className={styles.travelGrid3} style={{ marginBottom: '14px' }}>
+                <div>
+                  <label style={modalLabelStyle}>
+                    Travel Class <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <select
+                    value={travelClass}
+                    onChange={e => setTravelClass(e.target.value)}
+                    style={modalInputStyle}
+                  >
+                    {getTransportClasses(modeOfTransport).map(cls => (
+                      <option key={cls} value={cls}>
+                        {cls}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div>
                   <label style={modalLabelStyle}>
                     Origin <span style={{ color: '#dc2626' }}>*</span>
@@ -1612,14 +1611,11 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
                 />
               </div>
 
-              {/* Row 6: Anticipated Travel Cost (+ Total Cost & Currency when International) */}
-              <div
-                className={tripType === 'International' ? styles.travelGrid3 : styles.travelGrid2}
-                style={{ marginBottom: '14px' }}
-              >
+              {/* Row 6: Anticipated Travel Cost (always INR, + Currency when International) */}
+              <div className={styles.travelGrid2} style={{ marginBottom: '14px' }}>
                 <div>
                   <label style={modalLabelStyle}>
-                    Anticipated Travel Cost ({tripType === 'International' ? forexExchange : 'INR \u20B9'}){' '}
+                    Anticipated Travel Cost (INR ₹){' '}
                     <span style={{ color: '#dc2626' }}>*</span>
                   </label>
                   <input
@@ -1634,36 +1630,20 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
                 </div>
 
                 {tripType === 'International' ? (
-                  <>
-                    <div>
-                      <label style={modalLabelStyle}>
-                        Total Cost ({forexExchange}) <span style={{ color: '#dc2626' }}>*</span>
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="1"
-                        value={totalCost}
-                        onChange={e => setTotalCost(e.target.value)}
-                        placeholder="e.g. 2400"
-                        style={modalInputStyle}
-                      />
-                    </div>
-                    <div>
-                      <label style={modalLabelStyle}>Currency (International)</label>
-                      <select
-                        value={forexExchange}
-                        onChange={e => setForexExchange(e.target.value)}
-                        style={modalInputStyle}
-                      >
-                        {FOREX_CURRENCIES.map(c => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </>
+                  <div>
+                    <label style={modalLabelStyle}>Currency (International)</label>
+                    <select
+                      value={forexExchange}
+                      onChange={e => setForexExchange(e.target.value)}
+                      style={modalInputStyle}
+                    >
+                      {FOREX_CURRENCIES.map(c => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 ) : (
                   <div />
                 )}
@@ -1715,7 +1695,7 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
                     }}
                     style={{ width: '15px', height: '15px', accentColor: '#2563eb' }}
                   />
-                  <span>Travel Advance Required</span>
+                  <span>{tripType === 'International' ? 'Travel Forex Advance Required' : 'Travel Advance Required'}</span>
                 </label>
               </div>
 
@@ -1723,7 +1703,8 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
                 <div className={styles.travelGrid2} style={{ marginBottom: '20px' }}>
                   <div>
                     <label style={modalLabelStyle}>
-                      Advance Amount (INR) <span style={{ color: '#dc2626' }}>*</span>
+                      {tripType === 'International' ? `Advance Forex Amount (${forexExchange})` : 'Advance Amount (INR)'}{' '}
+                      <span style={{ color: '#dc2626' }}>*</span>
                     </label>
                     <input
                       type="number"
@@ -1731,7 +1712,11 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
                       step="1"
                       value={advanceAmount}
                       onChange={e => setAdvanceAmount(e.target.value)}
-                      placeholder="Enter required advance amount in INR"
+                      placeholder={
+                        tripType === 'International'
+                          ? `Enter required forex advance amount in ${forexExchange}`
+                          : 'Enter required advance amount in INR'
+                      }
                       style={modalInputStyle}
                     />
                   </div>
@@ -1781,7 +1766,13 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
                     cursor: isSubmitting ? 'not-allowed' : 'pointer'
                   }}
                 >
-                  {isSubmitting ? 'Submitting...' : 'Submit Request \u2192 Reporting Manager'}
+                  {isSubmitting
+                    ? 'Submitting...'
+                    : modalMode === 'OnBehalf'
+                      ? tripType === 'Domestic' && (travelType || 'Business') === 'Business'
+                        ? 'Submit Request \u2192 Finance Manager'
+                        : 'Submit Request \u2192 HR'
+                      : 'Submit Request \u2192 Reporting Manager'}
                 </button>
               </div>
             </form>

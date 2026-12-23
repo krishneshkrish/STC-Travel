@@ -209,7 +209,7 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
   const handleApproveClick = async (): Promise<void> => {
     setActionError(null);
     if (queuedFiles.length === 0 && hrDocNames.length === 0 && attachments.length === 0) {
-      setActionError('Please attach at least one supporting document before forwarding to Finance.');
+      setActionError('Please attach at least one supporting document before forwarding to Finance Manager.');
       return;
     }
     try {
@@ -217,7 +217,7 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
       setQueuedFiles([]);
       setRemarks('');
     } catch (err: any) {
-      setActionError(err?.message || 'Failed to forward travel request to Finance.');
+      setActionError(err?.message || 'Failed to forward travel request to Finance Manager.');
     }
   };
 
@@ -266,7 +266,7 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
         <div>
           <div style={infoBannerStyle}>
             <strong>HR Action Required:</strong> Upload supporting document(s) for this{' '}
-            <strong>{travel.tripType} / {travelType}</strong> request, then approve to forward to Finance or reject with a reason.
+            <strong>{travel.tripType} / {travelType}</strong> request, then approve to forward to Finance Manager or reject with a reason.
           </div>
 
           {actionError && (
@@ -363,7 +363,7 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
               value={remarks}
               onChange={e => setRemarks(e.target.value)}
               disabled={isSubmittingAction}
-              placeholder="Optional notes for Finance, or mandatory reason if rejecting..."
+              placeholder="Optional notes for Finance Manager, or mandatory reason if rejecting..."
               style={{ ...textareaStyle, fontSize: '13px' }}
             />
           </div>
@@ -389,8 +389,8 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
               {isSubmittingAction
                 ? 'Submitting...'
                 : queuedFiles.length > 0
-                  ? 'Upload Doc & Forward to Finance'
-                  : 'Approve & Forward to Finance'}
+                  ? 'Upload Doc & Forward to Finance Manager'
+                  : 'Approve & Forward to Finance Manager'}
             </button>
 
             <button
@@ -564,30 +564,20 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
               <div>
                 <div style={fieldLabelStyle}>Anticipated Cost</div>
                 <div style={{ ...fieldValueStyle, fontWeight: 700 }}>
-                  {currency} {cost.toLocaleString('en-IN')}
+                  INR {cost.toLocaleString('en-IN')}
                 </div>
                 {travel.originalAnticipatedCost !== undefined && travel.originalAnticipatedCost !== cost && (
                   <div style={{ ...fieldSubStyle, textDecoration: 'line-through' }}>
-                    {currency} {travel.originalAnticipatedCost.toLocaleString('en-IN')}
+                    INR {travel.originalAnticipatedCost.toLocaleString('en-IN')}
                   </div>
                 )}
               </div>
-              {isInternational && (
-                <div>
-                  <div style={fieldLabelStyle}>Total Cost (Intl)</div>
-                  <div style={{ ...fieldValueStyle, fontWeight: 700 }}>
-                    {travel.totalCost !== undefined
-                      ? `${currency} ${Number(travel.totalCost).toLocaleString('en-IN')}`
-                      : 'Not specified'}
-                  </div>
-                </div>
-              )}
               <div>
-                <div style={fieldLabelStyle}>Travel Advance</div>
-                <div style={fieldValueStyle}>INR {advance.toLocaleString('en-IN')}</div>
+                <div style={fieldLabelStyle}>{isInternational ? 'Travel Forex Advance' : 'Travel Advance'}</div>
+                <div style={fieldValueStyle}>{isInternational ? currency : 'INR'} {advance.toLocaleString('en-IN')}</div>
                 {travel.originalAdvanceAmount !== undefined && travel.originalAdvanceAmount !== advance && (
                   <div style={{ ...fieldSubStyle, textDecoration: 'line-through' }}>
-                    INR {travel.originalAdvanceAmount.toLocaleString('en-IN')}
+                    {isInternational ? currency : 'INR'} {travel.originalAdvanceAmount.toLocaleString('en-IN')}
                   </div>
                 )}
               </div>

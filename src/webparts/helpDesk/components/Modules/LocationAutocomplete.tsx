@@ -10,13 +10,27 @@ export interface ILocationAutocompleteProps {
   required?: boolean;
 }
 
+// Shared in-memory cache across all LocationAutocomplete instances for instant repeat lookups
+const suggestionCache = new Map<string, string[]>();
+const MAX_CACHE_ENTRIES = 150;
+
+const setCacheEntry = (key: string, list: string[]): void => {
+  if (suggestionCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = suggestionCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      suggestionCache.delete(oldestKey);
+    }
+  }
+  suggestionCache.set(key, list);
+};
+
 export const LocationAutocomplete: React.FC<ILocationAutocompleteProps> = ({
   value,
   onChange,
   placeholder,
   className,
   style,
-  countrycodes = 'in',
+  countrycodes = '',
   required
 }) => {
   const [query, setQuery] = React.useState<string>(value || '');
@@ -26,6 +40,7 @@ export const LocationAutocomplete: React.FC<ILocationAutocompleteProps> = ({
 
   const wrapperRef = React.useRef<HTMLDivElement>(null);
   const abortControllerRef = React.useRef<AbortController | null>(null);
+  const skipNextSearchRef = React.useRef<boolean>(false);
 
   // Sync internal query if external value changes (e.g. form reset or prefill)
   React.useEffect(() => {
@@ -80,12 +95,48 @@ export const LocationAutocomplete: React.FC<ILocationAutocompleteProps> = ({
     return parts[0] || item.display_name || '';
   };
 
-  // Debounced search effect (300ms)
+  // Format Photon (GeoJSON) feature to "City/Town, State[, Country]"
+  const formatPhotonFeature = (feature: any): string => {
+    const props = (feature && feature.properties) || {};
+    const city = props.name || props.city || props.town || props.village || props.county;
+    const state = props.state;
+    const country = props.country;
+
+    if (city && state && city.toLowerCase() !== state.toLowerCase()) {
+      if (country && country.toLowerCase() !== 'india') {
+        return `${city}, ${state}, ${country}`;
+      }
+      return `${city}, ${state}`;
+    }
+    if (city) {
+      if (country && country.toLowerCase() !== 'india') {
+        return `${city}, ${country}`;
+      }
+      return city;
+    }
+    return '';
+  };
+
+  // Fast cached + low-latency search effect (120ms debounce, Photon primary with Nominatim fallback)
   React.useEffect(() => {
+    if (skipNextSearchRef.current) {
+      skipNextSearchRef.current = false;
+      return;
+    }
+
     const trimmed = query.trim();
     if (trimmed.length < 2) {
       setSuggestions([]);
       setIsOpen(false);
+      return;
+    }
+
+    const normalizedCountry = (countrycodes || '').trim().toLowerCase();
+    const cacheKey = `${normalizedCountry}::${trimmed.toLowerCase()}`;
+    const cached = suggestionCache.get(cacheKey);
+    if (cached) {
+      setSuggestions(cached);
+      setIsOpen(cached.length > 0);
       return;
     }
 
@@ -96,17 +147,70 @@ export const LocationAutocomplete: React.FC<ILocationAutocompleteProps> = ({
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
+      const allowedCodes = normalizedCountry
+        ? normalizedCountry.split(',').map(c => c.trim()).filter(Boolean)
+        : [];
+
+      const dedupe = (labels: string[]): string[] => {
+        const list: string[] = [];
+        const seen = new Set<string>();
+        for (let i = 0; i < labels.length; i++) {
+          const label = labels[i];
+          const k = label.toLowerCase();
+          if (label && !seen.has(k)) {
+            seen.add(k);
+            list.push(label);
+            if (list.length >= 5) break;
+          }
+        }
+        return list;
+      };
+
+      // 1. Primary: Photon (fast typeahead built for OSM autocomplete)
       try {
-        const countryParam = countrycodes ? `&countrycodes=${encodeURIComponent(countrycodes)}` : '';
+        const photonLimit = allowedCodes.length > 0 ? 12 : 6;
+        const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(
+          trimmed
+        )}&lang=en&limit=${photonLimit}`;
+        const photonRes = await fetch(photonUrl, {
+          signal: controller.signal,
+          headers: { Accept: 'application/json' }
+        });
+
+        if (photonRes.ok) {
+          const photonData = await photonRes.json();
+          const features: any[] = Array.isArray(photonData?.features) ? photonData.features : [];
+          const filtered = allowedCodes.length > 0
+            ? features.filter(f => {
+                const cc = String(f?.properties?.countrycode || '').toLowerCase();
+                return allowedCodes.indexOf(cc) !== -1;
+              })
+            : features;
+          const list = dedupe(filtered.map(formatPhotonFeature));
+          if (list.length > 0) {
+            setCacheEntry(cacheKey, list);
+            setSuggestions(list);
+            setIsOpen(true);
+            return;
+          }
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+        // Fall through to Nominatim fallback
+      }
+
+      // 2. Fallback: OpenStreetMap Nominatim
+      try {
+        const countryParam = normalizedCountry
+          ? `&countrycodes=${encodeURIComponent(normalizedCountry)}`
+          : '';
         const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
           trimmed
         )}&format=json&addressdetails=1&limit=5${countryParam}`;
 
         const res = await fetch(url, {
           signal: controller.signal,
-          headers: {
-            Accept: 'application/json'
-          }
+          headers: { Accept: 'application/json' }
         });
 
         if (!res.ok) {
@@ -116,28 +220,22 @@ export const LocationAutocomplete: React.FC<ILocationAutocompleteProps> = ({
 
         const data = await res.json();
         if (Array.isArray(data) && data.length > 0) {
-          const list: string[] = [];
-          const seen = new Set<string>();
-
-          data.forEach(item => {
-            const label = formatPlace(item);
-            if (label && !seen.has(label.toLowerCase())) {
-              seen.add(label.toLowerCase());
-              list.push(label);
-            }
-          });
-
+          const list = dedupe(data.map(formatPlace));
+          setCacheEntry(cacheKey, list);
           setSuggestions(list);
           setIsOpen(list.length > 0);
         } else {
+          setCacheEntry(cacheKey, []);
           setSuggestions([]);
           setIsOpen(false);
         }
       } catch {
         // Quietly ignore network failures / aborts
-        setSuggestions([]);
+        if (!controller.signal.aborted) {
+          setSuggestions([]);
+        }
       }
-    }, 300);
+    }, 120);
 
     return () => {
       clearTimeout(timer);
@@ -145,6 +243,7 @@ export const LocationAutocomplete: React.FC<ILocationAutocompleteProps> = ({
   }, [query, countrycodes]);
 
   const handleSelect = (itemText: string): void => {
+    skipNextSearchRef.current = true;
     setQuery(itemText);
     onChange(itemText);
     setIsOpen(false);

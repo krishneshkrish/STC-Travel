@@ -13,6 +13,7 @@ import { EmployeeDirectoryService } from '../../../services/directory/EmployeeDi
 import { mapProfileToTravelColumns } from '../../../services/directory/EmployeeDirectoryMapper';
 import { IProjectData } from '../../../services/TravelSPService';
 import { LocationAutocomplete } from '../LocationAutocomplete';
+import { getTransportClasses } from './types/travelTypes';
 import {
   GraphTeamMemberProvider,
   GroupTravelService
@@ -67,7 +68,7 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
   const [tripType, setTripType] = React.useState<TripType>('Domestic');
   const [typeOfTravel, setTypeOfTravel] = React.useState<TypeOfTravel>('Business');
   const [modeOfTransport, setModeOfTransport] = React.useState<string>('Flight');
-  const [travelClass, setTravelClass] = React.useState<string>('');
+  const [travelClass, setTravelClass] = React.useState<string>('Economy');
   const [origin, setOrigin] = React.useState<string>('');
   const [destination, setDestination] = React.useState<string>('');
   const [departureDate, setDepartureDate] = React.useState<string>('');
@@ -78,7 +79,6 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
   const [purpose, setPurpose] = React.useState<string>('');
   const [anticipatedCost, setAnticipatedCost] = React.useState<string>('');
   const [forexExchange, setForexExchange] = React.useState<string>('USD');
-  const [totalCost, setTotalCost] = React.useState<string>('');
   const [travelArranged, setTravelArranged] = React.useState<boolean>(true);
   const [accomArranged, setAccomArranged] = React.useState<boolean>(true);
   const [advanceRequired, setAdvanceRequired] = React.useState<boolean>(false);
@@ -273,7 +273,7 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
     targetStatus === TRAVEL_STATUS.PendingHRReview
       ? 'Submit Request \u2192 HR'
       : targetStatus === TRAVEL_STATUS.PendingFinanceReview
-      ? 'Submit Request \u2192 Finance'
+      ? 'Submit Request \u2192 Finance Manager'
       : 'Submit Request \u2192 Reporting Manager';
 
   const handleSubmit = async (e: React.FormEvent): Promise<void> => {
@@ -283,11 +283,6 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
 
     if (!requestedBy.trim() || !department.trim() || !du.trim() || !bu.trim() || !reportingManager.trim()) {
       setErrorMsg('Please fill in all required profile fields (Requested By, Department, DU, Business Unit, Reporting Manager).');
-      return;
-    }
-
-    if (tripType === 'International' && (!totalCost || Number(totalCost) <= 0)) {
-      setErrorMsg('Total Cost is required for International trips.');
       return;
     }
 
@@ -315,7 +310,7 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
         purpose,
         anticipatedCost: parseFloat(anticipatedCost) || 0,
         forexExchange: tripType === 'International' ? forexExchange : 'INR',
-        totalCost: tripType === 'International' ? parseFloat(totalCost) || 0 : undefined,
+        totalCost: undefined,
         travelArrangedByCompany: travelArranged,
         accommodationArrangedByCompany: accomArranged,
         travelAdvanceRequired: tripType !== 'International' && advanceRequired,
@@ -560,7 +555,14 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
             <select
               className={styles.formControl}
               value={modeOfTransport}
-              onChange={(e) => setModeOfTransport(e.target.value)}
+              onChange={(e) => {
+                const nextMode = e.target.value;
+                setModeOfTransport(nextMode);
+                const allowed = getTransportClasses(nextMode);
+                if (allowed.indexOf(travelClass) === -1) {
+                  setTravelClass(allowed[0]);
+                }
+              }}
             >
               <option value="Flight">Flight</option>
               <option value="Train">Train</option>
@@ -572,13 +574,18 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
 
         <div className={styles.formGrid3}>
           <div>
-            <label className={styles.formLabel}>Travel Class</label>
-            <input
+            <label className={styles.formLabel}>Travel Class *</label>
+            <select
               className={styles.formControl}
-              placeholder="e.g. Economy, 2AC, Sleeper"
               value={travelClass}
               onChange={(e) => setTravelClass(e.target.value)}
-            />
+            >
+              {getTransportClasses(modeOfTransport).map((cls) => (
+                <option key={cls} value={cls}>
+                  {cls}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
             <label className={styles.formLabel}>Origin *</label>
@@ -732,10 +739,10 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
           />
         </div>
 
-        <div className={tripType === 'International' ? styles.formGrid3 : styles.formGrid2}>
+        <div className={styles.formGrid2}>
           <div>
             <label className={styles.formLabel}>
-              Anticipated Travel Cost ({tripType === 'International' ? forexExchange : 'INR'}) *
+              Anticipated Travel Cost (INR) *
             </label>
             <input
               type="number"
@@ -747,33 +754,20 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
             />
           </div>
           {tripType === 'International' && (
-            <>
-              <div>
-                <label className={styles.formLabel}>Forex Exchange *</label>
-                <select
-                  className={styles.formControl}
-                  value={forexExchange}
-                  onChange={(e) => setForexExchange(e.target.value)}
-                >
-                  <option value="USD">USD</option>
-                  <option value="EUR">EUR</option>
-                  <option value="GBP">GBP</option>
-                  <option value="AED">AED</option>
-                  <option value="SGD">SGD</option>
-                </select>
-              </div>
-              <div>
-                <label className={styles.formLabel}>Total Cost *</label>
-                <input
-                  type="number"
-                  className={styles.formControl}
-                  placeholder="e.g. 3500"
-                  value={totalCost}
-                  onChange={(e) => setTotalCost(e.target.value)}
-                  required
-                />
-              </div>
-            </>
+            <div>
+              <label className={styles.formLabel}>Currency (International) *</label>
+              <select
+                className={styles.formControl}
+                value={forexExchange}
+                onChange={(e) => setForexExchange(e.target.value)}
+              >
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
+                <option value="GBP">GBP</option>
+                <option value="AED">AED</option>
+                <option value="SGD">SGD</option>
+              </select>
+            </div>
           )}
         </div>
 
@@ -795,25 +789,29 @@ export const TravelCreateModal: React.FC<ITravelCreateModalProps> = ({
               />
               Accommodation Arranged by Company
             </label>
-            {tripType !== 'International' && (
-              <label style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <input
-                  type="checkbox"
-                  checked={advanceRequired}
-                  onChange={(e) => setAdvanceRequired(e.target.checked)}
-                />
-                Travel Advance Required
-              </label>
-            )}
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <input
+                type="checkbox"
+                checked={advanceRequired}
+                onChange={(e) => setAdvanceRequired(e.target.checked)}
+              />
+              {tripType === 'International' ? 'Travel Forex Advance Required' : 'Travel Advance Required'}
+            </label>
           </div>
-          {tripType !== 'International' && advanceRequired && (
+          {advanceRequired && (
             <div style={{ marginTop: '10px' }}>
-              <label className={styles.formLabel}>Advance Amount (INR)</label>
+              <label className={styles.formLabel}>
+                {tripType === 'International' ? `Advance Forex Amount (${forexExchange})` : 'Advance Amount (INR)'}
+              </label>
               <input
                 type="number"
                 className={styles.formControl}
                 style={{ maxWidth: '240px' }}
-                placeholder="e.g. 5000"
+                placeholder={
+                  tripType === 'International'
+                    ? `Enter required forex advance amount in ${forexExchange}`
+                    : 'e.g. 5000'
+                }
                 value={advanceAmount}
                 onChange={(e) => setAdvanceAmount(e.target.value)}
               />

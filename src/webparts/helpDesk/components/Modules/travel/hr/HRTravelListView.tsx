@@ -155,7 +155,7 @@ export const HRTravelListView: React.FC<IHRTravelListViewProps> = ({
             ✈️ Travel Requests — HR Review
           </div>
           <div style={{ fontSize: '13px', fontWeight: 400, color: '#64748b', marginTop: '4px' }}>
-            Review International &amp; Deputation travel requests, upload supporting documents, and forward to Finance (Domestic + Business skips HR)
+            Review International &amp; Deputation travel requests, upload supporting documents, and forward to Finance Manager (Domestic + Business skips HR)
           </div>
         </div>
       </div>
@@ -181,7 +181,7 @@ export const HRTravelListView: React.FC<IHRTravelListViewProps> = ({
           'Click to filter requests awaiting HR review & supporting docs'
         )}
         {renderStatCard(
-          'Pending Finance', counts.fin, 'With the Finance team', '#4f46e5',
+          'Pending Finance Manager', counts.fin, 'With the Finance Manager', '#4f46e5',
           statusFilter === TravelWorkflowStatus.PendingFinanceReview,
           () => { setHrScopeFilter('all'); setStatusFilter(TravelWorkflowStatus.PendingFinanceReview); },
           '#4f46e5'
@@ -306,7 +306,6 @@ export const HRTravelListView: React.FC<IHRTravelListViewProps> = ({
                 const isPendingHr = isPendingHrReviewStatus(r.status);
                 const cost = r.anticipatedCost || r.estimatedCost || 0;
                 const origCost = r.originalAnticipatedCost;
-                const curr = r.forexExchange || r.currency || 'INR';
 
                 return (
                   <tr key={r.id} onClick={() => onSelectTravel(r)} style={{ cursor: 'pointer' }}>
@@ -345,10 +344,10 @@ export const HRTravelListView: React.FC<IHRTravelListViewProps> = ({
                       <div style={{ color: '#64748b' }}>to {r.returnDate || '-'}</div>
                     </td>
                     <td style={{ fontSize: '13px', fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap' }}>
-                      {curr} {cost.toLocaleString('en-IN')}
+                      INR {cost.toLocaleString('en-IN')}
                       {origCost !== undefined && origCost !== cost && (
                         <div style={{ fontSize: '11px', fontWeight: 400, color: '#64748b', textDecoration: 'line-through' }}>
-                          {curr} {origCost.toLocaleString('en-IN')}
+                          INR {origCost.toLocaleString('en-IN')}
                         </div>
                       )}
                     </td>

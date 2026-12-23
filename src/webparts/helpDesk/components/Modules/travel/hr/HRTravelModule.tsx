@@ -162,7 +162,7 @@ export const HRTravelModule: React.FC<IHRTravelModuleProps> = ({ user, context }
       setSelectedTravel(updated);
       setRequests(prev => prev.map(r => (String(r.id) === String(updated.id) ? updated : r)));
       await loadDetailExtras(updated);
-      addToast(`Approved & forwarded ${updated.travelNumber} to Finance.`, 'success');
+      addToast(`Approved & forwarded ${updated.travelNumber} to Finance Manager.`, 'success');
     } finally {
       setIsSubmittingAction(false);
     }

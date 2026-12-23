@@ -180,7 +180,7 @@ export const FinanceTravelModule: React.FC<IFinanceTravelModuleProps> = ({
             const updated = await financeService.approveAndForwardToPurchaseAdmin({
                 travel: selectedTravel,
                 remarks,
-                actorName: user.displayName || 'Finance'
+                actorName: user.displayName || 'Finance Manager'
             });
 
             setSelectedTravel(updated);
@@ -217,7 +217,7 @@ export const FinanceTravelModule: React.FC<IFinanceTravelModuleProps> = ({
             const updated = await financeService.rejectTravelRequest({
                 travel: selectedTravel,
                 reason,
-                actorName: user.displayName || 'Finance'
+                actorName: user.displayName || 'Finance Manager'
             });
 
             setSelectedTravel(updated);

@@ -152,7 +152,7 @@ export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
             <div className={styles.pageHeader} style={{ flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
                 <div>
                     <div style={{ fontSize: '24px', fontWeight: 800, color: '#0f172a' }}>
-                        ✈️ Travel Requests — Finance Review
+                        ✈️ Travel Requests — Finance Manager Review
                     </div>
                     <div style={{ fontSize: '13px', fontWeight: 400, color: '#64748b', marginTop: '4px' }}>
                         Verify anticipated costs, travel advances and supporting documents, then forward approved requests to Purchase Admin
@@ -172,7 +172,7 @@ export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
                     financeScopeFilter === 'actionable',
                     () => { setFinanceScopeFilter('actionable'); setStatusFilter('All'); },
                     '#0284c7',
-                    'Click to filter requests awaiting Finance review'
+                    'Click to filter requests awaiting Finance Manager review'
                 )}
                 {renderStatCard(
                     'Pending Purchase Admin', counts.pa, 'With Purchase Admin', '#9333ea',
@@ -224,7 +224,7 @@ export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
                     style={controlStyle}
                 >
                     <option value="all">All Requests</option>
-                    <option value="actionable">Pending My Finance Action ({counts.finance})</option>
+                    <option value="actionable">Pending My Finance Manager Action ({counts.finance})</option>
                 </select>
                 <select
                     value={statusFilter}
@@ -304,7 +304,6 @@ export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
                                 const isPendingFinance = (r.status || '').trim().toLowerCase() === 'pending finance review';
                                 const cost = r.anticipatedCost || r.estimatedCost || 0;
                                 const origCost = r.originalAnticipatedCost;
-                                const curr = r.forexExchange || r.currency || 'INR';
 
                                 return (
                                     <tr key={r.id} onClick={() => onSelectTravel(r)} style={{ cursor: 'pointer' }}>
@@ -343,10 +342,10 @@ export const FinanceTravelListView: React.FC<IFinanceTravelListViewProps> = ({
                                             <div style={{ color: '#64748b' }}>to {r.returnDate || '-'}</div>
                                         </td>
                                         <td style={{ fontSize: '13px', fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap' }}>
-                                            {curr} {cost.toLocaleString('en-IN')}
+                                            INR {cost.toLocaleString('en-IN')}
                                             {origCost !== undefined && origCost !== cost && (
                                                 <div style={{ fontSize: '11px', fontWeight: 400, color: '#64748b', textDecoration: 'line-through' }}>
-                                                    {curr} {origCost.toLocaleString('en-IN')}
+                                                    INR {origCost.toLocaleString('en-IN')}
                                                 </div>
                                             )}
                                         </td>

@@ -567,6 +567,7 @@ export const EndUserTravelModule: React.FC<ITravelModuleProps> = ({ user, contex
           du: du.trim(),
           businessUnit: businessUnit.trim(),
           reportingManager: reportingManager.trim(),
+          reportingManagerEmail: (kekaProfile?.reportingManager?.email || '').trim(),
           projectName: projectName.trim(),
           projectCode: projectCode.trim(),
           subproject: subproject.trim(),

@@ -46,6 +46,7 @@ interface IOptionalColumnInfo {
   hrDocumentsType?: string;
   auditTrailCol?: string;
   auditTrailType?: string;
+  rejectedByRoleCol?: string;
 }
 
 /**
@@ -124,6 +125,9 @@ export class TravelHRService {
           if (intNorm === 'audittrail' || titleNorm === 'audittrail') {
             info.auditTrailCol = f.InternalName;
             info.auditTrailType = f.TypeAsString;
+          }
+          if (intNorm === 'rejectedbyrole' || titleNorm === 'rejectedbyrole') {
+            info.rejectedByRoleCol = f.InternalName;
           }
         }
       }
@@ -405,6 +409,9 @@ export class TravelHRService {
     };
     if (optCols.auditTrailCol) {
       payload[optCols.auditTrailCol] = JSON.stringify(updatedAudit);
+    }
+    if (optCols.rejectedByRoleCol) {
+      payload[optCols.rejectedByRoleCol] = 'HR';
     }
 
     await this.mergeTravelRequestItem(itemId, payload);

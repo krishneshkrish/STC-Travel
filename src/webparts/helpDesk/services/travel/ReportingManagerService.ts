@@ -212,7 +212,8 @@ export class ReportingManagerService {
 
     await this.persistReportingManagerUpdate(id, {
       status: payload.nextStatus,
-      auditTrail: payload.auditTrailJson
+      auditTrail: payload.auditTrailJson,
+      rejectedByRole: 'Reporting Manager'
     });
 
     return {
@@ -232,6 +233,7 @@ export class ReportingManagerService {
       originalAdvanceAmount?: number;
       visibleInTravelDesk?: boolean;
       auditTrail: string;
+      rejectedByRole?: string;
     }
   ): Promise<void> {
     // Always mirror extended metadata locally so UI reflects changes even if SP columns are pending.
@@ -277,6 +279,9 @@ export class ReportingManagerService {
       }
       if (fields.visibleInTravelDesk !== undefined) {
         extendedBody.VisibleInTravelDesk = fields.visibleInTravelDesk;
+      }
+      if (fields.rejectedByRole) {
+        extendedBody.RejectedByRole = fields.rejectedByRole;
       }
 
       const itemUrl = `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/items(${numericId})`;

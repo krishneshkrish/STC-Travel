@@ -597,19 +597,6 @@ export class ExpenseSPService {
             });
           });
 
-          // Auto-backfill check for existing files missing ExpenseID
-          const targetNames = ['Chennia Station to customer office (1).pdf', 'PHOTO-2022-12-11-21-01-59 (1) (1).pdf'];
-          const needsBackfill = results.some(
-            r => targetNames.some(t => t.toLowerCase() === r.name.toLowerCase()) && !r.claimReference
-          );
-          if (needsBackfill) {
-            this.backfillExpenseDocs().catch(bErr => console.warn('[SPService] Auto-backfill warning:', bErr));
-          }
-
-          if (typeof window !== 'undefined') {
-            (window as any).backfillExpenseDocs = () => this.backfillExpenseDocs();
-          }
-
           results.httpStatus = 200;
           return results;
         }
@@ -2509,8 +2496,14 @@ export class ExpenseSPService {
 
       if (!matched) {
         const synMap: { [k: string]: string[] } = {
-          'finance approved': ['Finance Approved', 'Approved by Finance', 'Settled', 'Approved', 'Paid', 'Completed'],
-          'travel approved': ['Travel Approved', 'Approved by Travel Desk', 'Pending Finance', 'Pending Finance Approval', 'Approved'],
+          'pending travel desk': ['Pending Travel Desk'],
+          'pending finance': ['Pending Finance', 'Pending Finance Approval'],
+          'pending reporting manager': ['Pending Reporting Manager'],
+          'pending purchase admin': ['Pending Purchase Admin'],
+          'approved': ['Approved'],
+          'rejected': ['Rejected'],
+          'finance approved': ['Finance Approved', 'Approved by Finance', 'Settled', 'Paid', 'Completed'],
+          'travel approved': ['Pending Finance', 'Travel Approved', 'Approved by Travel Desk', 'Pending Finance Approval'],
           'rejected by finance': ['Rejected by Finance', 'Finance Rejected', 'Rejected'],
           'rejected by travel desk': ['Rejected by Travel Desk', 'Travel Rejected', 'Rejected']
         };
@@ -2522,13 +2515,6 @@ export class ExpenseSPService {
             break;
           }
         }
-      }
-
-      if (!matched) {
-        matched = choices.find(c => {
-          const cl = String(c).trim().toLowerCase();
-          return cl.indexOf(lower) !== -1 || lower.indexOf(cl) !== -1;
-        });
       }
 
       if (matched) {

@@ -24,6 +24,7 @@ export interface ITravelRequest {
   du?: string; // DU
   businessUnit?: string; // Buisiness unit
   reportingManager?: string; // Reporting manager
+  reportingManagerEmail?: string; // ReportingManagerEmail
   travelAdvanceRequired: boolean; // Travel Advance Required
   travelArrangedByCompany: boolean; // Travel Arranged by company
   accommodationArrangedByCompany: boolean; // Accomodation arranged by company
@@ -78,6 +79,7 @@ export interface ITravelRequestInput {
   du?: string;
   businessUnit?: string;
   reportingManager?: string;
+  reportingManagerEmail?: string;
   travelAdvanceRequired?: boolean;
   advanceAmount?: number;
   travelArrangedByCompany?: boolean;
@@ -501,6 +503,9 @@ export class TravelSPService {
 
         console.log(`[SPService] Successfully mapped travel fields from ${activeSiteUrl}:`, map);
       }
+
+      assignIfFound('requesterEmail', ['RequesterEmail', 'Requester_x0020_Email', 'EmployeeEmail']);
+      assignIfFound('reportingManagerEmail', ['ReportingManagerEmail', 'Reporting_x0020_Manager_x0020_Email', 'ManagerEmail']);
     } else {
       console.warn(`[SPService] Could not dynamically load fields from SharePoint list '${listTitle}', using standard baseline.`);
       map.travelNumber = 'field_1';
@@ -1241,6 +1246,20 @@ export class TravelSPService {
     assignCol(fieldMap.forexExchange, travelData.forexExchange || travelData.currency || 'INR');
     if (travelData.vendor) assignCol(fieldMap.vendor, travelData.vendor);
     assignCol(fieldMap.status, travelData.status || 'Request submitted');
+
+    const requesterEmailVal = (
+      travelData.authorEmail ||
+      (this.context && this.context.pageContext && this.context.pageContext.user && (this.context.pageContext.user.email || this.context.pageContext.user.loginName)) ||
+      ''
+    ).trim();
+    if (requesterEmailVal) {
+      assignCol(fieldMap.requesterEmail, requesterEmailVal);
+    }
+
+    const reportingManagerEmailVal = (travelData.reportingManagerEmail || '').trim();
+    if (reportingManagerEmailVal) {
+      assignCol(fieldMap.reportingManagerEmail, reportingManagerEmailVal);
+    }
 
     const digest = await this.getRequestDigest(siteUrl);
     const customHeaders: { [key: string]: string } = digest ? { 'X-RequestDigest': digest } : {};

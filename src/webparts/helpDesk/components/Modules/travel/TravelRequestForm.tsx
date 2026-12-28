@@ -402,6 +402,7 @@ export const TravelRequestForm: React.FC<ITravelRequestFormProps> = ({
           du: du.trim(),
           businessUnit: businessUnit.trim(),
           reportingManager: reportingManager.trim(),
+          reportingManagerEmail: (kekaProfile?.reportingManager?.email || '').trim(),
           projectName: projectName.trim(),
           projectCode: projectCode.trim(),
           subproject: subproject.trim(),

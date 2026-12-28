@@ -276,14 +276,42 @@ export class TravelDeskExpenseService {
     return docs;
   }
 
-  private async fetchTravelAdvanceMap(
+  private async fetchTravelInfoMap(
     travelNumbers: string[]
-  ): Promise<Record<string, { advance: number; currency: string }>> {
-    const map: Record<string, { advance: number; currency: string }> = {};
+  ): Promise<
+    Record<
+      string,
+      {
+        advance: number;
+        currency: string;
+        raisedMode?: RaisedMode;
+        onBehalfEmployee?: string;
+        groupEmployees?: string;
+      }
+    >
+  > {
+    const map: Record<
+      string,
+      {
+        advance: number;
+        currency: string;
+        raisedMode?: RaisedMode;
+        onBehalfEmployee?: string;
+        groupEmployees?: string;
+      }
+    > = {};
     const unique = travelNumbers
       .map(t => String(t || '').trim())
       .filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i);
     if (unique.length === 0) return map;
+
+    const toRaisedMode = (raw?: string): RaisedMode | undefined => {
+      const v = String(raw || '').trim().toLowerCase();
+      if (v === 'onbehalf' || v === 'on behalf' || v === 'on-behalf') return 'OnBehalf';
+      if (v === 'group') return 'Group';
+      if (v === 'self') return 'Self';
+      return undefined;
+    };
 
     try {
       const travelService = new TravelSPService(this.context);
@@ -294,11 +322,39 @@ export class TravelDeskExpenseService {
         const adv = Number(t.advanceAmount || 0);
         map[key] = {
           advance: isNaN(adv) || adv < 0 ? 0 : adv,
-          currency: t.forexExchange || t.currency || 'INR'
+          currency: t.forexExchange || t.currency || 'INR',
+          raisedMode: toRaisedMode(t.raisedMode),
+          onBehalfEmployee: t.onBehalfEmployee ? String(t.onBehalfEmployee).trim() : undefined,
+          groupEmployees: t.groupEmployees ? String(t.groupEmployees).trim() : undefined
         };
       });
+
+      // Read raw OnBehalfEmployee / RaisedMode / GroupEmployees directly from TravelRequest
+      // so we get them even if TravelSPService does not map OnBehalfEmployee
+      try {
+        const trSite = (await travelService.getTravelRequestSiteUrl()).replace(/\/$/, '');
+        const trList = await travelService.getTravelRequestListTitle();
+        const escTrList = trList.replace(/'/g, "''");
+        const rawRows = await this.fetchAllPaged(
+          `${trSite}/_api/web/lists/getByTitle('${escTrList}')/items?$select=Title,field_1,RaisedMode,OnBehalfEmployee,GroupEmployees&$top=500`
+        );
+        rawRows.forEach(r => {
+          const trNo = String(r.field_1 || r.Title || '').trim().toLowerCase();
+          if (!trNo || !map[trNo]) return;
+          const rm = toRaisedMode(r.RaisedMode);
+          if (rm && !map[trNo].raisedMode) map[trNo].raisedMode = rm;
+          if (r.OnBehalfEmployee && !map[trNo].onBehalfEmployee) {
+            map[trNo].onBehalfEmployee = String(r.OnBehalfEmployee).trim();
+          }
+          if (r.GroupEmployees && !map[trNo].groupEmployees) {
+            map[trNo].groupEmployees = String(r.GroupEmployees).trim();
+          }
+        });
+      } catch {
+        // Ignore if optional columns are missing or restricted on TravelRequest
+      }
     } catch (err) {
-      console.warn('[TravelDeskExpenseService] Failed to fetch TravelRequest advances:', err);
+      console.warn('[TravelDeskExpenseService] Failed to fetch TravelRequest info:', err);
     }
 
     return map;
@@ -322,10 +378,6 @@ export class TravelDeskExpenseService {
     const mappedRaw = pick(['MappedBillFileName']);
     const mappedNames = parseMappedBillFileNames(mappedRaw ? String(mappedRaw) : '');
 
-    const rawRaised = String(pick(['RaisedMode']) || 'Self').trim();
-    const raisedMode: RaisedMode =
-      rawRaised === 'OnBehalf' || rawRaised === 'Group' ? rawRaised : 'Self';
-
     const title = String(item.Title || `CLM-${item.Id}`).trim();
     const notes = String(pick(['ExpenseNotes']) || '').trim();
     const expenseType = String(pick(['ExpenseType']) || 'Other Expenses').trim();
@@ -338,7 +390,7 @@ export class TravelDeskExpenseService {
     const employeeName =
       empObj && typeof empObj === 'object'
         ? String(empObj.Title || empObj.EMail || '')
-        : String(pick(['OnBehalfEmployee']) || authorObj?.Title || 'Employee');
+        : String(authorObj?.Title || 'Employee');
     const employeeEmail =
       (empObj && typeof empObj === 'object' ? String(empObj.EMail || '') : '') ||
       requesterEmail ||
@@ -369,9 +421,10 @@ export class TravelDeskExpenseService {
       requesterEmail,
       employeeName,
       employeeEmail,
-      raisedMode,
-      onBehalfEmployee: String(pick(['OnBehalfEmployee']) || '').trim(),
-      groupEmployeesRaw: String(pick(['GroupEmployees']) || '').trim(),
+      // Populated directly from TravelRequest (via TravelNumber) in groupRowsIntoClaims
+      raisedMode: 'Self',
+      onBehalfEmployee: '',
+      groupEmployeesRaw: '',
       auditTrailJson: String(pick(['AuditTrail']) || '').trim(),
       created: String(item.Created || ''),
       createdByName: String(authorObj?.Title || ''),
@@ -436,7 +489,16 @@ export class TravelDeskExpenseService {
 
   private groupRowsIntoClaims(
     rows: IExpenseEntryRow[],
-    advanceMap: Record<string, { advance: number; currency: string }>
+    travelInfoMap: Record<
+      string,
+      {
+        advance: number;
+        currency: string;
+        raisedMode?: RaisedMode;
+        onBehalfEmployee?: string;
+        groupEmployees?: string;
+      }
+    >
   ): IExpenseClaimGroup[] {
     const groupsMap: Record<string, IExpenseEntryRow[]> = {};
     const order: string[] = [];
@@ -483,9 +545,13 @@ export class TravelDeskExpenseService {
 
       const totalAmount = entries.reduce((sum, e) => sum + (e.amount || 0), 0);
       const travelKey = (first.travelNumber || '').trim().toLowerCase();
-      const advInfo = travelKey && advanceMap[travelKey] ? advanceMap[travelKey] : { advance: 0, currency: 'INR' };
-      const advanceAmount = advInfo.advance;
+      const travelInfo = travelKey && travelInfoMap[travelKey] ? travelInfoMap[travelKey] : { advance: 0, currency: 'INR' };
+      const advanceAmount = travelInfo.advance;
       const netPayable = Math.max(0, totalAmount - advanceAmount);
+
+      const resolvedRaisedMode: RaisedMode = travelInfo.raisedMode || 'Self';
+      const resolvedOnBehalf = travelInfo.onBehalfEmployee || '';
+      const resolvedGroup = travelInfo.groupEmployees || '';
 
       const allBills: IExpenseDocRef[] = [];
       entries.forEach(e => {
@@ -505,16 +571,16 @@ export class TravelDeskExpenseService {
         employeeName: first.employeeName,
         employeeEmail: first.employeeEmail,
         requesterEmail: first.requesterEmail,
-        raisedMode: first.raisedMode,
-        onBehalfEmployee: first.onBehalfEmployee,
-        groupEmployeesRaw: first.groupEmployeesRaw,
+        raisedMode: resolvedRaisedMode,
+        onBehalfEmployee: resolvedOnBehalf,
+        groupEmployeesRaw: resolvedGroup,
         claimStatus: primaryStatus,
         isLegacyStatus: !isCanonicalExpenseStatus(primaryStatus),
         hasMixedStatuses: distinctStatuses.length > 1,
         totalAmount: parseFloat(totalAmount.toFixed(2)),
         advanceAmount: parseFloat(advanceAmount.toFixed(2)),
         netPayable: parseFloat(netPayable.toFixed(2)),
-        currency: advInfo.currency || 'INR',
+        currency: travelInfo.currency || 'INR',
         entries,
         entryCount: entries.length,
         expenseTypes,
@@ -553,16 +619,16 @@ export class TravelDeskExpenseService {
 
     const rows = rawItems.map(item => this.mapRawRow(item, schema));
 
-    const [docs, advanceMap] = await Promise.all([
+    const [docs, travelInfoMap] = await Promise.all([
       this.fetchAllExpenseDocs().catch(err => {
         console.warn('[TravelDeskExpenseService] Failed loading ExpenseDocs:', err);
         return [] as IExpenseDocRef[];
       }),
-      this.fetchTravelAdvanceMap(rows.map(r => r.travelNumber))
+      this.fetchTravelInfoMap(rows.map(r => r.travelNumber))
     ]);
 
     this.linkDocsToEntries(rows, docs);
-    return this.groupRowsIntoClaims(rows, advanceMap);
+    return this.groupRowsIntoClaims(rows, travelInfoMap);
   }
 
   /**
@@ -590,12 +656,12 @@ export class TravelDeskExpenseService {
     if (rawItems.length === 0) return null;
 
     const rows = rawItems.map(item => this.mapRawRow(item, schema));
-    const [docs, advanceMap] = await Promise.all([
+    const [docs, travelInfoMap] = await Promise.all([
       this.fetchAllExpenseDocs().catch(() => [] as IExpenseDocRef[]),
-      this.fetchTravelAdvanceMap(rows.map(r => r.travelNumber))
+      this.fetchTravelInfoMap(rows.map(r => r.travelNumber))
     ]);
     this.linkDocsToEntries(rows, docs);
-    return this.groupRowsIntoClaims(rows, advanceMap)[0] || null;
+    return this.groupRowsIntoClaims(rows, travelInfoMap)[0] || null;
   }
 
   private async mergeListItem(listTitle: string, itemId: number, body: Record<string, any>, digest: string): Promise<void> {
@@ -1302,8 +1368,6 @@ export class TravelDeskExpenseService {
         comment: `Raised on behalf of ${params.employee.displayName} (${params.employee.email})${params.note.trim() ? ` — ${params.note.trim()}` : ''}`
       });
 
-      const onBehalfLabel = `${params.employee.displayName} (${params.employee.email})`;
-
       const assignIfExists = (body: Record<string, any>, names: string[], val: any): void => {
         if (val === undefined || val === null || val === '') return;
         const field = this.findField(schema.fields, names);
@@ -1333,8 +1397,6 @@ export class TravelDeskExpenseService {
         assignIfExists(body, ['InvoiceNumber'], entry.invoiceNumber.trim());
         assignIfExists(body, ['ExpenseNotes'], entry.expenseNotes.trim());
         assignIfExists(body, ['MappedBillFileName'], serializeMappedBillFileNames(entryUploadedNames[i]));
-        assignIfExists(body, ['RaisedMode'], 'OnBehalf');
-        assignIfExists(body, ['OnBehalfEmployee'], onBehalfLabel);
         assignIfExists(body, ['AuditTrail'], initialAudit);
 
         const empField = this.findField(schema.fields, ['Employee']);

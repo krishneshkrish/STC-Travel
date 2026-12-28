@@ -76,7 +76,7 @@ export const TravelDeskExpenseModule: React.FC<ITravelDeskExpenseModuleProps> = 
   };
 
   return (
-    <div style={{ maxWidth: '1260px', margin: '0 auto' }}>
+    <div className="hd-exp-container" style={{ maxWidth: '1260px', margin: '0 auto' }}>
       {viewMode === 'list' && (
         <TravelDeskExpenseListView
           claims={claims}

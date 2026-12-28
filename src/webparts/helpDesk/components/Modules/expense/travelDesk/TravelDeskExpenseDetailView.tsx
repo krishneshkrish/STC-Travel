@@ -15,6 +15,7 @@ import { TravelDeskExpenseService } from '../services/TravelDeskExpenseService';
 import { ExpenseStatusTimeline } from '../components/ExpenseStatusTimeline';
 import { ExpenseAuditTrail } from '../components/ExpenseAuditTrail';
 import { InAppDocumentViewerModal } from '../components/InAppDocumentViewerModal';
+import { ExpenseResponsiveStyles } from '../components/ExpenseResponsiveStyles';
 
 export interface ITravelDeskExpenseDetailViewProps {
   user: IUserInfo;
@@ -222,6 +223,7 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
 
   return (
     <div>
+      <ExpenseResponsiveStyles />
       {/* Header */}
       <div
         style={{
@@ -275,14 +277,7 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
       )}
 
       {/* Financial Summary Strip */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-          gap: '12px',
-          marginBottom: '20px'
-        }}
-      >
+      <div className="hd-exp-summary-grid">
         <SummaryCard label="Total Claim" value={formatINR(claim.totalAmount, claim.currency)} color="#0f172a" />
         <SummaryCard label="Travel Advance (TravelRequest)" value={formatINR(claim.advanceAmount, claim.currency)} color="#b45309" />
         <SummaryCard label="Net Payable" value={formatINR(claim.netPayable, claim.currency)} color="#15803d" highlight />
@@ -290,14 +285,7 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
       </div>
 
       {/* Two-Column Layout */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1.55fr) minmax(280px, 0.9fr)',
-          gap: '18px',
-          alignItems: 'start'
-        }}
-      >
+      <div className="hd-exp-detail-layout">
         {/* Left Column */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
           {/* Entries grouped by ExpenseType + Selected Entry Panel */}
@@ -319,14 +307,7 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
               </span>
             </div>
 
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'minmax(240px, 310px) minmax(0, 1fr)',
-                gap: '16px',
-                alignItems: 'start'
-              }}
-            >
+            <div className="hd-exp-bill-layout">
               {/* Left list: grouped by ExpenseType */}
               <div>
                 {groupedEntries.map(group => (
@@ -502,7 +483,7 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
                     <div style={{ fontSize: '11px', fontWeight: 700, color: '#2563eb', textTransform: 'uppercase', marginBottom: '10px' }}>
                       Entry Details (Saved in SharePoint)
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '12.5px' }}>
+                    <div className="hd-exp-fields-2col" style={{ fontSize: '12.5px' }}>
                       <FieldItem label="Expense Type" value={selectedEntry.expenseType} />
                       <FieldItem label="Merchant" value={selectedEntry.merchant || '-'} />
                       <FieldItem label="Invoice #" value={selectedEntry.invoiceNumber || '-'} />

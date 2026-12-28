@@ -16,6 +16,7 @@ import {
   validateBillFile
 } from '../types/expenseTypes';
 import { TravelDeskExpenseService } from '../services/TravelDeskExpenseService';
+import { ExpenseResponsiveStyles } from '../components/ExpenseResponsiveStyles';
 
 export interface ITravelDeskOnBehalfCreateViewProps {
   user: IUserInfo;
@@ -245,6 +246,7 @@ export const TravelDeskOnBehalfCreateView: React.FC<ITravelDeskOnBehalfCreateVie
 
   return (
     <div>
+      <ExpenseResponsiveStyles />
       {/* Header */}
       <div
         style={{
@@ -412,7 +414,7 @@ export const TravelDeskOnBehalfCreateView: React.FC<ITravelDeskOnBehalfCreateVie
         </div>
 
         {/* Step 2: Two-panel Entry Builder */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 0.9fr) minmax(0, 1.4fr)', gap: '16px' }}>
+        <div className="hd-exp-create-builder">
           {/* Bill Upload Panel */}
           <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '14px' }}>
             <div style={{ fontSize: '11px', fontWeight: 700, color: '#2563eb', textTransform: 'uppercase', marginBottom: '10px' }}>
@@ -479,7 +481,7 @@ export const TravelDeskOnBehalfCreateView: React.FC<ITravelDeskOnBehalfCreateVie
               {editingTempId ? 'Edit Expense Entry' : 'Category & Dynamic Fields'}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
+            <div className="hd-exp-fields-2col" style={{ marginBottom: '10px' }}>
               <div>
                 <label style={labelStyle}>Expense Category *</label>
                 <select

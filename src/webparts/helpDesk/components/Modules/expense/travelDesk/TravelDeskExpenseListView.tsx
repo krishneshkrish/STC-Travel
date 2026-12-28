@@ -7,6 +7,7 @@ import {
   formatINR,
   getExpenseStatusBadgeStyle
 } from '../types/expenseTypes';
+import { ExpenseResponsiveStyles } from '../components/ExpenseResponsiveStyles';
 
 export interface ITravelDeskExpenseListViewProps {
   claims: IExpenseClaimGroup[];
@@ -93,6 +94,7 @@ export const TravelDeskExpenseListView: React.FC<ITravelDeskExpenseListViewProps
 
   return (
     <div>
+      <ExpenseResponsiveStyles />
       {/* Header */}
       <div
         style={{
@@ -149,21 +151,51 @@ export const TravelDeskExpenseListView: React.FC<ITravelDeskExpenseListViewProps
         </div>
       </div>
 
-      {/* KPI Status Cards */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))',
-          gap: '12px',
-          marginBottom: '20px'
-        }}
-      >
-        <StatCard label="Total Claims" value={counts.total} color="#0f172a" />
-        <StatCard label="Pending Travel Desk" value={counts.pendingTravel} color="#0284c7" />
-        <StatCard label="Pending Finance" value={counts.pendingFinance} color="#4f46e5" />
-        <StatCard label="Pending Rep. Manager" value={counts.pendingRM} color="#d97706" />
-        <StatCard label="Pending Purchase Admin" value={counts.pendingPA} color="#9333ea" />
-        <StatCard label="Approved" value={counts.approved} color="#15803d" highlight />
+      {/* KPI Status Cards (clickable to filter) */}
+      <div className="hd-exp-stats-grid" role="group" aria-label="Filter claims by status">
+        <StatCard
+          label="Total Claims"
+          value={counts.total}
+          color="#0f172a"
+          active={statusFilter === 'All'}
+          onClick={() => setStatusFilter('All')}
+        />
+        <StatCard
+          label="Pending Travel Desk"
+          value={counts.pendingTravel}
+          color="#0284c7"
+          active={statusFilter === EXPENSE_STATUS.PENDING_TRAVEL_DESK}
+          onClick={() => setStatusFilter(EXPENSE_STATUS.PENDING_TRAVEL_DESK)}
+        />
+        <StatCard
+          label="Pending Finance"
+          value={counts.pendingFinance}
+          color="#4f46e5"
+          active={statusFilter === EXPENSE_STATUS.PENDING_FINANCE}
+          onClick={() => setStatusFilter(EXPENSE_STATUS.PENDING_FINANCE)}
+        />
+        <StatCard
+          label="Pending Rep. Manager"
+          value={counts.pendingRM}
+          color="#d97706"
+          active={statusFilter === EXPENSE_STATUS.PENDING_REPORTING_MANAGER}
+          onClick={() => setStatusFilter(EXPENSE_STATUS.PENDING_REPORTING_MANAGER)}
+        />
+        <StatCard
+          label="Pending Purchase Admin"
+          value={counts.pendingPA}
+          color="#9333ea"
+          active={statusFilter === EXPENSE_STATUS.PENDING_PURCHASE_ADMIN}
+          onClick={() => setStatusFilter(EXPENSE_STATUS.PENDING_PURCHASE_ADMIN)}
+        />
+        <StatCard
+          label="Approved"
+          value={counts.approved}
+          color="#15803d"
+          highlight
+          active={statusFilter === EXPENSE_STATUS.APPROVED}
+          onClick={() => setStatusFilter(EXPENSE_STATUS.APPROVED)}
+        />
       </div>
 
       {/* Filter Bar */}
@@ -442,26 +474,26 @@ export const TravelDeskExpenseListView: React.FC<ITravelDeskExpenseListViewProps
   );
 };
 
-const StatCard: React.FC<{ label: string; value: number; color: string; highlight?: boolean }> = ({
-  label,
-  value,
-  color,
-  highlight
-}) => (
-  <div
-    style={{
-      backgroundColor: highlight ? '#f0fdf4' : '#ffffff',
-      padding: '16px',
-      borderRadius: '10px',
-      border: highlight ? '1.5px solid #86efac' : '1px solid #e2e8f0',
-      boxShadow: '0 1px 3px rgba(0, 0, 0, 0.05)'
-    }}
+const StatCard: React.FC<{
+  label: string;
+  value: number;
+  color: string;
+  highlight?: boolean;
+  active?: boolean;
+  onClick: () => void;
+}> = ({ label, value, color, highlight, active, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={Boolean(active)}
+    title={`Show ${label}`}
+    className={`hd-exp-stat-card${highlight ? ' hd-exp-stat-approved' : ''}${active ? ' hd-exp-stat-active' : ''}`}
   >
-    <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: highlight ? '#166534' : '#64748b' }}>
+    <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: highlight ? '#166534' : '#64748b', lineHeight: 1.3 }}>
       {label}
     </div>
-    <div style={{ fontSize: '24px', fontWeight: 700, marginTop: '4px', color }}>{value}</div>
-  </div>
+    <div style={{ fontSize: '24px', fontWeight: 700, marginTop: '8px', color }}>{value}</div>
+  </button>
 );
 
 const thStyle: React.CSSProperties = {

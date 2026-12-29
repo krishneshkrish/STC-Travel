@@ -231,13 +231,23 @@ export const FinanceExpenseDetailView: React.FC<IFinanceExpenseDetailViewProps> 
             <strong style={{ fontSize: '14px', color: '#0f172a', display: 'block', marginBottom: '12px' }}>
               {user.role === UserRole.FinanceTeam
                 ? 'Settlement Processing (Finance Team)'
+                : user.role === UserRole.PurchaseAdmin
+                ? 'Role Action (Purchase Admin)'
                 : 'Role Action (Finance Manager — PurchasePerson)'}
             </strong>
 
             {canActAsFinanceManager ? (
               <div>
                 <div style={{ backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af', padding: '10px 14px', borderRadius: '8px', fontSize: '12.5px', marginBottom: '14px' }}>
-                  <strong>Finance Manager Action:</strong> Verify all bills grouped by Expense Type and the net payable amount, then forward to <strong>Reporting Manager</strong> or reject.
+                  {user.role === UserRole.PurchaseAdmin ? (
+                    <>
+                      <strong>Purchase Admin Action:</strong> Review the claim, supporting bills, and approval history, then give final approval (to <strong>Finance Team</strong> for settlement) or reject.
+                    </>
+                  ) : (
+                    <>
+                      <strong>Finance Manager Action:</strong> Verify all bills grouped by Expense Type and the net payable amount, then forward to <strong>Reporting Manager</strong> or reject.
+                    </>
+                  )}
                 </div>
 
                 {actionError && (
@@ -248,14 +258,20 @@ export const FinanceExpenseDetailView: React.FC<IFinanceExpenseDetailViewProps> 
 
                 <div style={{ marginBottom: '14px' }}>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                    Finance Remarks (required if rejecting)
+                    {user.role === UserRole.PurchaseAdmin
+                      ? 'Purchase Admin Remarks (required if rejecting)'
+                      : 'Finance Remarks (required if rejecting)'}
                   </label>
                   <textarea
                     rows={2}
                     value={remarks}
                     onChange={e => setRemarks(e.target.value)}
                     disabled={isSubmittingAction}
-                    placeholder="Optional verification notes for Reporting Manager, or mandatory reason if rejecting..."
+                    placeholder={
+                      user.role === UserRole.PurchaseAdmin
+                        ? 'Optional approval notes, or mandatory reason if rejecting...'
+                        : 'Optional verification notes for Reporting Manager, or mandatory reason if rejecting...'
+                    }
                     style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontFamily: 'inherit', resize: 'vertical' }}
                   />
                 </div>
@@ -280,7 +296,11 @@ export const FinanceExpenseDetailView: React.FC<IFinanceExpenseDetailViewProps> 
                       opacity: isSubmittingAction ? 0.7 : 1
                     }}
                   >
-                    {isSubmittingAction ? 'Submitting...' : '✓ Approve → Reporting Manager'}
+                    {isSubmittingAction
+                      ? 'Submitting...'
+                      : user.role === UserRole.PurchaseAdmin
+                      ? '✓ Approve'
+                      : '✓ Approve → Reporting Manager'}
                   </button>
 
                   <button
@@ -438,14 +458,18 @@ export const FinanceExpenseDetailView: React.FC<IFinanceExpenseDetailViewProps> 
         open={confirmAction !== null}
         title={
           confirmAction === 'approve'
-            ? 'Confirm Approval → Reporting Manager'
+            ? (user.role === UserRole.PurchaseAdmin
+              ? 'Confirm Final Approval'
+              : 'Confirm Approval → Reporting Manager')
             : confirmAction === 'settle'
             ? 'Confirm Settlement'
             : 'Confirm Rejection'
         }
         message={
           confirmAction === 'approve'
-            ? `Approve expense claim ${claim.claimReference} and forward it to the next stage?`
+            ? (user.role === UserRole.PurchaseAdmin
+              ? `Approve expense claim ${claim.claimReference}? This is the final approval stage.`
+              : `Approve expense claim ${claim.claimReference} and forward it to the next stage?`)
             : confirmAction === 'settle'
             ? `Mark claim ${claim.claimReference} as settled with reference '${settlementRef.trim()}'?`
             : `Reject expense claim ${claim.claimReference}?`

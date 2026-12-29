@@ -15,8 +15,8 @@ const STAGES: Array<{ key: string; title: string; desc: string }> = [
   { key: EXPENSE_STATUS.PENDING_FINANCE, title: 'Finance Manager', desc: 'Verify bills & net payable amount' },
   { key: EXPENSE_STATUS.PENDING_REPORTING_MANAGER, title: 'Reporting Manager', desc: 'Manager review & approval' },
   { key: EXPENSE_STATUS.PENDING_PURCHASE_ADMIN, title: 'Purchase Admin', desc: 'Final review & approval' },
-  { key: EXPENSE_STATUS.APPROVED, title: 'Approved', desc: 'Approved by Purchase Admin — awaiting settlement' },
-  { key: EXPENSE_STATUS.SETTLED, title: 'Expense Claim Settled', desc: 'Settled by Finance Team' }
+  { key: EXPENSE_STATUS.APPROVED, title: 'Approved', desc: 'Approved by Purchase Admin' },
+  { key: EXPENSE_STATUS.SETTLED, title: 'Settlement', desc: 'Finance Team settlement & payout' }
 ];
 
 const STAGE_ORDER: Record<string, number> = {
@@ -138,11 +138,20 @@ export const ExpenseStatusTimeline: React.FC<IExpenseStatusTimelineProps> = ({
           );
 
           const doneColor = isSettledStage ? '#0d9488' : '#16a34a';
-          const currentColor = isSettledStage ? '#0f766e' : '#2563eb';
-          const currentRing = isSettledStage ? '#99f6e4' : '#bfdbfe';
+          const currentColor = '#2563eb';
+          const currentRing = '#bfdbfe';
           const dotBg = isDone ? doneColor : isCurrent ? currentColor : '#e2e8f0';
           const dotColor = isDone || isCurrent ? '#ffffff' : '#64748b';
           const lineBg = isDone ? doneColor : '#e2e8f0';
+
+          const displayTitle = isSettledStage
+            ? (isDone ? 'Expense Claim Settled' : isCurrent ? 'Pending Settlement' : 'Settlement')
+            : stage.title;
+          const displayDesc = idx === 0
+            ? `${entryCount} ${entryCount === 1 ? 'entry' : 'entries'} with bills`
+            : isSettledStage
+            ? (isDone ? 'Settled by Finance Team' : isCurrent ? 'Awaiting settlement by Finance Team' : stage.desc)
+            : stage.desc;
 
           return (
             <div key={stage.key} style={{ position: 'relative', paddingBottom: isLast ? 0 : '18px' }}>
@@ -180,10 +189,10 @@ export const ExpenseStatusTimeline: React.FC<IExpenseStatusTimelineProps> = ({
                 {isDone ? '✓' : isCurrent ? '●' : ''}
               </div>
               <div style={{ fontSize: '13px', fontWeight: isDone || isCurrent ? 700 : 600, color: isDone && isSettledStage ? '#0f766e' : isDone || isCurrent ? '#0f172a' : '#64748b' }}>
-                {stage.title}
+                {displayTitle}
               </div>
               <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px' }}>
-                {idx === 0 ? `${entryCount} ${entryCount === 1 ? 'entry' : 'entries'} with bills` : stage.desc}
+                {displayDesc}
               </div>
               {isDone && matchedAudit && (
                 <div style={{ fontSize: '10.5px', color: doneColor, fontWeight: 600, marginTop: '2px' }}>

@@ -45,6 +45,8 @@ interface IOptionalExpenseColumns {
   auditTrailCol?: string;
   settlementStatusCol?: string;
   settlementDetailsCol?: string;
+  settlementReferenceCol?: string;
+  settlementRemarksCol?: string;
 }
 
 /**
@@ -365,6 +367,19 @@ export class ExpenseFinanceService {
           info.settlementStatusCol = f.InternalName;
         } else if (normInt === 'settlementdetails' || normTitle === 'settlementdetails') {
           info.settlementDetailsCol = f.InternalName;
+        } else if (
+          normInt === 'settlementreference' ||
+          normTitle === 'settlementreference' ||
+          normInt === 'utr' ||
+          normTitle === 'utr' ||
+          normInt === 'utrnumber' ||
+          normTitle === 'utrnumber' ||
+          normInt === 'transactionid' ||
+          normTitle === 'transactionid'
+        ) {
+          info.settlementReferenceCol = f.InternalName;
+        } else if (normInt === 'settlementremarks' || normTitle === 'settlementremarks') {
+          info.settlementRemarksCol = f.InternalName;
         }
       }
     } catch {
@@ -631,6 +646,8 @@ export class ExpenseFinanceService {
         const body: { [key: string]: string } = {};
         if (opt.settlementStatusCol) body[opt.settlementStatusCol] = 'Settled';
         if (opt.settlementDetailsCol) body[opt.settlementDetailsCol] = JSON.stringify(settlementDetailsObj);
+        if (opt.settlementReferenceCol) body[opt.settlementReferenceCol] = cleanRef;
+        if (opt.settlementRemarksCol) body[opt.settlementRemarksCol] = remarks && remarks.trim() ? remarks.trim() : '';
         if (opt.auditTrailCol) body[opt.auditTrailCol] = nextAudit;
 
         if (Object.keys(body).length > 0) {

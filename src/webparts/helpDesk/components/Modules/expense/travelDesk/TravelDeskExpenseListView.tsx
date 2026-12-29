@@ -168,7 +168,7 @@ export const TravelDeskExpenseListView: React.FC<ITravelDeskExpenseListViewProps
           onClick={() => setStatusFilter(EXPENSE_STATUS.PENDING_TRAVEL_DESK)}
         />
         <StatCard
-          label="Pending Finance"
+          label="Pending Finance Manager"
           value={counts.pendingFinance}
           color="#4f46e5"
           active={statusFilter === EXPENSE_STATUS.PENDING_FINANCE}

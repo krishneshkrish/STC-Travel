@@ -2510,13 +2510,14 @@ export class ExpenseSPService {
       if (!matched) {
         const synMap: { [k: string]: string[] } = {
           'pending travel desk': ['Pending Travel Desk'],
-          'pending finance': ['Pending Finance', 'Pending Finance Approval'],
+          'pending finance manager': ['Pending Finance Manager', 'Pending Finance', 'Pending Finance Approval'],
+          'pending finance': ['Pending Finance Manager', 'Pending Finance', 'Pending Finance Approval'],
           'pending reporting manager': ['Pending Reporting Manager'],
           'pending purchase admin': ['Pending Purchase Admin'],
           'approved': ['Approved'],
           'rejected': ['Rejected'],
           'finance approved': ['Finance Approved', 'Approved by Finance', 'Settled', 'Paid', 'Completed'],
-          'travel approved': ['Pending Finance', 'Travel Approved', 'Approved by Travel Desk', 'Pending Finance Approval'],
+          'travel approved': ['Pending Finance Manager', 'Pending Finance', 'Travel Approved', 'Approved by Travel Desk', 'Pending Finance Approval'],
           'rejected by finance': ['Rejected by Finance', 'Finance Rejected', 'Rejected'],
           'rejected by travel desk': ['Rejected by Travel Desk', 'Travel Rejected', 'Rejected']
         };

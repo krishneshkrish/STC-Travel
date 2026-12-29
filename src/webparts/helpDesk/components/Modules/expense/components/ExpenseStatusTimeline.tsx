@@ -12,7 +12,7 @@ export interface IExpenseStatusTimelineProps {
 const STAGES: Array<{ key: string; title: string; desc: string }> = [
   { key: 'Submitted', title: 'Claim Submitted', desc: 'Submitted with entries & supporting bills' },
   { key: EXPENSE_STATUS.PENDING_TRAVEL_DESK, title: 'Travel Desk Review', desc: 'Verify bills by Expense Type & Approve to Finance' },
-  { key: EXPENSE_STATUS.PENDING_FINANCE, title: 'Finance Team', desc: 'Verify bills & net payable amount' },
+  { key: EXPENSE_STATUS.PENDING_FINANCE, title: 'Finance Manager', desc: 'Verify bills & net payable amount' },
   { key: EXPENSE_STATUS.PENDING_REPORTING_MANAGER, title: 'Reporting Manager', desc: 'Manager review & approval' },
   { key: EXPENSE_STATUS.PENDING_PURCHASE_ADMIN, title: 'Purchase Admin', desc: 'Final review & approval' },
   { key: EXPENSE_STATUS.APPROVED, title: 'Approved', desc: 'Claim settled for payout' }

@@ -350,11 +350,10 @@ export const isPendingFinanceExpenseStatus = (status?: string): boolean => {
     return false;
   }
   return (
+    s === 'pending finance manager' ||
     s === 'pending finance' ||
     s === 'pending finance review' ||
-    s === 'pending finance approval' ||
-    s === 'travel approved' ||
-    s === 'approved by travel desk'
+    s === 'pending finance approval'
   );
 };
 

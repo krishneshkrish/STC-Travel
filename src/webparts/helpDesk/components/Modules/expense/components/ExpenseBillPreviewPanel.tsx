@@ -21,6 +21,7 @@ export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = 
   const [blobMime, setBlobMime] = React.useState<string>('');
   const [isLoadingBill, setIsLoadingBill] = React.useState<boolean>(false);
   const [billError, setBillError] = React.useState<string | null>(null);
+  const [previewRequested, setPreviewRequested] = React.useState<boolean>(false);
   const blobUrlRef = React.useRef<string | null>(null);
 
   const selectedEntry = React.useMemo(() => {
@@ -44,7 +45,6 @@ export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = 
   }, [selectedEntry, claim.attachments]);
 
   React.useEffect(() => {
-    let cancelled = false;
     if (blobUrlRef.current && blobUrlRef.current.indexOf('blob:') === 0) {
       try {
         URL.revokeObjectURL(blobUrlRef.current);
@@ -56,38 +56,54 @@ export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = 
     setBlobUrl(null);
     setBlobMime('');
     setBillError(null);
+    setPreviewRequested(false);
+  }, [activeAttachment]);
 
-    if (!activeAttachment) {
-      return;
-    }
-
+  const handlePreviewBill = async (): Promise<void> => {
+    if (!activeAttachment) return;
+    setPreviewRequested(true);
+    setBillError(null);
     setIsLoadingBill(true);
-    financeService
-      .fetchAttachmentBlobUrl(activeAttachment)
-      .then(res => {
-        if (cancelled) {
-          if (res.url.indexOf('blob:') === 0) {
-            URL.revokeObjectURL(res.url);
-          }
-          return;
-        }
+    try {
+      const res = await financeService.fetchAttachmentBlobUrl(activeAttachment);
+      if (blobUrlRef.current && blobUrlRef.current.indexOf('blob:') === 0) {
+        URL.revokeObjectURL(blobUrlRef.current);
+      }
+      blobUrlRef.current = res.url;
+      setBlobUrl(res.url);
+      setBlobMime(res.mimeType);
+    } catch (err: any) {
+      setBillError(err?.message || 'Unable to load bill preview from SharePoint.');
+    } finally {
+      setIsLoadingBill(false);
+    }
+  };
+
+  const handleDownloadBill = async (): Promise<void> => {
+    if (!activeAttachment) return;
+    setBillError(null);
+    try {
+      let urlToDownload = blobUrl;
+      if (!urlToDownload) {
+        setIsLoadingBill(true);
+        const res = await financeService.fetchAttachmentBlobUrl(activeAttachment);
         blobUrlRef.current = res.url;
         setBlobUrl(res.url);
         setBlobMime(res.mimeType);
-      })
-      .catch((err: any) => {
-        if (!cancelled) {
-          setBillError(err?.message || 'Unable to load bill preview from SharePoint.');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoadingBill(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [activeAttachment, financeService]);
+        urlToDownload = res.url;
+      }
+      const link = document.createElement('a');
+      link.href = urlToDownload;
+      link.download = activeAttachment.name || 'bill';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (err: any) {
+      setBillError(err?.message || 'Unable to download bill from SharePoint.');
+    } finally {
+      setIsLoadingBill(false);
+    }
+  };
 
   const currency = claim.financials?.currency || claim.linkedTravel?.currency || 'INR';
   const totalClaim = claim.financials?.totalClaim || 0;
@@ -238,14 +254,38 @@ export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = 
                 <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: '12.5px', textAlign: 'center', padding: '16px' }}>
                   No bill file mapped to this entry.
                 </div>
+              ) : !previewRequested ? (
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#cbd5e1', fontSize: '12.5px', textAlign: 'center', padding: '20px', gap: '12px' }}>
+                  <div>Click <strong>Preview Bill</strong> to view this document in-app without downloading.</div>
+                  <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={() => { void handlePreviewBill(); }}
+                      style={{ backgroundColor: '#2563eb', color: '#ffffff', border: 'none', padding: '8px 14px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      👁 Preview Bill
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { void handleDownloadBill(); }}
+                      style={{ backgroundColor: '#334155', color: '#ffffff', border: '1px solid #475569', padding: '8px 14px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      📥 Download Bill
+                    </button>
+                  </div>
+                </div>
               ) : blobUrl ? (
                 <div style={{ flex: 1, backgroundColor: '#ffffff', borderRadius: '6px', overflow: 'hidden', minHeight: '220px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   {blobMime.indexOf('pdf') !== -1 || (activeAttachment.name || '').toLowerCase().indexOf('.pdf') !== -1 ? (
-                    <iframe
-                      title={activeAttachment.name}
-                      src={blobUrl}
+                    <object
+                      data={blobUrl}
+                      type="application/pdf"
                       style={{ width: '100%', height: '260px', border: 'none' }}
-                    />
+                    >
+                      <div style={{ padding: '16px', textAlign: 'center', color: '#334155', fontSize: '12.5px' }}>
+                        PDF preview is not supported in this browser frame. Use <strong>Download Bill</strong> below.
+                      </div>
+                    </object>
                   ) : (
                     <img
                       src={blobUrl}
@@ -258,15 +298,14 @@ export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = 
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#94a3b8', marginTop: '8px' }}>
                 <span>Isolated bill preview for Entry #{(selectedEntry?.index ?? 0) + 1}</span>
-                {activeAttachment?.url && (
-                  <a
-                    href={activeAttachment.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ color: '#93c5fd', fontWeight: 600, textDecoration: 'none' }}
+                {activeAttachment && (
+                  <button
+                    type="button"
+                    onClick={() => { void handleDownloadBill(); }}
+                    style={{ background: 'none', border: 'none', color: '#93c5fd', fontWeight: 600, cursor: 'pointer', fontSize: '11px', padding: 0 }}
                   >
-                    ↗ Open / Download
-                  </a>
+                    📥 Download Bill
+                  </button>
                 )}
               </div>
             </div>

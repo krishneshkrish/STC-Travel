@@ -52,8 +52,12 @@ export const FinanceExpenseDetailView: React.FC<IFinanceExpenseDetailViewProps> 
   }, [claim.claimReference, claim.id]);
 
   const canActAsFinanceManager =
-    (user.role === UserRole.PurchasePerson || user.role === UserRole.SuperAdmin) &&
-    isPendingFinanceExpenseStatus(claim.status);
+    ((user.role === UserRole.PurchasePerson || user.role === UserRole.SuperAdmin) &&
+      isPendingFinanceExpenseStatus(claim.status)) ||
+    ((user.role === UserRole.ReportingManager || user.role === UserRole.SuperAdmin) &&
+      claim.status === 'Pending Reporting Manager') ||
+    ((user.role === UserRole.PurchaseAdmin || user.role === UserRole.SuperAdmin) &&
+      claim.status === 'Pending Purchase Admin');
 
   const canSettleAsFinanceTeam =
     (user.role === UserRole.FinanceTeam || user.role === UserRole.SuperAdmin) &&
@@ -360,7 +364,7 @@ export const FinanceExpenseDetailView: React.FC<IFinanceExpenseDetailViewProps> 
                   </span>
                 ) : (
                   <span>
-                    Read-only view as <strong>Finance Manager (PurchasePerson)</strong>. Actions are available when status is <strong>Pending Finance</strong> (Current stage: <strong>{claim.status}</strong>).
+                    Read-only view as <strong>Finance Manager (PurchasePerson)</strong>. Actions are available when status is <strong>Pending Finance Manager</strong> (Current stage: <strong>{claim.status}</strong>).
                   </span>
                 )}
               </div>

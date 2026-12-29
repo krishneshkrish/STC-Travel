@@ -23,7 +23,12 @@ export const ExpenseModule: React.FC<IExpenseModuleProps> = ({ user, context, on
     return <TravelDeskExpenseModule user={user} context={context} />;
   }
 
-  if (user.role === UserRole.PurchasePerson || user.role === UserRole.FinanceTeam) {
+  if (
+    user.role === UserRole.PurchasePerson ||
+    user.role === UserRole.FinanceTeam ||
+    user.role === UserRole.ReportingManager ||
+    user.role === UserRole.PurchaseAdmin
+  ) {
     return <FinanceExpenseModule user={user} context={context} />;
   }
 

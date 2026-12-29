@@ -118,12 +118,13 @@ export const FinanceExpenseModule: React.FC<IFinanceExpenseModuleProps> = ({ use
       const updated = await financeService.approveToReportingManager({
         claim: selectedClaim,
         remarks,
-        actorName: user.displayName || 'Finance Team',
-        actorEmail: user.email || ''
+        actorName: user.displayName || user.role,
+        actorEmail: user.email || '',
+        actorRole: user.role
       });
       setSelectedClaim(updated);
       setClaims(prev => prev.map(c => (c.claimReference === updated.claimReference ? updated : c)));
-      addToast(`Approved ${updated.claimReference} → Forwarded to Reporting Manager.`, 'success');
+      addToast(`Approved ${updated.claimReference} → ${updated.status}.`, 'success');
     } finally {
       setIsSubmittingAction(false);
     }

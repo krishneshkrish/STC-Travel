@@ -21,6 +21,7 @@ export interface IFinanceExpenseApproveParams {
   remarks?: string;
   actorName: string;
   actorEmail: string;
+  actorRole?: string;
 }
 
 export interface IFinanceExpenseRejectParams {
@@ -257,17 +258,37 @@ export class ExpenseFinanceService {
    * Verifies bills & net payable, then approves to 'Pending Reporting Manager'.
    */
   public async approveToReportingManager(params: IFinanceExpenseApproveParams): Promise<IExpensePayload> {
-    const { claim, remarks, actorName, actorEmail } = params;
+    const { claim, remarks, actorName, actorEmail, actorRole } = params;
 
-    if (!isPendingFinanceExpenseStatus(claim.status)) {
+    const isOnBehalf =
+      (claim as any).raisedMode === 'OnBehalf' ||
+      Boolean((claim as any).raisedOnBehalfOf);
+
+    let nextStatus: string;
+    let actionLabel: string;
+
+    if (isPendingFinanceExpenseStatus(claim.status)) {
+      nextStatus = isOnBehalf
+        ? ExpenseWorkflowStatus.PendingPurchaseAdmin
+        : ExpenseWorkflowStatus.PendingReportingManager;
+      actionLabel = isOnBehalf
+        ? 'Finance Manager (PurchasePerson) verified on-behalf claim, forwarded to Purchase Admin'
+        : 'Finance Manager (PurchasePerson) verified bills & net payable, forwarded to Reporting Manager';
+    } else if (claim.status === ExpenseWorkflowStatus.PendingReportingManager) {
+      nextStatus = ExpenseWorkflowStatus.PendingPurchaseAdmin;
+      actionLabel = 'Reporting Manager approved claim, forwarded to Purchase Admin';
+    } else if (claim.status === ExpenseWorkflowStatus.PendingPurchaseAdmin) {
+      nextStatus = ExpenseWorkflowStatus.Approved;
+      actionLabel = 'Purchase Admin gave final approval';
+    } else {
       throw new Error(
-        `Claim '${claim.claimReference}' is in status '${claim.status}' and cannot be approved by Finance.`
+        `Claim '${claim.claimReference}' is in status '${claim.status}' and cannot be approved at this stage.`
       );
     }
 
     const spRes = await this.expenseSP.updateExpenseClaimStatus(
       claim.id,
-      ExpenseWorkflowStatus.PendingReportingManager,
+      nextStatus,
       claim.claimReference
     );
 
@@ -275,8 +296,8 @@ export class ExpenseFinanceService {
     const nextAudit = appendAuditEntry(existingAudit, {
       actorName,
       actorEmail,
-      actorRole: 'PurchasePerson',
-      action: 'Finance Manager (PurchasePerson) verified bills & net payable, forwarded to Reporting Manager',
+      actorRole: actorRole || 'PurchasePerson',
+      action: actionLabel,
       fromStatus: claim.status,
       toStatus: spRes.appliedStatus,
       comment: remarks && remarks.trim() ? remarks.trim() : undefined

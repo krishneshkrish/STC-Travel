@@ -440,10 +440,9 @@ export class ExpenseService {
     if (s.indexOf('finance approved') !== -1 || s.indexOf('settled') !== -1 || s.indexOf('paid') !== -1 || s === 'approved') return false;
     if (s.indexOf('pending reporting manager') !== -1 || s.indexOf('pending purchase admin') !== -1) return false;
     return (
+      s === 'pending finance manager' ||
       s === 'pending finance' ||
-      s === 'travel approved' ||
       s.indexOf('pending finance') !== -1 ||
-      s.indexOf('travel desk approved') !== -1 ||
       s.indexOf('finance review') !== -1
     );
   }

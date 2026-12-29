@@ -47,11 +47,9 @@ export const FinanceExpenseListView: React.FC<IFinanceExpenseListViewProps> = ({
     const q = searchQuery.trim().toLowerCase();
     return claims
       .filter(c => {
-        if (isSettlementOnly && !isFinalApprovedExpenseStatus(c.status)) {
-          return false;
-        }
-        if (scopeFilter === 'actionable' && !isPendingFinanceExpenseStatus(c.status)) {
-          return false;
+        if (scopeFilter === 'actionable') {
+          if (isSettlementOnly && !isFinalApprovedExpenseStatus(c.status)) return false;
+          if (!isSettlementOnly && !isPendingFinanceExpenseStatus(c.status)) return false;
         }
 
         if (statusFilter !== 'All') {
@@ -132,7 +130,7 @@ export const FinanceExpenseListView: React.FC<IFinanceExpenseListViewProps> = ({
           onClick={() => { setScopeFilter('all'); setStatusFilter(ExpenseWorkflowStatus.PendingFinance); }}
           style={{ backgroundColor: '#f5f3ff', padding: '16px', borderRadius: '10px', border: `1.5px solid ${statusFilter === ExpenseWorkflowStatus.PendingFinance ? '#4f46e5' : '#ddd6fe'}`, cursor: 'pointer' }}
         >
-          <div style={{ fontSize: '11px', fontWeight: 700, color: '#4f46e5', textTransform: 'uppercase' }}>Pending Finance ⏳</div>
+          <div style={{ fontSize: '11px', fontWeight: 700, color: '#4f46e5', textTransform: 'uppercase' }}>Pending Finance Manager ⏳</div>
           <div style={{ fontSize: '24px', fontWeight: 800, color: '#4f46e5', marginTop: '4px' }}>{counts.finance}</div>
         </div>
         <div
@@ -175,7 +173,9 @@ export const FinanceExpenseListView: React.FC<IFinanceExpenseListViewProps> = ({
             style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
           >
             <option value="all">All Claims</option>
-            <option value="actionable">Pending Finance Action ({counts.finance})</option>
+            <option value="actionable">
+              {isSettlementOnly ? `Pending Settlement (${counts.approved})` : `Pending Finance Manager Action (${counts.finance})`}
+            </option>
           </select>
 
           <select
@@ -185,7 +185,7 @@ export const FinanceExpenseListView: React.FC<IFinanceExpenseListViewProps> = ({
           >
             <option value="All">All Statuses</option>
             <option value={ExpenseWorkflowStatus.PendingTravelDesk}>Pending Travel Desk</option>
-            <option value={ExpenseWorkflowStatus.PendingFinance}>Pending Finance</option>
+            <option value={ExpenseWorkflowStatus.PendingFinance}>Pending Finance Manager</option>
             <option value={ExpenseWorkflowStatus.PendingReportingManager}>Pending Reporting Manager</option>
             <option value={ExpenseWorkflowStatus.PendingPurchaseAdmin}>Pending Purchase Admin</option>
             <option value={ExpenseWorkflowStatus.Approved}>Approved</option>
@@ -282,24 +282,30 @@ export const FinanceExpenseListView: React.FC<IFinanceExpenseListViewProps> = ({
                         </span>
                       </td>
                       <td style={{ padding: '14px 16px', textAlign: 'right' }} onClick={e => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          onClick={() => onSelectClaim(c)}
-                          style={{
-                            backgroundColor: (!isSettlementOnly && isFinancePending) ? '#4f46e5' : (isSettlementOnly && c.settlementStatus !== 'Settled') ? '#059669' : '#f1f5f9',
-                            color: ((!isSettlementOnly && isFinancePending) || (isSettlementOnly && c.settlementStatus !== 'Settled')) ? '#ffffff' : '#334155',
-                            border: ((!isSettlementOnly && isFinancePending) || (isSettlementOnly && c.settlementStatus !== 'Settled')) ? 'none' : '1px solid #cbd5e1',
-                            padding: '6px 12px',
-                            borderRadius: '6px',
-                            fontWeight: 600,
-                            fontSize: '12px',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          {isSettlementOnly
-                            ? (c.settlementStatus === 'Settled' ? '👁 View Settled' : '💰 Process Settlement')
-                            : (isFinancePending ? 'Verify & Review' : '👁 View Details')}
-                        </button>
+                        {(() => {
+                          const canSettle = isSettlementOnly && isFinalApprovedExpenseStatus(c.status) && c.settlementStatus !== 'Settled';
+                          const isPrimary = (!isSettlementOnly && isFinancePending) || canSettle;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => onSelectClaim(c)}
+                              style={{
+                                backgroundColor: (!isSettlementOnly && isFinancePending) ? '#4f46e5' : canSettle ? '#059669' : '#f1f5f9',
+                                color: isPrimary ? '#ffffff' : '#334155',
+                                border: isPrimary ? 'none' : '1px solid #cbd5e1',
+                                padding: '6px 12px',
+                                borderRadius: '6px',
+                                fontWeight: 600,
+                                fontSize: '12px',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              {isSettlementOnly
+                                ? (c.settlementStatus === 'Settled' ? '👁 View Settled' : canSettle ? '💰 Process Settlement' : '👁 View Details')
+                                : (isFinancePending ? 'Verify & Review' : '👁 View Details')}
+                            </button>
+                          );
+                        })()}
                       </td>
                     </tr>
                   );

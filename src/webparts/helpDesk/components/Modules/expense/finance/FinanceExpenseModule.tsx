@@ -137,8 +137,9 @@ export const FinanceExpenseModule: React.FC<IFinanceExpenseModuleProps> = ({ use
       const updated = await financeService.rejectClaim({
         claim: selectedClaim,
         reason,
-        actorName: user.displayName || 'PurchasePerson',
-        actorEmail: user.email || ''
+        actorName: user.displayName || user.role,
+        actorEmail: user.email || '',
+        actorRole: user.role
       });
       setSelectedClaim(updated);
       setClaims(prev => prev.map(c => (c.claimReference === updated.claimReference ? updated : c)));

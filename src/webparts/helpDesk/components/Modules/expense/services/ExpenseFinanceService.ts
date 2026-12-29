@@ -29,6 +29,7 @@ export interface IFinanceExpenseRejectParams {
   reason: string;
   actorName: string;
   actorEmail: string;
+  actorRole?: string;
 }
 
 export interface IFinanceSettlementParams {
@@ -329,6 +330,8 @@ export class ExpenseFinanceService {
         approvedAt: new Date().toISOString(),
         remarks: remarks && remarks.trim()
           ? remarks.trim()
+          : nextStatus === ExpenseWorkflowStatus.Approved
+          ? 'Final approval by Purchase Admin.'
           : 'Verified bills & net payable; forwarded to Reporting Manager.'
       },
       auditTrail: nextAudit
@@ -343,16 +346,21 @@ export class ExpenseFinanceService {
    * Rejects the expense claim with a mandatory reason -> Status: 'Rejected'.
    */
   public async rejectClaim(params: IFinanceExpenseRejectParams): Promise<IExpensePayload> {
-    const { claim, reason, actorName, actorEmail } = params;
+    const { claim, reason, actorName, actorEmail, actorRole } = params;
     const cleanReason = (reason || '').trim();
 
     if (!cleanReason) {
       throw new Error('Please provide a rejection reason before rejecting this expense claim.');
     }
 
-    if (!isPendingFinanceExpenseStatus(claim.status)) {
+    const canRejectStage =
+      isPendingFinanceExpenseStatus(claim.status) ||
+      claim.status === ExpenseWorkflowStatus.PendingReportingManager ||
+      claim.status === ExpenseWorkflowStatus.PendingPurchaseAdmin;
+
+    if (!canRejectStage) {
       throw new Error(
-        `Claim '${claim.claimReference}' is in status '${claim.status}' and cannot be rejected by Finance.`
+        `Claim '${claim.claimReference}' is in status '${claim.status}' and cannot be rejected at this stage.`
       );
     }
 
@@ -366,8 +374,8 @@ export class ExpenseFinanceService {
     const nextAudit = appendAuditEntry(existingAudit, {
       actorName,
       actorEmail,
-      actorRole: 'PurchasePerson',
-      action: 'Finance Manager (PurchasePerson) rejected expense claim',
+      actorRole: actorRole || 'PurchasePerson',
+      action: `${actorRole || 'Finance Manager (PurchasePerson)'} rejected expense claim`,
       fromStatus: claim.status,
       toStatus: spRes.appliedStatus,
       comment: cleanReason

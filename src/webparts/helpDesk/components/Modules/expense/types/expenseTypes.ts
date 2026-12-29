@@ -2,7 +2,7 @@ import { IAuditEntry } from '../../../../services/AuditTrailHelper';
 
 export const EXPENSE_STATUS = {
   PENDING_TRAVEL_DESK: 'Pending Travel Desk',
-  PENDING_FINANCE: 'Pending Finance',
+  PENDING_FINANCE: 'Pending Finance Manager',
   PENDING_REPORTING_MANAGER: 'Pending Reporting Manager',
   PENDING_PURCHASE_ADMIN: 'Pending Purchase Admin',
   APPROVED: 'Approved',

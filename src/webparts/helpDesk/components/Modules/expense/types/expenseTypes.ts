@@ -7,6 +7,7 @@ export const EXPENSE_STATUS = {
   PENDING_REPORTING_MANAGER: 'Pending Reporting Manager',
   PENDING_PURCHASE_ADMIN: 'Pending Purchase Admin',
   APPROVED: 'Approved',
+  SETTLED: 'Settled',
   REJECTED: 'Rejected'
 } as const;
 
@@ -18,6 +19,7 @@ export const ALL_EXPENSE_STATUSES: ExpenseStatus[] = [
   EXPENSE_STATUS.PENDING_REPORTING_MANAGER,
   EXPENSE_STATUS.PENDING_PURCHASE_ADMIN,
   EXPENSE_STATUS.APPROVED,
+  EXPENSE_STATUS.SETTLED,
   EXPENSE_STATUS.REJECTED
 ];
 
@@ -243,6 +245,9 @@ export function getExpenseStatusBadgeStyle(status: string): {
   if (s === EXPENSE_STATUS.APPROVED) {
     return { bg: '#dcfce7', color: '#15803d', border: '#bbf7d0' };
   }
+  if (s === EXPENSE_STATUS.SETTLED) {
+    return { bg: '#ccfbf1', color: '#0f766e', border: '#5eead4' };
+  }
   if (s === EXPENSE_STATUS.REJECTED) {
     return { bg: '#fee2e2', color: '#991b1b', border: '#fecaca' };
   }
@@ -373,6 +378,7 @@ export const ExpenseWorkflowStatus = {
   PendingReportingManager: EXPENSE_STATUS.PENDING_REPORTING_MANAGER,
   PendingPurchaseAdmin: EXPENSE_STATUS.PENDING_PURCHASE_ADMIN,
   Approved: EXPENSE_STATUS.APPROVED,
+  Settled: EXPENSE_STATUS.SETTLED,
   Rejected: EXPENSE_STATUS.REJECTED
 } as const;
 
@@ -424,7 +430,12 @@ export const isPendingPurchaseAdminExpenseStatus = (status?: string): boolean =>
 
 export const isFinalApprovedExpenseStatus = (status?: string): boolean => {
   const s = (status || '').trim().toLowerCase();
-  return s === 'approved' || s === 'settled' || s === 'paid';
+  return s === 'approved';
+};
+
+export const isSettledExpenseStatus = (status?: string): boolean => {
+  const s = (status || '').trim().toLowerCase();
+  return s === 'settled' || s === 'paid' || s === 'expense claim settled';
 };
 
 export const getMappedBillFileName = (

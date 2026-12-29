@@ -8,7 +8,8 @@ import {
   isPendingFinanceExpenseStatus,
   isPendingPurchaseAdminExpenseStatus,
   isPendingReportingManagerExpenseStatus,
-  isPendingTravelDeskExpenseStatus
+  isPendingTravelDeskExpenseStatus,
+  isSettledExpenseStatus
 } from '../types/expenseTypes';
 
 export interface IFinanceExpenseListViewProps {
@@ -29,7 +30,6 @@ export const FinanceExpenseListView: React.FC<IFinanceExpenseListViewProps> = ({
   onSelectClaim
 }) => {
   const isSettlementOnly = userRole === UserRole.FinanceTeam;
-  const isPurchaseAdmin = userRole === UserRole.PurchaseAdmin;
   const [searchQuery, setSearchQuery] = React.useState<string>('');
   const [statusFilter, setStatusFilter] = React.useState<string>('All');
   const [scopeFilter, setScopeFilter] = React.useState<'all' | 'actionable'>('all');
@@ -41,7 +41,8 @@ export const FinanceExpenseListView: React.FC<IFinanceExpenseListViewProps> = ({
     finance: claims.filter(c => isPendingFinanceExpenseStatus(c.status)).length,
     rm: claims.filter(c => isPendingReportingManagerExpenseStatus(c.status)).length,
     pa: claims.filter(c => isPendingPurchaseAdminExpenseStatus(c.status)).length,
-    approved: claims.filter(c => isFinalApprovedExpenseStatus(c.status)).length
+    approved: claims.filter(c => isFinalApprovedExpenseStatus(c.status)).length,
+    settled: claims.filter(c => isSettledExpenseStatus(c.status)).length
   }), [claims]);
 
   const filteredClaims = React.useMemo(() => {
@@ -50,8 +51,7 @@ export const FinanceExpenseListView: React.FC<IFinanceExpenseListViewProps> = ({
       .filter(c => {
         if (scopeFilter === 'actionable') {
           if (isSettlementOnly && !isFinalApprovedExpenseStatus(c.status)) return false;
-          if (isPurchaseAdmin && !isPendingPurchaseAdminExpenseStatus(c.status)) return false;
-          if (!isSettlementOnly && !isPurchaseAdmin && !isPendingFinanceExpenseStatus(c.status)) return false;
+          if (!isSettlementOnly && !isPendingFinanceExpenseStatus(c.status)) return false;
         }
 
         if (statusFilter !== 'All') {
@@ -60,6 +60,7 @@ export const FinanceExpenseListView: React.FC<IFinanceExpenseListViewProps> = ({
           else if (statusFilter === ExpenseWorkflowStatus.PendingReportingManager && !isPendingReportingManagerExpenseStatus(c.status)) return false;
           else if (statusFilter === ExpenseWorkflowStatus.PendingPurchaseAdmin && !isPendingPurchaseAdminExpenseStatus(c.status)) return false;
           else if (statusFilter === ExpenseWorkflowStatus.Approved && !isFinalApprovedExpenseStatus(c.status)) return false;
+          else if (statusFilter === ExpenseWorkflowStatus.Settled && !isSettledExpenseStatus(c.status)) return false;
           else if (statusFilter === ExpenseWorkflowStatus.Rejected && (c.status || '').toLowerCase().indexOf('reject') === -1) return false;
         }
 
@@ -86,15 +87,11 @@ export const FinanceExpenseListView: React.FC<IFinanceExpenseListViewProps> = ({
           <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 700, color: '#0f172a' }}>
             {isSettlementOnly
               ? '💳 Expense Claims — Finance Team Settlement'
-              : isPurchaseAdmin
-              ? '💳 Expense Claims — Purchase Admin Approval'
               : '💳 Expense Claims — Finance Manager Review'}
           </h2>
           <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#64748b' }}>
             {isSettlementOnly
               ? 'View approved expense claims, inspect supporting bills, and record settlement details.'
-              : isPurchaseAdmin
-              ? 'Review claims forwarded by Reporting Manager or Finance Manager (on-behalf) and give final approval.'
               : 'Verify separate bills & net payable amounts, then forward to Reporting Manager or reject.'}
           </p>
         </div>
@@ -162,6 +159,13 @@ export const FinanceExpenseListView: React.FC<IFinanceExpenseListViewProps> = ({
           <div style={{ fontSize: '11px', fontWeight: 700, color: '#166534', textTransform: 'uppercase' }}>Approved</div>
           <div style={{ fontSize: '24px', fontWeight: 700, color: '#15803d', marginTop: '4px' }}>{counts.approved}</div>
         </div>
+        <div
+          onClick={() => { setScopeFilter('all'); setStatusFilter(ExpenseWorkflowStatus.Settled); }}
+          style={{ backgroundColor: '#f0fdfa', padding: '16px', borderRadius: '10px', border: `1.5px solid ${statusFilter === ExpenseWorkflowStatus.Settled ? '#0d9488' : '#5eead4'}`, cursor: 'pointer' }}
+        >
+          <div style={{ fontSize: '11px', fontWeight: 700, color: '#0f766e', textTransform: 'uppercase' }}>Settled</div>
+          <div style={{ fontSize: '24px', fontWeight: 700, color: '#0d9488', marginTop: '4px' }}>{counts.settled}</div>
+        </div>
       </div>
 
       {/* Filter Toolbar */}
@@ -184,8 +188,6 @@ export const FinanceExpenseListView: React.FC<IFinanceExpenseListViewProps> = ({
             <option value="actionable">
               {isSettlementOnly
                 ? `Pending Settlement (${counts.approved})`
-                : isPurchaseAdmin
-                ? `Pending Purchase Admin (${counts.pa})`
                 : `Pending Finance Manager Action (${counts.finance})`}
             </option>
           </select>
@@ -201,6 +203,7 @@ export const FinanceExpenseListView: React.FC<IFinanceExpenseListViewProps> = ({
             <option value={ExpenseWorkflowStatus.PendingReportingManager}>Pending Reporting Manager</option>
             <option value={ExpenseWorkflowStatus.PendingPurchaseAdmin}>Pending Purchase Admin</option>
             <option value={ExpenseWorkflowStatus.Approved}>Approved</option>
+            <option value={ExpenseWorkflowStatus.Settled}>Settled</option>
             <option value={ExpenseWorkflowStatus.Rejected}>Rejected</option>
           </select>
 
@@ -295,10 +298,9 @@ export const FinanceExpenseListView: React.FC<IFinanceExpenseListViewProps> = ({
                       </td>
                       <td style={{ padding: '14px 16px', textAlign: 'right' }} onClick={e => e.stopPropagation()}>
                         {(() => {
-                          const canSettle = isSettlementOnly && isFinalApprovedExpenseStatus(c.status) && c.settlementStatus !== 'Settled';
-                          const canReview =
-                            (!isSettlementOnly && !isPurchaseAdmin && isFinancePending) ||
-                            (isPurchaseAdmin && isPendingPurchaseAdminExpenseStatus(c.status));
+                          const isSettled = isSettledExpenseStatus(c.status) || c.settlementStatus === 'Settled';
+                          const canSettle = isSettlementOnly && isFinalApprovedExpenseStatus(c.status) && !isSettled;
+                          const canReview = !isSettlementOnly && isFinancePending;
                           const isPrimary = canReview || canSettle;
                           return (
                             <button
@@ -317,7 +319,7 @@ export const FinanceExpenseListView: React.FC<IFinanceExpenseListViewProps> = ({
                               }}
                             >
                               {isSettlementOnly
-                                ? (c.settlementStatus === 'Settled' ? 'View Settled' : canSettle ? 'Process Settlement' : 'View Details')
+                                ? (isSettled ? 'View Settled' : canSettle ? 'Process Settlement' : 'View Details')
                                 : (canReview ? 'Review & Approve' : 'View Details')}
                             </button>
                           );

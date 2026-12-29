@@ -15,7 +15,8 @@ const STAGES: Array<{ key: string; title: string; desc: string }> = [
   { key: EXPENSE_STATUS.PENDING_FINANCE, title: 'Finance Manager', desc: 'Verify bills & net payable amount' },
   { key: EXPENSE_STATUS.PENDING_REPORTING_MANAGER, title: 'Reporting Manager', desc: 'Manager review & approval' },
   { key: EXPENSE_STATUS.PENDING_PURCHASE_ADMIN, title: 'Purchase Admin', desc: 'Final review & approval' },
-  { key: EXPENSE_STATUS.APPROVED, title: 'Approved', desc: 'Claim settled for payout' }
+  { key: EXPENSE_STATUS.APPROVED, title: 'Approved', desc: 'Approved by Purchase Admin' },
+  { key: EXPENSE_STATUS.SETTLED, title: 'Settlement', desc: 'Finance Team settlement & payout' }
 ];
 
 const STAGE_ORDER: Record<string, number> = {
@@ -23,7 +24,8 @@ const STAGE_ORDER: Record<string, number> = {
   [EXPENSE_STATUS.PENDING_FINANCE]: 2,
   [EXPENSE_STATUS.PENDING_REPORTING_MANAGER]: 3,
   [EXPENSE_STATUS.PENDING_PURCHASE_ADMIN]: 4,
-  [EXPENSE_STATUS.APPROVED]: 5
+  [EXPENSE_STATUS.APPROVED]: 5,
+  [EXPENSE_STATUS.SETTLED]: 6
 };
 
 export const ExpenseStatusTimeline: React.FC<IExpenseStatusTimelineProps> = ({
@@ -110,24 +112,46 @@ export const ExpenseStatusTimeline: React.FC<IExpenseStatusTimelineProps> = ({
 
       <div style={{ position: 'relative', paddingLeft: '28px' }}>
         {STAGES.map((stage, idx) => {
+          const isSettledStage = stage.key === EXPENSE_STATUS.SETTLED;
           const isDone =
             !isRejected &&
             currentIdx !== -1 &&
-            (idx === 0 || idx < currentIdx || status === EXPENSE_STATUS.APPROVED);
-          const isCurrent = !isRejected && !isDone && idx === currentIdx;
+            (idx === 0 ||
+              idx < currentIdx ||
+              (status === EXPENSE_STATUS.APPROVED && stage.key === EXPENSE_STATUS.APPROVED) ||
+              (status === EXPENSE_STATUS.SETTLED && stage.key === EXPENSE_STATUS.SETTLED));
+          const isCurrent =
+            !isRejected &&
+            !isDone &&
+            (idx === currentIdx ||
+              (status === EXPENSE_STATUS.APPROVED && isSettledStage));
           const isLast = idx === STAGES.length - 1;
 
           const matchedAudit = auditEntries.find(
             a =>
               (idx === 0 && /submit|created/i.test(a.action)) ||
-              (idx > 0 && stage.key === EXPENSE_STATUS.APPROVED
+              (stage.key === EXPENSE_STATUS.APPROVED
                 ? a.toStatus === EXPENSE_STATUS.APPROVED
+                : stage.key === EXPENSE_STATUS.SETTLED
+                ? a.toStatus === EXPENSE_STATUS.SETTLED || /recorded settlement|settled/i.test(a.action)
                 : idx > 0 && a.fromStatus === stage.key)
           );
 
-          const dotBg = isDone ? '#16a34a' : isCurrent ? '#2563eb' : '#e2e8f0';
+          const doneColor = isSettledStage ? '#0d9488' : '#16a34a';
+          const currentColor = '#2563eb';
+          const currentRing = '#bfdbfe';
+          const dotBg = isDone ? doneColor : isCurrent ? currentColor : '#e2e8f0';
           const dotColor = isDone || isCurrent ? '#ffffff' : '#64748b';
-          const lineBg = isDone ? '#16a34a' : '#e2e8f0';
+          const lineBg = isDone ? doneColor : '#e2e8f0';
+
+          const displayTitle = isSettledStage
+            ? (isDone ? 'Expense Claim Settled' : isCurrent ? 'Pending Settlement' : 'Settlement')
+            : stage.title;
+          const displayDesc = idx === 0
+            ? `${entryCount} ${entryCount === 1 ? 'entry' : 'entries'} with bills`
+            : isSettledStage
+            ? (isDone ? 'Settled by Finance Team' : isCurrent ? 'Awaiting settlement by Finance Team' : stage.desc)
+            : stage.desc;
 
           return (
             <div key={stage.key} style={{ position: 'relative', paddingBottom: isLast ? 0 : '18px' }}>
@@ -154,7 +178,7 @@ export const ExpenseStatusTimeline: React.FC<IExpenseStatusTimelineProps> = ({
                   backgroundColor: dotBg,
                   color: dotColor,
                   border: '2px solid #ffffff',
-                  boxShadow: isCurrent ? '0 0 0 3px #bfdbfe' : isDone ? '0 0 0 1.5px #16a34a' : '0 0 0 1.5px #cbd5e1',
+                  boxShadow: isCurrent ? `0 0 0 3px ${currentRing}` : isDone ? `0 0 0 1.5px ${doneColor}` : '0 0 0 1.5px #cbd5e1',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -164,14 +188,14 @@ export const ExpenseStatusTimeline: React.FC<IExpenseStatusTimelineProps> = ({
               >
                 {isDone ? '✓' : isCurrent ? '●' : ''}
               </div>
-              <div style={{ fontSize: '13px', fontWeight: isDone || isCurrent ? 700 : 600, color: isDone || isCurrent ? '#0f172a' : '#64748b' }}>
-                {stage.title}
+              <div style={{ fontSize: '13px', fontWeight: isDone || isCurrent ? 700 : 600, color: isDone && isSettledStage ? '#0f766e' : isDone || isCurrent ? '#0f172a' : '#64748b' }}>
+                {displayTitle}
               </div>
               <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px' }}>
-                {idx === 0 ? `${entryCount} ${entryCount === 1 ? 'entry' : 'entries'} with bills` : stage.desc}
+                {displayDesc}
               </div>
               {isDone && matchedAudit && (
-                <div style={{ fontSize: '10.5px', color: '#16a34a', fontWeight: 600, marginTop: '2px' }}>
+                <div style={{ fontSize: '10.5px', color: doneColor, fontWeight: 600, marginTop: '2px' }}>
                   {formatDateTimeShort(matchedAudit.timestamp)} — {matchedAudit.actorName}
                 </div>
               )}

@@ -91,8 +91,9 @@ export class ExpenseFinanceService {
       }
     };
 
-    spClaims.forEach(addOrMerge);
+    // Seed with localStorage first, then let live SharePoint data ALWAYS override status/audit/fields
     localClaims.forEach(addOrMerge);
+    spClaims.forEach(addOrMerge);
 
     return orderedKeys.map(k => mergedMap[k]);
   }

@@ -13,6 +13,7 @@ import {
 import { ReportingManagerExpenseService } from '../services/ReportingManagerExpenseService';
 import { ExpenseStatusTimeline } from '../components/ExpenseStatusTimeline';
 import { ExpenseAuditTrail } from '../components/ExpenseAuditTrail';
+import { ConfirmActionModal } from '../../shared/ConfirmActionModal';
 
 export interface IReportingManagerExpenseDetailViewProps {
   user: IUserInfo;
@@ -175,10 +176,13 @@ export const ReportingManagerExpenseDetailView: React.FC<IReportingManagerExpens
   };
 
   const openConfirmModal = (action: ConfirmAction): void => {
-    setConfirmAction(action);
-    setActionComment('');
-    setCommentError(null);
     setFeedback(null);
+    if (action === 'reject' && !actionComment.trim()) {
+      setCommentError('A rejection comment is required.');
+      return;
+    }
+    setCommentError(null);
+    setConfirmAction(action);
   };
 
   const handleConfirmSubmit = async (): Promise<void> => {
@@ -187,6 +191,7 @@ export const ReportingManagerExpenseDetailView: React.FC<IReportingManagerExpens
     const trimmed = actionComment.trim();
     if (confirmAction === 'reject' && !trimmed) {
       setCommentError('A rejection comment is required.');
+      setConfirmAction(null);
       return;
     }
 
@@ -198,6 +203,7 @@ export const ReportingManagerExpenseDetailView: React.FC<IReportingManagerExpens
       if (confirmAction === 'approve') {
         await service.approveClaim(user, claim.claimNumber, trimmed || undefined);
         setConfirmAction(null);
+        setActionComment('');
         setFeedback({
           type: 'success',
           message: `Claim ${claim.claimNumber} approved and moved to '${EXPENSE_STATUS.PENDING_PURCHASE_ADMIN}'.`
@@ -205,6 +211,7 @@ export const ReportingManagerExpenseDetailView: React.FC<IReportingManagerExpens
       } else {
         await service.rejectClaim(user, claim.claimNumber, trimmed);
         setConfirmAction(null);
+        setActionComment('');
         setFeedback({
           type: 'success',
           message: `Claim ${claim.claimNumber} has been rejected.`
@@ -811,6 +818,46 @@ export const ReportingManagerExpenseDetailView: React.FC<IReportingManagerExpens
                   This claim is awaiting your approval. Approving moves it one stage to{' '}
                   <strong>{EXPENSE_STATUS.PENDING_PURCHASE_ADMIN}</strong>. Rejecting requires a comment and is final.
                 </div>
+
+                <div style={{ marginBottom: '12px' }}>
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      color: '#334155',
+                      marginBottom: '6px'
+                    }}
+                  >
+                    Remarks / Comment (Optional for Approve, Required for Reject)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={actionComment}
+                    onChange={e => {
+                      setActionComment(e.target.value);
+                      if (commentError) setCommentError(null);
+                    }}
+                    placeholder="Optional note for Purchase Admin, or required reason if rejecting (stored in AuditTrail)..."
+                    disabled={isSaving}
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: '6px',
+                      border: `1px solid ${commentError ? '#dc2626' : '#cbd5e1'}`,
+                      fontSize: '13px',
+                      fontFamily: 'inherit',
+                      boxSizing: 'border-box',
+                      resize: 'vertical'
+                    }}
+                  />
+                  {commentError && (
+                    <div style={{ color: '#dc2626', fontSize: '12px', marginTop: '6px', fontWeight: 600 }}>
+                      {commentError}
+                    </div>
+                  )}
+                </div>
+
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
@@ -880,126 +927,26 @@ export const ReportingManagerExpenseDetailView: React.FC<IReportingManagerExpens
         </div>
       </div>
 
-      {/* Confirmation Modal */}
-      {confirmAction && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.6)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 10000,
-            padding: '16px'
-          }}
-        >
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '10px',
-              border: '1px solid #cbd5e1',
-              width: '100%',
-              maxWidth: '460px',
-              padding: '22px',
-              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.15)'
-            }}
-          >
-            <h3 style={{ margin: '0 0 8px 0', fontSize: '17px', color: '#0f172a' }}>
-              {confirmAction === 'approve'
-                ? 'Confirm Approval → Purchase Admin'
-                : 'Confirm Rejection'}
-            </h3>
-            <p style={{ margin: '0 0 14px 0', fontSize: '13px', color: '#475569' }}>
-              {confirmAction === 'approve'
-                ? `Move claim ${claim.claimNumber} from '${EXPENSE_STATUS.PENDING_REPORTING_MANAGER}' to '${EXPENSE_STATUS.PENDING_PURCHASE_ADMIN}'?`
-                : `Reject claim ${claim.claimNumber}? Rejected claims cannot be edited or resubmitted.`}
-            </p>
-            <label
-              style={{
-                display: 'block',
-                fontSize: '12px',
-                fontWeight: 600,
-                color: '#334155',
-                marginBottom: '6px'
-              }}
-            >
-              Comment {confirmAction === 'reject' ? '(Required)' : '(Optional)'}
-            </label>
-            <textarea
-              rows={3}
-              value={actionComment}
-              onChange={e => {
-                setActionComment(e.target.value);
-                if (commentError) setCommentError(null);
-              }}
-              placeholder={
-                confirmAction === 'reject'
-                  ? 'Enter reason for rejection (stored in AuditTrail)...'
-                  : 'Optional note for Purchase Admin...'
-              }
-              disabled={isSaving}
-              style={{
-                width: '100%',
-                padding: '8px 10px',
-                borderRadius: '6px',
-                border: `1px solid ${commentError ? '#dc2626' : '#cbd5e1'}`,
-                fontSize: '13px',
-                fontFamily: 'inherit',
-                boxSizing: 'border-box'
-              }}
-            />
-            {commentError && (
-              <div style={{ color: '#dc2626', fontSize: '12px', marginTop: '6px', fontWeight: 600 }}>
-                {commentError}
-              </div>
-            )}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
-              <button
-                type="button"
-                disabled={isSaving}
-                onClick={() => setConfirmAction(null)}
-                style={{
-                  backgroundColor: '#ffffff',
-                  color: '#0f172a',
-                  border: '1px solid #cbd5e1',
-                  padding: '8px 14px',
-                  borderRadius: '6px',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  cursor: isSaving ? 'not-allowed' : 'pointer'
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isSaving}
-                onClick={() => {
-                  void handleConfirmSubmit();
-                }}
-                style={{
-                  backgroundColor: confirmAction === 'approve' ? '#16a34a' : '#dc2626',
-                  color: '#ffffff',
-                  border: 'none',
-                  padding: '8px 16px',
-                  borderRadius: '6px',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  cursor: isSaving ? 'wait' : 'pointer',
-                  opacity: isSaving ? 0.7 : 1
-                }}
-              >
-                {isSaving
-                  ? 'Saving...'
-                  : confirmAction === 'approve'
-                  ? 'Confirm Approve'
-                  : 'Confirm Reject'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Shared Confirmation Modal (no textarea inside modal — consistent across all roles) */}
+      <ConfirmActionModal
+        open={confirmAction !== null}
+        title={
+          confirmAction === 'approve'
+            ? 'Confirm Approval → Purchase Admin'
+            : 'Confirm Rejection'
+        }
+        message={
+          confirmAction === 'approve'
+            ? `Move claim ${claim.claimNumber} from '${EXPENSE_STATUS.PENDING_REPORTING_MANAGER}' to '${EXPENSE_STATUS.PENDING_PURCHASE_ADMIN}'?`
+            : `Reject claim ${claim.claimNumber}? Rejected claims cannot be edited or resubmitted.`
+        }
+        confirmLabel={confirmAction === 'approve' ? 'Confirm Approve' : 'Confirm Reject'}
+        tone={confirmAction === 'approve' ? 'approve' : 'reject'}
+        isBusy={isSaving}
+        busyLabel="Saving..."
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={handleConfirmSubmit}
+      />
 
     </div>
   );

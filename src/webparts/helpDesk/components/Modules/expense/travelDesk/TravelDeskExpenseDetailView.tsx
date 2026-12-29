@@ -9,12 +9,12 @@ import {
   IExpenseEntryRow,
   formatDateShort,
   formatINR,
+  isPdfFile,
   isPendingTravelDesk
 } from '../types/expenseTypes';
 import { TravelDeskExpenseService } from '../services/TravelDeskExpenseService';
 import { ExpenseStatusTimeline } from '../components/ExpenseStatusTimeline';
 import { ExpenseAuditTrail } from '../components/ExpenseAuditTrail';
-import { InAppDocumentViewerModal } from '../components/InAppDocumentViewerModal';
 import { ExpenseResponsiveStyles } from '../components/ExpenseResponsiveStyles';
 import { ConfirmActionModal } from '../../shared/ConfirmActionModal';
 
@@ -36,10 +36,13 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
   const [selectedItemId, setSelectedItemId] = React.useState<number>(
     claim.entries[0]?.itemId || 0
   );
-  const [viewerState, setViewerState] = React.useState<{
-    docs: IExpenseDocRef[];
-    initialIndex: number;
-  } | null>(null);
+  const [selectedBillIndex, setSelectedBillIndex] = React.useState<number>(0);
+  const [billBlobUrl, setBillBlobUrl] = React.useState<string | null>(null);
+  const [billMime, setBillMime] = React.useState<string>('');
+  const [isLoadingBill, setIsLoadingBill] = React.useState<boolean>(false);
+  const [billError, setBillError] = React.useState<string | null>(null);
+  const [previewRequested, setPreviewRequested] = React.useState<boolean>(false);
+  const billBlobUrlRef = React.useRef<string | null>(null);
   const [showClaimFormModal, setShowClaimFormModal] = React.useState<boolean>(false);
 
   // Approval / Rejection state
@@ -59,6 +62,76 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
 
   const selectedEntry: IExpenseEntryRow | undefined =
     claim.entries.find(e => e.itemId === selectedItemId) || claim.entries[0];
+
+  const activeBill: IExpenseDocRef | null =
+    selectedEntry && selectedEntry.bills[selectedBillIndex]
+      ? selectedEntry.bills[selectedBillIndex]
+      : selectedEntry && selectedEntry.bills[0]
+      ? selectedEntry.bills[0]
+      : null;
+
+  React.useEffect(() => {
+    setSelectedBillIndex(0);
+  }, [selectedItemId]);
+
+  React.useEffect(() => {
+    if (billBlobUrlRef.current && billBlobUrlRef.current.indexOf('blob:') === 0) {
+      try {
+        URL.revokeObjectURL(billBlobUrlRef.current);
+      } catch {
+        // ignore
+      }
+      billBlobUrlRef.current = null;
+    }
+    setBillBlobUrl(null);
+    setBillMime('');
+    setBillError(null);
+    setPreviewRequested(false);
+  }, [activeBill?.serverRelativeUrl]);
+
+  React.useEffect(() => {
+    return () => {
+      if (billBlobUrlRef.current && billBlobUrlRef.current.indexOf('blob:') === 0) {
+        try {
+          URL.revokeObjectURL(billBlobUrlRef.current);
+        } catch {
+          // ignore
+        }
+        billBlobUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  const handlePreviewBillInline = async (billIndex?: number): Promise<void> => {
+    const targetIdx = billIndex !== undefined ? billIndex : selectedBillIndex;
+    const targetBill =
+      selectedEntry && selectedEntry.bills[targetIdx]
+        ? selectedEntry.bills[targetIdx]
+        : activeBill;
+    if (!targetBill) return;
+
+    if (billIndex !== undefined && billIndex !== selectedBillIndex) {
+      setSelectedBillIndex(billIndex);
+    }
+
+    setPreviewRequested(true);
+    setBillError(null);
+    setIsLoadingBill(true);
+    try {
+      const { blob, contentType } = await service.fetchDocumentBlob(targetBill.serverRelativeUrl);
+      const url = URL.createObjectURL(blob);
+      if (billBlobUrlRef.current && billBlobUrlRef.current.indexOf('blob:') === 0) {
+        URL.revokeObjectURL(billBlobUrlRef.current);
+      }
+      billBlobUrlRef.current = url;
+      setBillBlobUrl(url);
+      setBillMime(contentType || blob.type || '');
+    } catch (err: any) {
+      setBillError(err?.message || 'Unable to load bill preview from SharePoint.');
+    } finally {
+      setIsLoadingBill(false);
+    }
+  };
 
   React.useEffect(() => {
     if (selectedEntry) {
@@ -386,92 +459,214 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
                       backgroundColor: '#0f172a',
                       color: '#f8fafc',
                       borderRadius: '8px',
-                      padding: '16px'
+                      padding: '14px',
+                      minHeight: '200px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between'
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px', flexWrap: 'wrap' }}>
-                      <strong style={{ fontSize: '13px' }}>
-                        Bills for Entry #{selectedEntry.itemId} ({selectedEntry.expenseType})
-                      </strong>
-                      {selectedEntry.bills.length > 0 && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        fontSize: '12px',
+                        gap: '8px',
+                        flexWrap: 'wrap',
+                        marginBottom: '10px'
+                      }}
+                    >
+                      <span style={{ wordBreak: 'break-word' }}>
+                        <strong>Bill:</strong>{' '}
+                        {activeBill ? activeBill.name : 'None attached'}
+                      </span>
+                      <span
+                        style={{
+                          padding: '2px 8px',
+                          borderRadius: '10px',
+                          backgroundColor: '#ede9fe',
+                          color: '#5b21b6',
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        {selectedEntry.expenseType || 'Expense'}
+                      </span>
+                    </div>
+
+                    {selectedEntry.bills.length === 0 || !activeBill ? (
+                      <div
+                        style={{
+                          flex: 1,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: '#94a3b8',
+                          fontSize: '12.5px',
+                          textAlign: 'center',
+                          padding: '16px'
+                        }}
+                      >
+                        {selectedEntry.hasMissingBill
+                          ? `No bill available to view (missing: ${selectedEntry.missingBillNames.join(', ')}).`
+                          : 'No bill available to view.'}
+                      </div>
+                    ) : isLoadingBill ? (
+                      <div
+                        style={{
+                          flex: 1,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: '#cbd5e1',
+                          fontSize: '13px',
+                          minHeight: '220px'
+                        }}
+                      >
+                        Loading bill from SharePoint...
+                      </div>
+                    ) : billError ? (
+                      <div
+                        style={{
+                          flex: 1,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: '#fca5a5',
+                          fontSize: '12.5px',
+                          textAlign: 'center',
+                          padding: '16px',
+                          gap: '8px'
+                        }}
+                      >
+                        <div>{billError}</div>
                         <button
                           type="button"
-                          onClick={() => setViewerState({ docs: selectedEntry.bills, initialIndex: 0 })}
+                          onClick={() => {
+                            void handlePreviewBillInline();
+                          }}
                           style={{
-                            padding: '5px 12px',
-                            borderRadius: '6px',
-                            border: 'none',
                             backgroundColor: '#2563eb',
                             color: '#ffffff',
+                            border: 'none',
+                            padding: '6px 12px',
+                            borderRadius: '6px',
                             fontSize: '12px',
                             fontWeight: 600,
                             cursor: 'pointer'
                           }}
                         >
-                          Open in Viewer
+                          Retry
                         </button>
-                      )}
-                    </div>
-
-                    {selectedEntry.hasMissingBill && (
+                      </div>
+                    ) : !previewRequested ? (
                       <div
                         style={{
-                          backgroundColor: 'rgba(239, 68, 68, 0.2)',
-                          border: '1px solid #ef4444',
-                          color: '#fecaca',
-                          borderRadius: '6px',
-                          padding: '8px 10px',
-                          fontSize: '12px',
-                          marginBottom: '10px'
+                          flex: 1,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '10px',
+                          textAlign: 'center',
+                          padding: '20px',
+                          color: '#cbd5e1',
+                          fontSize: '12.5px'
                         }}
                       >
-                        Missing bill file(s) in ExpenseDocs: {selectedEntry.missingBillNames.join(', ')}
+                        <div>
+                          Click <strong>Preview Bill</strong> to view this document in-app without downloading.
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void handlePreviewBillInline(selectedBillIndex);
+                          }}
+                          style={{
+                            backgroundColor: '#2563eb',
+                            color: '#ffffff',
+                            border: 'none',
+                            padding: '8px 14px',
+                            borderRadius: '6px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          👁 Preview Bill
+                        </button>
                       </div>
-                    )}
+                    ) : billBlobUrl ? (
+                      <div
+                        style={{
+                          flex: 1,
+                          backgroundColor: '#ffffff',
+                          borderRadius: '6px',
+                          overflow: 'hidden',
+                          minHeight: '260px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        {isPdfFile(activeBill.name, billMime) ? (
+                          <iframe
+                            src={`${billBlobUrl}#toolbar=0&navpanes=0`}
+                            title={activeBill.name || 'Bill Preview'}
+                            style={{ width: '100%', height: '340px', border: 'none' }}
+                          />
+                        ) : (
+                          <img
+                            src={billBlobUrl}
+                            alt={activeBill.name}
+                            style={{ maxWidth: '100%', maxHeight: '340px', objectFit: 'contain' }}
+                          />
+                        )}
+                      </div>
+                    ) : null}
 
-                    {selectedEntry.bills.length === 0 ? (
-                      <div style={{ fontSize: '12px', color: '#94a3b8', fontStyle: 'italic' }}>
-                        No bill files linked to this entry.
-                      </div>
-                    ) : (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        {selectedEntry.bills.map((doc, idx) => (
-                          <div
-                            key={doc.serverRelativeUrl}
-                            style={{
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              backgroundColor: '#1e293b',
-                              padding: '8px 10px',
-                              borderRadius: '6px',
-                              gap: '10px'
-                            }}
-                          >
-                            <div style={{ minWidth: 0, fontSize: '12px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              📎 {doc.name}
-                            </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        fontSize: '11px',
+                        color: '#94a3b8',
+                        marginTop: '8px',
+                        gap: '8px',
+                        flexWrap: 'wrap'
+                      }}
+                    >
+                      <span>Isolated bill preview for Entry #{selectedEntry.itemId}</span>
+                      {selectedEntry.bills.length > 1 && (
+                        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                          {selectedEntry.bills.map((b, idx) => (
                             <button
+                              key={b.serverRelativeUrl}
                               type="button"
-                              onClick={() => setViewerState({ docs: selectedEntry.bills, initialIndex: idx })}
+                              onClick={() => {
+                                setSelectedBillIndex(idx);
+                              }}
                               style={{
-                                padding: '4px 10px',
-                                borderRadius: '5px',
-                                border: '1px solid #475569',
-                                backgroundColor: '#334155',
-                                color: '#f8fafc',
-                                fontSize: '11px',
+                                backgroundColor: idx === selectedBillIndex ? '#2563eb' : '#1e293b',
+                                color: '#ffffff',
+                                border: '1px solid #334155',
+                                borderRadius: '4px',
+                                padding: '2px 7px',
+                                fontSize: '10.5px',
                                 fontWeight: 600,
-                                cursor: 'pointer',
-                                whiteSpace: 'nowrap'
+                                cursor: 'pointer'
                               }}
                             >
-                              View
+                              Bill {idx + 1}
                             </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {/* Selected Entry Fields */}
@@ -708,17 +903,6 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
           isLegacyStatus={claim.isLegacyStatus}
         />
       </div>
-
-      {/* In-App Document Viewer */}
-      {viewerState && (
-        <InAppDocumentViewerModal
-          docs={viewerState.docs}
-          initialIndex={viewerState.initialIndex}
-          service={service}
-          allowDownload={false}
-          onClose={() => setViewerState(null)}
-        />
-      )}
 
       {/* Claim Form Modal */}
       {showClaimFormModal && (

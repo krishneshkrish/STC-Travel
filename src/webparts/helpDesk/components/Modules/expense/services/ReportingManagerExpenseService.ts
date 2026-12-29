@@ -683,78 +683,86 @@ export class ReportingManagerExpenseService implements IDocumentBlobFetcher {
       }
     }
 
-    // Fallback: for any visible claim row missing bills from ExpenseDocs bulk scan,
-    // also load Expense list item AttachmentFiles + typed ExpenseDocs lookup via ExpenseSPService
-    // (matches how Finance Manager loads attachments).
-    const expenseSP = new ExpenseSPService(this.context);
-    for (let c = 0; c < visibleClaims.length; c++) {
-      const claim = visibleClaims[c];
-      const rowsMissingBills = claim.entries.filter(e => e.bills.length === 0);
-      if (rowsMissingBills.length === 0) continue;
-
-      try {
-        const firstEntry = claim.entries[0];
-        const fallbackRes = await expenseSP.loadClaimAttachments(
-          claim.claimNumber,
-          firstEntry?.itemId,
-          claim.travelNumber
-        );
-        const fallbackDocs: IExpenseDocRef[] = (fallbackRes.attachments || [])
-          .filter(att => Boolean(att.serverRelativeUrl || att.url))
-          .map(att => ({
-            name: att.name,
-            serverRelativeUrl: att.serverRelativeUrl || att.url,
-            url: att.url || this.buildFileFullUrl(att.serverRelativeUrl),
-            size: Number(att.size || 0),
-            type: att.type || this.inferMimeType(att.name),
-            travelNumber: claim.travelNumber,
-            claimReference: claim.claimNumber
-          }));
-
-        if (fallbackDocs.length > 0) {
-          rowsMissingBills.forEach((row, idx) => {
-            if (row.mappedBillFileNames.length > 0) {
-              const matchedMapped = fallbackDocs.filter(d =>
-                row.mappedBillFileNames.some(m => m.toLowerCase() === d.name.toLowerCase())
-              );
-              if (matchedMapped.length > 0) {
-                row.bills = matchedMapped;
-                row.missingBillNames = [];
-                row.hasMissingBill = false;
-                return;
-              }
-            }
-            if (fallbackDocs.length === 1 || claim.entries.length === 1) {
-              row.bills = fallbackDocs;
-              row.missingBillNames = [];
-              row.hasMissingBill = false;
-            } else if (fallbackDocs[idx]) {
-              row.bills = [fallbackDocs[idx]];
-              row.missingBillNames = [];
-              row.hasMissingBill = false;
-            }
-          });
-
-          const mergedAll: IExpenseDocRef[] = [];
-          claim.entries.forEach(e => {
-            e.bills.forEach(b => {
-              if (!mergedAll.some(x => x.serverRelativeUrl === b.serverRelativeUrl)) {
-                mergedAll.push(b);
-              }
-            });
-          });
-          claim.allBills = mergedAll;
-        }
-      } catch (err) {
-        console.warn(`[ReportingManagerExpenseService] Attachment fallback failed for ${claim.claimNumber}:`, err);
-      }
-    }
-
     return {
       claims: visibleClaims,
       unresolvedWarnings,
       managerEmailsByClaim
     };
+  }
+
+  /**
+   * Lazy fallback bill loader for a single claim opened in Detail View:
+   * checks Expense list item AttachmentFiles + typed ExpenseDocs lookups via ExpenseSPService.
+   */
+  public async ensureClaimBillsLoaded(claim: IExpenseClaimGroup): Promise<IExpenseClaimGroup> {
+    if (!claim.entries.some(e => e.bills.length === 0)) {
+      return claim;
+    }
+    const copy: IExpenseClaimGroup = {
+      ...claim,
+      entries: claim.entries.map(e => ({ ...e }))
+    };
+    const expenseSP = new ExpenseSPService(this.context);
+    const rowsMissingBills = copy.entries.filter(e => e.bills.length === 0);
+
+    try {
+      const firstEntry = copy.entries[0];
+      const fallbackRes = await expenseSP.loadClaimAttachments(
+        copy.claimNumber,
+        firstEntry?.itemId,
+        copy.travelNumber
+      );
+      const fallbackDocs: IExpenseDocRef[] = (fallbackRes.attachments || [])
+        .filter(att => Boolean(att.serverRelativeUrl || att.url))
+        .map(att => ({
+          name: att.name,
+          serverRelativeUrl: att.serverRelativeUrl || att.url,
+          url: att.url || this.buildFileFullUrl(att.serverRelativeUrl),
+          size: Number(att.size || 0),
+          type: att.type || this.inferMimeType(att.name),
+          travelNumber: copy.travelNumber,
+          claimReference: copy.claimNumber
+        }));
+
+      if (fallbackDocs.length > 0) {
+        rowsMissingBills.forEach((row, idx) => {
+          if (row.mappedBillFileNames.length > 0) {
+            const matchedMapped = fallbackDocs.filter(d =>
+              row.mappedBillFileNames.some(m => m.toLowerCase() === d.name.toLowerCase())
+            );
+            if (matchedMapped.length > 0) {
+              row.bills = matchedMapped;
+              row.missingBillNames = [];
+              row.hasMissingBill = false;
+              return;
+            }
+          }
+          if (fallbackDocs.length === 1 || copy.entries.length === 1) {
+            row.bills = fallbackDocs;
+            row.missingBillNames = [];
+            row.hasMissingBill = false;
+          } else if (fallbackDocs[idx]) {
+            row.bills = [fallbackDocs[idx]];
+            row.missingBillNames = [];
+            row.hasMissingBill = false;
+          }
+        });
+
+        const mergedAll: IExpenseDocRef[] = [];
+        copy.entries.forEach(e => {
+          e.bills.forEach(b => {
+            if (!mergedAll.some(x => x.serverRelativeUrl === b.serverRelativeUrl)) {
+              mergedAll.push(b);
+            }
+          });
+        });
+        copy.allBills = mergedAll;
+      }
+    } catch (err) {
+      console.warn(`[ReportingManagerExpenseService] Attachment fallback failed for ${copy.claimNumber}:`, err);
+    }
+
+    return copy;
   }
 
   /**

@@ -235,6 +235,19 @@ export const ReportingManagerExpenseModule: React.FC<IReportingManagerExpenseMod
             // Defense-in-depth: block On-Behalf direct selection
             if (claim.raisedMode === 'OnBehalf') return;
             setSelectedClaim(claim);
+            if (claim.entries.some(e => e.bills.length === 0)) {
+              service
+                .ensureClaimBillsLoaded(claim)
+                .then(updated => {
+                  setClaims(prev =>
+                    prev.map(c => (c.claimNumber === updated.claimNumber ? updated : c))
+                  );
+                  setSelectedClaim(prev =>
+                    prev && prev.claimNumber === updated.claimNumber ? updated : prev
+                  );
+                })
+                .catch(() => undefined);
+            }
           }}
         />
       )}

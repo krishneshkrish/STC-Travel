@@ -155,12 +155,20 @@ export const parseAuditTrail = (raw?: string): ITravelAuditEntry[] => {
       if (Array.isArray(parsed)) {
         return parsed
           .filter(Boolean)
-          .map((item: any) => ({
-            time: String(item.time || item.timestamp || ''),
-            actor: item.actor ? String(item.actor) : undefined,
-            role: item.role ? String(item.role) : undefined,
-            text: String(item.text || item.action || item.details || '')
-          }))
+          .map((item: any) => {
+            const baseText = String(item.text || item.action || item.details || '').trim();
+            const comment = item.comment ? String(item.comment).trim() : '';
+            let text = baseText;
+            if (comment && baseText.toLowerCase().indexOf(comment.toLowerCase()) === -1) {
+              text = baseText ? `${baseText}. Reason: ${comment}` : comment;
+            }
+            return {
+              time: String(item.time || item.timestamp || ''),
+              actor: item.actor ? String(item.actor) : undefined,
+              role: item.role ? String(item.role) : undefined,
+              text
+            };
+          })
           .filter(e => Boolean(e.text));
       }
     } catch {

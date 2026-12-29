@@ -1,11 +1,14 @@
 import * as React from 'react';
 import { IExpenseDocRef, isImageFile, isPdfFile } from '../types/expenseTypes';
-import { TravelDeskExpenseService } from '../services/TravelDeskExpenseService';
+
+export interface IDocumentBlobFetcher {
+  fetchDocumentBlob(serverRelativeUrl: string): Promise<{ blob: Blob; contentType: string }>;
+}
 
 export interface IInAppDocumentViewerModalProps {
   docs: IExpenseDocRef[];
   initialIndex?: number;
-  service: TravelDeskExpenseService;
+  service: IDocumentBlobFetcher;
   onClose: () => void;
 }
 

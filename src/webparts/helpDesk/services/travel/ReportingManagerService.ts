@@ -216,6 +216,16 @@ export class ReportingManagerService {
       rejectedByRole: 'Reporting Manager'
     });
 
+    const numericId = Number(id);
+    if (!isNaN(numericId)) {
+      const actorName = actor.displayName || actor.email || 'Reporting Manager';
+      const cleanReason = (reason || '').trim();
+      const txComment = cleanReason
+        ? `Reporting Manager (${actorName}) rejected travel request. Reason: ${cleanReason}`
+        : `Reporting Manager (${actorName}) rejected travel request.`;
+      await this.spService.addTravelTransaction(numericId, payload.nextStatus, txComment, actorName);
+    }
+
     return {
       ...latest,
       status: payload.nextStatus,

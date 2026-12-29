@@ -180,6 +180,30 @@ export function isPendingTravelDesk(status?: string): boolean {
   return String(status || '').trim() === EXPENSE_STATUS.PENDING_TRAVEL_DESK;
 }
 
+export function isPendingReportingManager(status?: string): boolean {
+  return String(status || '').trim() === EXPENSE_STATUS.PENDING_REPORTING_MANAGER;
+}
+
+/**
+ * Shared post-Finance-approval routing helper.
+ * Call this from the Finance Manager screen when approving a claim at `Pending Finance Manager`.
+ *
+ * Contract:
+ * - `'OnBehalf'` -> `'Pending Purchase Admin'` (Reporting Manager step is skipped)
+ * - `'Self'`     -> `'Pending Reporting Manager'`
+ * - Any other/unset value defaults to `'Pending Reporting Manager'` (Group routing unchanged).
+ *
+ * Note for Finance owner: manager-raised Self claims are confirmed to skip RM,
+ * so apply that check upstream if Finance decides to route directly to Purchase Admin.
+ */
+export function getNextStatusAfterFinanceApproval(raisedMode?: RaisedMode): ExpenseStatus {
+  const normalized = String(raisedMode || '').trim().toLowerCase();
+  if (normalized === 'onbehalf' || normalized === 'on behalf' || normalized === 'on-behalf') {
+    return EXPENSE_STATUS.PENDING_PURCHASE_ADMIN;
+  }
+  return EXPENSE_STATUS.PENDING_REPORTING_MANAGER;
+}
+
 export function getExpenseStatusBadgeStyle(status: string): {
   bg: string;
   color: string;

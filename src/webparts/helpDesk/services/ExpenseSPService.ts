@@ -490,16 +490,16 @@ export class ExpenseSPService {
     const extractDocMeta = (rowOrFields: any): { claimReference?: string; expenseItemId?: string | number } => {
       const lookupId =
         rowOrFields.ExpenseIDId !== undefined && rowOrFields.ExpenseIDId !== null ? rowOrFields.ExpenseIDId :
-        rowOrFields.ExpenseIdId !== undefined && rowOrFields.ExpenseIdId !== null ? rowOrFields.ExpenseIdId :
-        rowOrFields.Expense_x0020_IDId !== undefined && rowOrFields.Expense_x0020_IDId !== null ? rowOrFields.Expense_x0020_IDId :
-        rowOrFields.Expense_x0020_IdId !== undefined && rowOrFields.Expense_x0020_IdId !== null ? rowOrFields.Expense_x0020_IdId :
-        undefined;
+          rowOrFields.ExpenseIdId !== undefined && rowOrFields.ExpenseIdId !== null ? rowOrFields.ExpenseIdId :
+            rowOrFields.Expense_x0020_IDId !== undefined && rowOrFields.Expense_x0020_IDId !== null ? rowOrFields.Expense_x0020_IDId :
+              rowOrFields.Expense_x0020_IdId !== undefined && rowOrFields.Expense_x0020_IdId !== null ? rowOrFields.Expense_x0020_IdId :
+                undefined;
 
       const rawExpenseCol =
         rowOrFields.ExpenseID !== undefined && rowOrFields.ExpenseID !== null ? rowOrFields.ExpenseID :
-        rowOrFields.ExpenseId !== undefined && rowOrFields.ExpenseId !== null ? rowOrFields.ExpenseId :
-        rowOrFields.Expense_x0020_ID !== undefined && rowOrFields.Expense_x0020_ID !== null ? rowOrFields.Expense_x0020_ID :
-        rowOrFields.ClaimReference || rowOrFields.Claim_x0020_Reference || rowOrFields.Title || undefined;
+          rowOrFields.ExpenseId !== undefined && rowOrFields.ExpenseId !== null ? rowOrFields.ExpenseId :
+            rowOrFields.Expense_x0020_ID !== undefined && rowOrFields.Expense_x0020_ID !== null ? rowOrFields.Expense_x0020_ID :
+              rowOrFields.ClaimReference || rowOrFields.Claim_x0020_Reference || rowOrFields.Title || undefined;
 
       let claimReference: string | undefined = undefined;
       let expenseItemId: string | number | undefined = lookupId;
@@ -579,10 +579,10 @@ export class ExpenseSPService {
             const mime = lowerName.endsWith('.pdf')
               ? 'application/pdf'
               : lowerName.endsWith('.png')
-              ? 'image/png'
-              : (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg'))
-              ? 'image/jpeg'
-              : 'application/octet-stream';
+                ? 'image/png'
+                : (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg'))
+                  ? 'image/jpeg'
+                  : 'application/octet-stream';
 
             const docMeta = extractDocMeta(row);
             results.push({
@@ -878,10 +878,10 @@ export class ExpenseSPService {
             const mime = lowerName.endsWith('.pdf')
               ? 'application/pdf'
               : lowerName.endsWith('.png')
-              ? 'image/png'
-              : (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg'))
-              ? 'image/jpeg'
-              : 'application/octet-stream';
+                ? 'image/png'
+                : (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg'))
+                  ? 'image/jpeg'
+                  : 'application/octet-stream';
             pushUnique({
               name: String(fileName),
               size: Number(fileObj.Length || row.File_x0020_Size || 102400),
@@ -2088,8 +2088,8 @@ export class ExpenseSPService {
     if (notesField) {
       const notesSummary = expensesList.length > 0
         ? expensesList
-            .map((e: any) => `${e.category}: ${e.details} (${claimPayload.financials?.currency || 'INR'} ${Number(e.amount || 0).toFixed(2)})`)
-            .join(' | ')
+          .map((e: any) => `${e.category}: ${e.details} (${claimPayload.financials?.currency || 'INR'} ${Number(e.amount || 0).toFixed(2)})`)
+          .join(' | ')
         : '';
       if (notesSummary) {
         assignTyped(notesField, notesSummary);
@@ -2309,9 +2309,16 @@ export class ExpenseSPService {
               'TR-Linked';
 
             let status = String(item.ClaimStatus || item.Status || item.ApprovalStatus || '').trim();
-            if (!status || status.toLowerCase() === 'pending' || status.toLowerCase() === 'request submitted') {
-              status = 'Submitted';
+            if (!status || status.toLowerCase() === 'pending' || status.toLowerCase() === 'request submitted' || status.toLowerCase() === 'submitted') {
+              status = 'Pending Travel Desk';
             }
+
+            const mappedBillFile = String(
+              item.MappedBillFileName ||
+              item.Mapped_x0020_Bill_x0020_File_x0020_Name ||
+              item.BillFileName ||
+              ''
+            ).trim();
 
             let rawAttachmentFiles: any[] = Array.isArray(item.AttachmentFiles)
               ? item.AttachmentFiles
@@ -2407,6 +2414,11 @@ export class ExpenseSPService {
               modeOfTransport: mode,
               checkInDate: checkIn,
               checkOutDate: checkOut,
+              raisedMode: item.RaisedMode || item.Raised_x0020_Mode || undefined,
+              onBehalfEmployee: item.OnBehalfEmployee || item.On_x0020_Behalf_x0020_Employee || undefined,
+              groupEmployees: item.GroupEmployees || item.Group_x0020_Employees || undefined,
+              auditTrail: item.AuditTrail || item.Audit_x0020_Trail || undefined,
+              settlementStatus: item.SettlementStatus || item.Settlement_x0020_Status || undefined,
               expenses: [
                 {
                   id: `exp-${item.Id}`,
@@ -2414,7 +2426,8 @@ export class ExpenseSPService {
                   categoryKey: 'other',
                   details: item.ExpenseNotes || item.Details || item.Description || `${expenseType}${fromLoc && toLoc ? ` (${fromLoc} to ${toLoc})` : ''}${checkIn ? ` [${checkIn} to ${checkOut}]` : ''}`,
                   amount: amount,
-                  date: expDate
+                  date: expDate,
+                  mappedBillFileName: mappedBillFile || undefined
                 }
               ],
               financials: {
@@ -2497,14 +2510,14 @@ export class ExpenseSPService {
       if (!matched) {
         const synMap: { [k: string]: string[] } = {
           'pending travel desk': ['Pending Travel Desk'],
-          'pending finance manager': ['Pending Finance Manager', 'Pending Finance', 'Pending Finance Approval'],
-          'pending finance': ['Pending Finance Manager', 'Pending Finance', 'Pending Finance Approval'],
+          'pending finance manager': ['Pending Finance Manager', 'Pending Finance Approval'],
+          'pending finance': ['Pending Finance Manager', 'Pending Finance Approval'],
           'pending reporting manager': ['Pending Reporting Manager'],
           'pending purchase admin': ['Pending Purchase Admin'],
           'approved': ['Approved'],
           'rejected': ['Rejected'],
           'finance approved': ['Finance Approved', 'Approved by Finance', 'Settled', 'Paid', 'Completed'],
-          'travel approved': ['Pending Finance Manager', 'Pending Finance', 'Travel Approved', 'Approved by Travel Desk', 'Pending Finance Approval'],
+          'travel approved': ['Pending Finance Manager', 'Travel Approved', 'Approved by Travel Desk', 'Pending Finance Approval'],
           'rejected by finance': ['Rejected by Finance', 'Finance Rejected', 'Rejected'],
           'rejected by travel desk': ['Rejected by Travel Desk', 'Travel Rejected', 'Rejected']
         };

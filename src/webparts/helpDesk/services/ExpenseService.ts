@@ -8,6 +8,7 @@ export interface IExpenseItem {
   title?: string;
   amount: number;
   date?: string;
+  mappedBillFileName?: string;
   meta?: Record<string, any>;
 }
 
@@ -58,6 +59,10 @@ export interface IExpensePayload {
     base64?: string;
     content?: string;
   }>;
+  raisedMode?: string;
+  onBehalfEmployee?: string;
+  groupEmployees?: string;
+  auditTrail?: string;
   travelApproval?: {
     approvedBy: string;
     approvedAt: string;
@@ -68,11 +73,28 @@ export interface IExpensePayload {
     approvedAt: string;
     remarks?: string;
   };
+  reportingManagerApproval?: {
+    approvedBy: string;
+    approvedAt: string;
+    remarks?: string;
+  };
+  purchaseAdminApproval?: {
+    approvedBy: string;
+    approvedAt: string;
+    remarks?: string;
+  };
+  settlementStatus?: string;
+  settlementDetails?: {
+    settledBy: string;
+    settledAt: string;
+    reference?: string;
+    remarks?: string;
+  };
   rejection?: {
     rejectedBy: string;
     rejectedAt: string;
     reason?: string;
-    stage: 'Travel' | 'Finance';
+    stage: 'Travel' | 'Finance' | 'ReportingManager' | 'PurchaseAdmin';
   };
 }
 
@@ -415,8 +437,10 @@ export class ExpenseService {
     if (!status) return false;
     const s = status.toLowerCase().trim();
     if (s.indexOf('reject') !== -1 || s.indexOf('cancel') !== -1) return false;
-    if (s.indexOf('finance approved') !== -1 || s.indexOf('settled') !== -1 || s.indexOf('paid') !== -1) return false;
+    if (s.indexOf('finance approved') !== -1 || s.indexOf('settled') !== -1 || s.indexOf('paid') !== -1 || s === 'approved') return false;
+    if (s.indexOf('pending reporting manager') !== -1 || s.indexOf('pending purchase admin') !== -1) return false;
     return (
+      s === 'pending finance' ||
       s === 'travel approved' ||
       s.indexOf('pending finance') !== -1 ||
       s.indexOf('travel desk approved') !== -1 ||
@@ -425,13 +449,15 @@ export class ExpenseService {
   }
 
   /**
-   * Helper: Check if an expense claim is approved by Finance Team (settled)
+   * Helper: Check if an expense claim is approved by Finance Team (or settled)
    */
   public static isFinanceApproved(status?: string): boolean {
     if (!status) return false;
     const s = status.toLowerCase().trim();
     if (s.indexOf('reject') !== -1 || s.indexOf('cancel') !== -1) return false;
     return (
+      s.indexOf('pending reporting manager') !== -1 ||
+      s.indexOf('pending purchase admin') !== -1 ||
       s.indexOf('finance approved') !== -1 ||
       s.indexOf('settled') !== -1 ||
       s.indexOf('paid') !== -1 ||

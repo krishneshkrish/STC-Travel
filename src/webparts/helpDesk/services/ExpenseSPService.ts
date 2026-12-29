@@ -2309,9 +2309,16 @@ export class ExpenseSPService {
               'TR-Linked';
 
             let status = String(item.ClaimStatus || item.Status || item.ApprovalStatus || '').trim();
-            if (!status || status.toLowerCase() === 'pending' || status.toLowerCase() === 'request submitted') {
-              status = 'Submitted';
+            if (!status || status.toLowerCase() === 'pending' || status.toLowerCase() === 'request submitted' || status.toLowerCase() === 'submitted') {
+              status = 'Pending Travel Desk';
             }
+
+            const mappedBillFile = String(
+              item.MappedBillFileName ||
+              item.Mapped_x0020_Bill_x0020_File_x0020_Name ||
+              item.BillFileName ||
+              ''
+            ).trim();
 
             let rawAttachmentFiles: any[] = Array.isArray(item.AttachmentFiles)
               ? item.AttachmentFiles
@@ -2407,6 +2414,11 @@ export class ExpenseSPService {
               modeOfTransport: mode,
               checkInDate: checkIn,
               checkOutDate: checkOut,
+              raisedMode: item.RaisedMode || item.Raised_x0020_Mode || undefined,
+              onBehalfEmployee: item.OnBehalfEmployee || item.On_x0020_Behalf_x0020_Employee || undefined,
+              groupEmployees: item.GroupEmployees || item.Group_x0020_Employees || undefined,
+              auditTrail: item.AuditTrail || item.Audit_x0020_Trail || undefined,
+              settlementStatus: item.SettlementStatus || item.Settlement_x0020_Status || undefined,
               expenses: [
                 {
                   id: `exp-${item.Id}`,
@@ -2414,7 +2426,8 @@ export class ExpenseSPService {
                   categoryKey: 'other',
                   details: item.ExpenseNotes || item.Details || item.Description || `${expenseType}${fromLoc && toLoc ? ` (${fromLoc} to ${toLoc})` : ''}${checkIn ? ` [${checkIn} to ${checkOut}]` : ''}`,
                   amount: amount,
-                  date: expDate
+                  date: expDate,
+                  mappedBillFileName: mappedBillFile || undefined
                 }
               ],
               financials: {

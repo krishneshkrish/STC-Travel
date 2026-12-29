@@ -1,4 +1,5 @@
 import { IAuditEntry } from '../../../../services/AuditTrailHelper';
+import { IExpenseItem, IExpensePayload } from '../../../../services/ExpenseService';
 
 export const EXPENSE_STATUS = {
   PENDING_TRAVEL_DESK: 'Pending Travel Desk',
@@ -322,3 +323,148 @@ export function isImageFile(name: string, mime?: string): boolean {
     m.indexOf('image/') === 0
   );
 }
+
+// ---- Finance Expense Workflow Helpers (integrated with dev EXPENSE_STATUS) ----
+export const ExpenseWorkflowStatus = {
+  PendingTravelDesk: EXPENSE_STATUS.PENDING_TRAVEL_DESK,
+  PendingFinance: EXPENSE_STATUS.PENDING_FINANCE,
+  PendingReportingManager: EXPENSE_STATUS.PENDING_REPORTING_MANAGER,
+  PendingPurchaseAdmin: EXPENSE_STATUS.PENDING_PURCHASE_ADMIN,
+  Approved: EXPENSE_STATUS.APPROVED,
+  Rejected: EXPENSE_STATUS.REJECTED
+} as const;
+
+export interface IExpenseTypeGroup {
+  expenseType: string;
+  subtotal: number;
+  entries: Array<{
+    item: IExpenseItem;
+    index: number;
+    mappedBillFileName: string;
+  }>;
+}
+
+export const isPendingFinanceExpenseStatus = (status?: string): boolean => {
+  const s = (status || '').trim().toLowerCase();
+  if (!s || s.indexOf('reject') !== -1 || s.indexOf('cancel') !== -1) {
+    return false;
+  }
+  return (
+    s === 'pending finance' ||
+    s === 'pending finance review' ||
+    s === 'pending finance approval' ||
+    s === 'travel approved' ||
+    s === 'approved by travel desk'
+  );
+};
+
+export const isPendingTravelDeskExpenseStatus = (status?: string): boolean => {
+  const s = (status || '').trim().toLowerCase();
+  if (!s || s.indexOf('reject') !== -1 || s.indexOf('cancel') !== -1) {
+    return false;
+  }
+  return (
+    s === 'pending travel desk' ||
+    s === 'pending travel approval' ||
+    s === 'submitted' ||
+    s === 'pending'
+  );
+};
+
+export const isPendingReportingManagerExpenseStatus = (status?: string): boolean => {
+  const s = (status || '').trim().toLowerCase();
+  return s === 'pending reporting manager' || s === 'finance approved';
+};
+
+export const isPendingPurchaseAdminExpenseStatus = (status?: string): boolean => {
+  const s = (status || '').trim().toLowerCase();
+  return s === 'pending purchase admin';
+};
+
+export const isFinalApprovedExpenseStatus = (status?: string): boolean => {
+  const s = (status || '').trim().toLowerCase();
+  return s === 'approved' || s === 'settled' || s === 'paid';
+};
+
+export const getMappedBillFileName = (
+  item: IExpenseItem,
+  claim: IExpensePayload,
+  index: number
+): string => {
+  const meta = item.meta || {};
+  const fromItem =
+    (item as any).mappedBillFileName ||
+    meta.mappedBillFileName ||
+    meta.billFile ||
+    meta.fileName ||
+    '';
+  if (fromItem && String(fromItem).trim()) {
+    return String(fromItem).trim();
+  }
+  if (claim.attachments && claim.attachments[index] && claim.attachments[index].name) {
+    return claim.attachments[index].name;
+  }
+  if (claim.attachments && claim.attachments.length === 1 && claim.attachments[0].name) {
+    return claim.attachments[0].name;
+  }
+  return '';
+};
+
+export const groupExpenseItemsByType = (claim: IExpensePayload): IExpenseTypeGroup[] => {
+  const items = Array.isArray(claim.expenses) ? claim.expenses : [];
+  const groupOrder: string[] = [];
+  const map: { [type: string]: IExpenseTypeGroup } = {};
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const typeLabel = (item.category || claim.expenseType || 'Other Expenses').trim();
+    const mappedBill = getMappedBillFileName(item, claim, i);
+
+    if (!map[typeLabel]) {
+      map[typeLabel] = {
+        expenseType: typeLabel,
+        subtotal: 0,
+        entries: []
+      };
+      groupOrder.push(typeLabel);
+    }
+
+    map[typeLabel].subtotal += Number(item.amount || 0);
+    map[typeLabel].entries.push({
+      item,
+      index: i,
+      mappedBillFileName: mappedBill
+    });
+  }
+
+  return groupOrder.map(key => map[key]);
+};
+
+export const resolveAttachmentForExpenseItem = (
+  mappedBillFileName: string,
+  attachments: IExpensePayload['attachments'],
+  itemIndex: number
+): IExpensePayload['attachments'][0] | null => {
+  if (!attachments || attachments.length === 0) return null;
+
+  if (mappedBillFileName) {
+    const targetLower = mappedBillFileName.trim().toLowerCase();
+    for (let i = 0; i < attachments.length; i++) {
+      if ((attachments[i].name || '').trim().toLowerCase() === targetLower) {
+        return attachments[i];
+      }
+    }
+    for (let i = 0; i < attachments.length; i++) {
+      const attLower = (attachments[i].name || '').trim().toLowerCase();
+      if (attLower && (attLower.indexOf(targetLower) !== -1 || targetLower.indexOf(attLower) !== -1)) {
+        return attachments[i];
+      }
+    }
+  }
+
+  if (attachments[itemIndex]) {
+    return attachments[itemIndex];
+  }
+
+  return attachments.length === 1 ? attachments[0] : null;
+};

@@ -290,19 +290,20 @@ export const FinanceExpenseListView: React.FC<IFinanceExpenseListViewProps> = ({
                               type="button"
                               onClick={() => onSelectClaim(c)}
                               style={{
-                                backgroundColor: (!isSettlementOnly && isFinancePending) ? '#4f46e5' : canSettle ? '#059669' : '#f1f5f9',
+                                backgroundColor: (!isSettlementOnly && isFinancePending) ? '#0f172a' : canSettle ? '#059669' : '#f1f5f9',
                                 color: isPrimary ? '#ffffff' : '#334155',
                                 border: isPrimary ? 'none' : '1px solid #cbd5e1',
                                 padding: '6px 12px',
                                 borderRadius: '6px',
                                 fontWeight: 600,
                                 fontSize: '12px',
-                                cursor: 'pointer'
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap'
                               }}
                             >
                               {isSettlementOnly
-                                ? (c.settlementStatus === 'Settled' ? '👁 View Settled' : canSettle ? '💰 Process Settlement' : '👁 View Details')
-                                : (isFinancePending ? 'Verify & Review' : '👁 View Details')}
+                                ? (c.settlementStatus === 'Settled' ? 'View Settled' : canSettle ? 'Process Settlement' : 'View Details')
+                                : (isFinancePending ? 'Review & Approve' : 'View Details')}
                             </button>
                           );
                         })()}

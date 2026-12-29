@@ -118,7 +118,11 @@ export const ExpenseStatusTimeline: React.FC<IExpenseStatusTimelineProps> = ({
           const isLast = idx === STAGES.length - 1;
 
           const matchedAudit = auditEntries.find(
-            a => a.toStatus === stage.key || (idx === 0 && /submit|created/i.test(a.action))
+            a =>
+              (idx === 0 && /submit|created/i.test(a.action)) ||
+              (idx > 0 && stage.key === EXPENSE_STATUS.APPROVED
+                ? a.toStatus === EXPENSE_STATUS.APPROVED
+                : idx > 0 && a.fromStatus === stage.key)
           );
 
           const dotBg = isDone ? '#16a34a' : isCurrent ? '#2563eb' : '#e2e8f0';
@@ -166,7 +170,7 @@ export const ExpenseStatusTimeline: React.FC<IExpenseStatusTimelineProps> = ({
               <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px' }}>
                 {idx === 0 ? `${entryCount} ${entryCount === 1 ? 'entry' : 'entries'} with bills` : stage.desc}
               </div>
-              {matchedAudit && (
+              {isDone && matchedAudit && (
                 <div style={{ fontSize: '10.5px', color: '#16a34a', fontWeight: 600, marginTop: '2px' }}>
                   {formatDateTimeShort(matchedAudit.timestamp)} — {matchedAudit.actorName}
                 </div>

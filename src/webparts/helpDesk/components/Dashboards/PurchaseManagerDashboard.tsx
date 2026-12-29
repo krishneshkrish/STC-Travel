@@ -271,6 +271,11 @@ export const PurchaseManagerDashboard: React.FC<IPurchaseManagerDashboardProps> 
               <h3>My Travel Requests</h3>
               <p>Raise and manage your own personal travel requests as an End User</p>
             </div>
+            <div className={styles.quickActionCard} onClick={() => onNavigate('Expense Claims')}>
+              <div className={styles.cardIcon}>💳</div>
+              <h3>Expenses</h3>
+              <p>Review expense claims, inspect bills, and manage approvals</p>
+            </div>
             <div className={styles.quickActionCard} onClick={() => onNavigate('Purchase Requests')}>
               <div className={styles.cardIcon}>🛒</div>
               <h3>Purchase Request</h3>

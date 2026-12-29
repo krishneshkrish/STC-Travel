@@ -91,8 +91,9 @@ export class ExpenseFinanceService {
       }
     };
 
-    spClaims.forEach(addOrMerge);
+    // Seed with localStorage first, then let live SharePoint data ALWAYS override status/audit/fields
     localClaims.forEach(addOrMerge);
+    spClaims.forEach(addOrMerge);
 
     return orderedKeys.map(k => mergedMap[k]);
   }
@@ -129,12 +130,35 @@ export class ExpenseFinanceService {
     };
   }
 
+  private inferPreviewMimeType(fileName?: string, rawMime?: string): string {
+    const cleanRaw = String(rawMime || '').trim().toLowerCase();
+    if (cleanRaw && cleanRaw !== 'application/octet-stream') {
+      return cleanRaw;
+    }
+    const lower = String(fileName || '').trim().toLowerCase();
+    if (lower.endsWith('.pdf')) return 'application/pdf';
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.gif')) return 'image/gif';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    return cleanRaw || 'application/pdf';
+  }
+
+  private createTypedBlobUrl(blob: Blob, att: IExpensePayload['attachments'][0]): { url: string; mimeType: string } {
+    const mimeType = this.inferPreviewMimeType(att.name || att.serverRelativeUrl, blob.type || att.type);
+    const typedBlob = blob.type === mimeType ? blob : new Blob([blob], { type: mimeType });
+    return {
+      url: URL.createObjectURL(typedBlob),
+      mimeType
+    };
+  }
+
   public async fetchAttachmentBlobUrl(
     att: IExpensePayload['attachments'][0]
   ): Promise<{ url: string; mimeType: string }> {
     const inline = att.dataUrl || att.base64;
     if (inline) {
-      return { url: inline, mimeType: att.type || 'application/pdf' };
+      return { url: inline, mimeType: this.inferPreviewMimeType(att.name, att.type) };
     }
 
     const targetUrl = att.url || (att.serverRelativeUrl ? `${Endpoints.SiteUrl.replace(/\/sites\/.*$/i, '')}${att.serverRelativeUrl}` : '');
@@ -151,10 +175,7 @@ export class ExpenseFinanceService {
         const restResp = await this.context.spHttpClient.get(restFileUrl, SPHttpClient.configurations.v1);
         if (restResp.ok) {
           const blob = await restResp.blob();
-          return {
-            url: URL.createObjectURL(blob),
-            mimeType: blob.type || att.type || 'application/pdf'
-          };
+          return this.createTypedBlobUrl(blob, att);
         }
       } catch {
         // fall through to direct fetch
@@ -166,10 +187,7 @@ export class ExpenseFinanceService {
       const resp = await this.context.spHttpClient.get(targetUrl, SPHttpClient.configurations.v1);
       if (resp.ok) {
         const blob = await resp.blob();
-        return {
-          url: URL.createObjectURL(blob),
-          mimeType: blob.type || att.type || 'application/pdf'
-        };
+        return this.createTypedBlobUrl(blob, att);
       }
     } catch {
       // fall through to credentials fetch
@@ -181,10 +199,7 @@ export class ExpenseFinanceService {
     }
 
     const blob = await credResp.blob();
-    return {
-      url: URL.createObjectURL(blob),
-      mimeType: blob.type || att.type || 'application/pdf'
-    };
+    return this.createTypedBlobUrl(blob, att);
   }
 
   private async detectOptionalColumns(): Promise<IOptionalExpenseColumns> {

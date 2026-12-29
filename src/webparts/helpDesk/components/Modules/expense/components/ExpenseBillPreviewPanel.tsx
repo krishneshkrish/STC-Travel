@@ -9,11 +9,13 @@ import {
 export interface IExpenseBillPreviewPanelProps {
   claim: IExpensePayload;
   financeService: ExpenseFinanceService;
+  allowDownload?: boolean;
 }
 
 export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = ({
   claim,
-  financeService
+  financeService,
+  allowDownload = true
 }) => {
   const groups = React.useMemo(() => groupExpenseItemsByType(claim), [claim]);
   const [selectedIndex, setSelectedIndex] = React.useState<number>(0);
@@ -252,7 +254,7 @@ export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = 
                 </div>
               ) : !activeAttachment ? (
                 <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: '12.5px', textAlign: 'center', padding: '16px' }}>
-                  No bill file mapped to this entry.
+                  No bill available to view.
                 </div>
               ) : !previewRequested ? (
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#cbd5e1', fontSize: '12.5px', textAlign: 'center', padding: '20px', gap: '12px' }}>
@@ -265,27 +267,25 @@ export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = 
                     >
                       👁 Preview Bill
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => { void handleDownloadBill(); }}
-                      style={{ backgroundColor: '#334155', color: '#ffffff', border: '1px solid #475569', padding: '8px 14px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
-                    >
-                      📥 Download Bill
-                    </button>
+                    {allowDownload && (
+                      <button
+                        type="button"
+                        onClick={() => { void handleDownloadBill(); }}
+                        style={{ backgroundColor: '#334155', color: '#ffffff', border: '1px solid #475569', padding: '8px 14px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        📥 Download Bill
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : blobUrl ? (
                 <div style={{ flex: 1, backgroundColor: '#ffffff', borderRadius: '6px', overflow: 'hidden', minHeight: '220px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   {blobMime.indexOf('pdf') !== -1 || (activeAttachment.name || '').toLowerCase().indexOf('.pdf') !== -1 ? (
-                    <object
-                      data={blobUrl}
-                      type="application/pdf"
-                      style={{ width: '100%', height: '260px', border: 'none' }}
-                    >
-                      <div style={{ padding: '16px', textAlign: 'center', color: '#334155', fontSize: '12.5px' }}>
-                        PDF preview is not supported in this browser frame. Use <strong>Download Bill</strong> below.
-                      </div>
-                    </object>
+                    <iframe
+                      src={blobUrl}
+                      title={activeAttachment.name || 'Bill Preview'}
+                      style={{ width: '100%', height: '320px', border: 'none' }}
+                    />
                   ) : (
                     <img
                       src={blobUrl}
@@ -298,7 +298,7 @@ export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = 
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#94a3b8', marginTop: '8px' }}>
                 <span>Isolated bill preview for Entry #{(selectedEntry?.index ?? 0) + 1}</span>
-                {activeAttachment && (
+                {allowDownload && activeAttachment && (
                   <button
                     type="button"
                     onClick={() => { void handleDownloadBill(); }}

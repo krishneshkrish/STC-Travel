@@ -7,6 +7,7 @@ import { UserRole } from '../../../../services/RoleHelper';
 import { TravelSPService } from '../../../../services/TravelSPService';
 import { appendAuditEntry, parseAuditTrail, IAuditEntry } from '../../../../services/AuditTrailHelper';
 import { EmployeeDirectoryService } from '../../../../services/directory/EmployeeDirectoryService';
+import { ExpenseSPService } from '../../../../services/ExpenseSPService';
 import {
   EXPENSE_STATUS,
   IApprovedTravelOption,
@@ -632,6 +633,87 @@ export class TravelDeskExpenseService {
   }
 
   /**
+   * Lazy fallback bill loader for a single claim opened in Detail View:
+   * checks Expense list item AttachmentFiles + typed ExpenseDocs lookups via ExpenseSPService.
+   */
+  public async ensureClaimBillsLoaded(claim: IExpenseClaimGroup): Promise<IExpenseClaimGroup> {
+    if (!claim.entries.some(e => e.bills.length === 0)) {
+      return claim;
+    }
+    const copy: IExpenseClaimGroup = {
+      ...claim,
+      entries: claim.entries.map(e => ({ ...e }))
+    };
+    await this.attachFallbackBills([copy]);
+    return copy;
+  }
+  private async attachFallbackBills(claims: IExpenseClaimGroup[]): Promise<void> {
+    const expenseSP = new ExpenseSPService(this.context);
+    for (let c = 0; c < claims.length; c++) {
+      const claim = claims[c];
+      const rowsMissingBills = claim.entries.filter(e => e.bills.length === 0);
+      if (rowsMissingBills.length === 0) continue;
+
+      try {
+        const firstEntry = claim.entries[0];
+        const fallbackRes = await expenseSP.loadClaimAttachments(
+          claim.claimNumber,
+          firstEntry?.itemId,
+          claim.travelNumber
+        );
+        const fallbackDocs: IExpenseDocRef[] = (fallbackRes.attachments || [])
+          .filter(att => Boolean(att.serverRelativeUrl || att.url))
+          .map(att => ({
+            name: att.name,
+            serverRelativeUrl: att.serverRelativeUrl || att.url,
+            url: att.url || this.buildFileFullUrl(att.serverRelativeUrl),
+            size: Number(att.size || 0),
+            type: att.type || this.inferMimeType(att.name),
+            travelNumber: claim.travelNumber,
+            claimReference: claim.claimNumber
+          }));
+
+        if (fallbackDocs.length > 0) {
+          rowsMissingBills.forEach((row, idx) => {
+            if (row.mappedBillFileNames.length > 0) {
+              const matchedMapped = fallbackDocs.filter(d =>
+                row.mappedBillFileNames.some(m => m.toLowerCase() === d.name.toLowerCase())
+              );
+              if (matchedMapped.length > 0) {
+                row.bills = matchedMapped;
+                row.missingBillNames = [];
+                row.hasMissingBill = false;
+                return;
+              }
+            }
+            if (fallbackDocs.length === 1 || claim.entries.length === 1) {
+              row.bills = fallbackDocs;
+              row.missingBillNames = [];
+              row.hasMissingBill = false;
+            } else if (fallbackDocs[idx]) {
+              row.bills = [fallbackDocs[idx]];
+              row.missingBillNames = [];
+              row.hasMissingBill = false;
+            }
+          });
+
+          const mergedAll: IExpenseDocRef[] = [];
+          claim.entries.forEach(e => {
+            e.bills.forEach(b => {
+              if (!mergedAll.some(x => x.serverRelativeUrl === b.serverRelativeUrl)) {
+                mergedAll.push(b);
+              }
+            });
+          });
+          claim.allBills = mergedAll;
+        }
+      } catch (err) {
+        console.warn(`[TravelDeskExpenseService] Attachment fallback failed for ${claim.claimNumber}:`, err);
+      }
+    }
+  }
+
+  /**
    * Fetches fresh rows for a single claim by Title directly from SharePoint.
    */
   private async fetchRawRowsForClaim(claimNumber: string, schema: IExpenseSchemaCache): Promise<any[]> {
@@ -661,7 +743,11 @@ export class TravelDeskExpenseService {
       this.fetchTravelInfoMap(rows.map(r => r.travelNumber))
     ]);
     this.linkDocsToEntries(rows, docs);
-    return this.groupRowsIntoClaims(rows, travelInfoMap)[0] || null;
+    const single = this.groupRowsIntoClaims(rows, travelInfoMap)[0] || null;
+    if (single) {
+      await this.attachFallbackBills([single]);
+    }
+    return single;
   }
 
   private async mergeListItem(listTitle: string, itemId: number, body: Record<string, any>, digest: string): Promise<void> {
@@ -1007,8 +1093,13 @@ export class TravelDeskExpenseService {
       throw new Error(`LOAD_FAILED: Unable to load document (HTTP ${resp.status}): ${this.extractSPError(errText)}`);
     }
 
-    const blob = await resp.blob();
-    const contentType = resp.headers?.get('content-type') || blob.type || this.inferMimeType(relPath);
+    const rawBlob = await resp.blob();
+    const headerType = String(resp.headers?.get('content-type') || rawBlob.type || '').trim().toLowerCase();
+    const contentType =
+      headerType && headerType !== 'application/octet-stream'
+        ? headerType
+        : this.inferMimeType(relPath);
+    const blob = rawBlob.type === contentType ? rawBlob : new Blob([rawBlob], { type: contentType });
     return { blob, contentType };
   }
 

@@ -28,6 +28,19 @@ export const EndUserDashboard: React.FC<IEndUserDashboardProps> = ({ user, conte
           <h3>Travel</h3>
           <p>Submit and track domestic & international travel requests, approvals, and bookings</p>
         </div>
+        {user.role !== UserRole.Unauthorized && (
+          <div className={styles.quickActionCard} onClick={() => onNavigate('Expense Claims')}>
+            <div className={styles.cardIcon}>💳</div>
+            <h3>Expenses</h3>
+            <p>
+              {user.role === UserRole.ReportingManager
+                ? 'Review team expense claims, preview bills, and approve or reject'
+                : user.role === UserRole.TravelPerson
+                ? 'Verify separate bills by expense type and raise on-behalf claims'
+                : 'Submit and track travel expense claims, receipts, and approvals'}
+            </p>
+          </div>
+        )}
         {user.role !== UserRole.EndUser &&
           user.role !== UserRole.FinanceTeam &&
           user.role !== UserRole.TravelPerson &&

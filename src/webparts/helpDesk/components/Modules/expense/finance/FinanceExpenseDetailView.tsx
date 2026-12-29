@@ -9,9 +9,11 @@ import { ExpenseFinanceService } from '../services/ExpenseFinanceService';
 import { ExpenseBillPreviewPanel } from '../components/ExpenseBillPreviewPanel';
 import { ExpenseStatusTimeline } from '../components/ExpenseStatusTimeline';
 import {
+  canRoleDownloadBill,
   isFinalApprovedExpenseStatus,
   isPendingFinanceExpenseStatus
 } from '../types/expenseTypes';
+import { ConfirmActionModal } from '../../shared/ConfirmActionModal';
 
 export interface IFinanceExpenseDetailViewProps {
   user: IUserInfo;
@@ -41,6 +43,7 @@ export const FinanceExpenseDetailView: React.FC<IFinanceExpenseDetailViewProps> 
   onSettle
 }) => {
   const [remarks, setRemarks] = React.useState<string>('');
+  const [confirmAction, setConfirmAction] = React.useState<'approve' | 'reject' | 'settle' | null>(null);
   const [settlementRef, setSettlementRef] = React.useState<string>('');
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [showDownloadModal, setShowDownloadModal] = React.useState<boolean>(false);
@@ -217,7 +220,11 @@ export const FinanceExpenseDetailView: React.FC<IFinanceExpenseDetailViewProps> 
           </div>
 
           {/* Separate Bill Preview Panel */}
-          <ExpenseBillPreviewPanel claim={claim} financeService={financeService} />
+          <ExpenseBillPreviewPanel
+            claim={claim}
+            financeService={financeService}
+            allowDownload={canRoleDownloadBill(user.role)}
+          />
 
           {/* Role Action Card (Finance Manager Approval vs Finance Team Settlement) */}
           <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0', padding: '20px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
@@ -257,7 +264,10 @@ export const FinanceExpenseDetailView: React.FC<IFinanceExpenseDetailViewProps> 
                   <button
                     type="button"
                     disabled={isSubmittingAction}
-                    onClick={() => { void handleApproveClick(); }}
+                    onClick={() => {
+                      setActionError(null);
+                      setConfirmAction('approve');
+                    }}
                     style={{
                       backgroundColor: '#16a34a',
                       color: '#ffffff',
@@ -276,7 +286,10 @@ export const FinanceExpenseDetailView: React.FC<IFinanceExpenseDetailViewProps> 
                   <button
                     type="button"
                     disabled={isSubmittingAction}
-                    onClick={() => { void handleRejectClick(); }}
+                    onClick={() => {
+                      setActionError(null);
+                      setConfirmAction('reject');
+                    }}
                     style={{
                       backgroundColor: '#dc2626',
                       color: '#ffffff',
@@ -336,7 +349,14 @@ export const FinanceExpenseDetailView: React.FC<IFinanceExpenseDetailViewProps> 
                 <button
                   type="button"
                   disabled={isSubmittingAction}
-                  onClick={() => { void handleSettleClick(); }}
+                  onClick={() => {
+                    setActionError(null);
+                    if (!settlementRef.trim()) {
+                      setActionError('Please enter a Settlement Reference / Transaction ID.');
+                      return;
+                    }
+                    setConfirmAction('settle');
+                  }}
                   style={{
                     backgroundColor: '#059669',
                     color: '#ffffff',
@@ -413,6 +433,46 @@ export const FinanceExpenseDetailView: React.FC<IFinanceExpenseDetailViewProps> 
           onClose={() => setShowDownloadModal(false)}
         />
       )}
+
+      <ConfirmActionModal
+        open={confirmAction !== null}
+        title={
+          confirmAction === 'approve'
+            ? 'Confirm Approval → Reporting Manager'
+            : confirmAction === 'settle'
+            ? 'Confirm Settlement'
+            : 'Confirm Rejection'
+        }
+        message={
+          confirmAction === 'approve'
+            ? `Approve expense claim ${claim.claimReference} and forward it to the next stage?`
+            : confirmAction === 'settle'
+            ? `Mark claim ${claim.claimReference} as settled with reference '${settlementRef.trim()}'?`
+            : `Reject expense claim ${claim.claimReference}?`
+        }
+        confirmLabel={
+          confirmAction === 'approve'
+            ? 'Confirm Approve'
+            : confirmAction === 'settle'
+            ? 'Confirm Settle'
+            : 'Confirm Reject'
+        }
+        tone={confirmAction === 'reject' ? 'reject' : 'approve'}
+        isBusy={isSubmittingAction}
+        busyLabel="Saving..."
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={async () => {
+          const action = confirmAction;
+          setConfirmAction(null);
+          if (action === 'approve') {
+            await handleApproveClick();
+          } else if (action === 'reject') {
+            await handleRejectClick();
+          } else if (action === 'settle') {
+            await handleSettleClick();
+          }
+        }}
+      />
     </div>
   );
 };

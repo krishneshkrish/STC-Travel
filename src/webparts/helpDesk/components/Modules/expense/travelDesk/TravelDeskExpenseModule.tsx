@@ -86,6 +86,19 @@ export const TravelDeskExpenseModule: React.FC<ITravelDeskExpenseModuleProps> = 
           onSelectClaim={claim => {
             setSelectedClaim(claim);
             setViewMode('detail');
+            if (claim.entries.some(e => e.bills.length === 0)) {
+              service
+                .ensureClaimBillsLoaded(claim)
+                .then(updated => {
+                  setClaims(prev =>
+                    prev.map(c => (c.claimNumber === updated.claimNumber ? updated : c))
+                  );
+                  setSelectedClaim(prev =>
+                    prev && prev.claimNumber === updated.claimNumber ? updated : prev
+                  );
+                })
+                .catch(() => undefined);
+            }
           }}
           onOpenOnBehalfCreate={() => setViewMode('create')}
         />

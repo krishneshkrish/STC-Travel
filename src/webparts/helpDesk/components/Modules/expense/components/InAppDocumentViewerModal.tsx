@@ -1,12 +1,16 @@
 import * as React from 'react';
 import { IExpenseDocRef, isImageFile, isPdfFile } from '../types/expenseTypes';
-import { TravelDeskExpenseService } from '../services/TravelDeskExpenseService';
+
+export interface IDocumentBlobFetcher {
+  fetchDocumentBlob(serverRelativeUrl: string): Promise<{ blob: Blob; contentType: string }>;
+}
 
 export interface IInAppDocumentViewerModalProps {
   docs: IExpenseDocRef[];
   initialIndex?: number;
-  service: TravelDeskExpenseService;
+  service: IDocumentBlobFetcher;
   onClose: () => void;
+  allowDownload?: boolean;
 }
 
 type ViewerStatus = 'loading' | 'ready' | 'unsupported' | 'missing' | 'denied' | 'error';
@@ -15,7 +19,8 @@ export const InAppDocumentViewerModal: React.FC<IInAppDocumentViewerModalProps> 
   docs,
   initialIndex = 0,
   service,
-  onClose
+  onClose,
+  allowDownload = true
 }) => {
   const [currentIndex, setCurrentIndex] = React.useState<number>(
     initialIndex >= 0 && initialIndex < docs.length ? initialIndex : 0
@@ -247,18 +252,20 @@ export const InAppDocumentViewerModal: React.FC<IInAppDocumentViewerModalProps> 
               </>
             )}
 
-            <button
-              type="button"
-              disabled={!blobRef}
-              onClick={handleDownload}
-              style={{
-                ...toolbarBtnStyle(!blobRef),
-                backgroundColor: blobRef ? '#2563eb' : '#334155',
-                borderColor: blobRef ? '#3b82f6' : '#475569'
-              }}
-            >
-              ⬇ Download
-            </button>
+            {allowDownload && (
+              <button
+                type="button"
+                disabled={!blobRef}
+                onClick={handleDownload}
+                style={{
+                  ...toolbarBtnStyle(!blobRef),
+                  backgroundColor: blobRef ? '#2563eb' : '#334155',
+                  borderColor: blobRef ? '#3b82f6' : '#475569'
+                }}
+              >
+                ⬇ Download
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -327,23 +334,27 @@ export const InAppDocumentViewerModal: React.FC<IInAppDocumentViewerModalProps> 
               <div style={{ fontSize: '36px', marginBottom: '10px' }}>📎</div>
               <div style={{ fontSize: '16px', fontWeight: 700, marginBottom: '6px' }}>Preview Not Supported</div>
               <div style={{ fontSize: '13px', color: '#94a3b8', marginBottom: '16px' }}>
-                This file type cannot be previewed inline in the Helpdesk viewer. You can download it instead.
+                {allowDownload
+                  ? 'This file type cannot be previewed inline in the Helpdesk viewer. You can download it instead.'
+                  : 'This file type cannot be previewed inline in the Helpdesk viewer.'}
               </div>
-              <button
-                type="button"
-                onClick={handleDownload}
-                style={{
-                  padding: '9px 18px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  backgroundColor: '#2563eb',
-                  color: '#ffffff',
-                  fontWeight: 600,
-                  cursor: 'pointer'
-                }}
-              >
-                ⬇ Download File
-              </button>
+              {allowDownload && (
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  style={{
+                    padding: '9px 18px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    backgroundColor: '#2563eb',
+                    color: '#ffffff',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  ⬇ Download File
+                </button>
+              )}
             </div>
           )}
 

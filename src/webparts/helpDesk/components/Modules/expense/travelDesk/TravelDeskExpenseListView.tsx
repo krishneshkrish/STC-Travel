@@ -5,7 +5,8 @@ import {
   IExpenseClaimGroup,
   formatDateShort,
   formatINR,
-  getExpenseStatusBadgeStyle
+  getExpenseStatusBadgeStyle,
+  isPendingTravelDesk
 } from '../types/expenseTypes';
 import { ExpenseResponsiveStyles } from '../components/ExpenseResponsiveStyles';
 
@@ -402,22 +403,29 @@ export const TravelDeskExpenseListView: React.FC<ITravelDeskExpenseListViewProps
                           style={{ ...tdStyle, textAlign: 'right' }}
                           onClick={e => e.stopPropagation()}
                         >
-                          <button
-                            type="button"
-                            onClick={() => onSelectClaim(claim)}
-                            style={{
-                              backgroundColor: '#f1f5f9',
-                              color: '#334155',
-                              border: '1px solid #cbd5e1',
-                              padding: '6px 12px',
-                              borderRadius: '6px',
-                              fontWeight: 600,
-                              fontSize: '12px',
-                              cursor: 'pointer'
-                            }}
-                          >
-                            View Details
-                          </button>
+                          {(() => {
+                            const isMyTurn =
+                              isPendingTravelDesk(claim.claimStatus) && !claim.hasMixedStatuses;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => onSelectClaim(claim)}
+                                style={{
+                                  backgroundColor: isMyTurn ? '#0f172a' : '#f1f5f9',
+                                  color: isMyTurn ? '#ffffff' : '#334155',
+                                  border: isMyTurn ? '1px solid #0f172a' : '1px solid #cbd5e1',
+                                  padding: '6px 12px',
+                                  borderRadius: '6px',
+                                  fontWeight: 600,
+                                  fontSize: '12px',
+                                  cursor: 'pointer',
+                                  whiteSpace: 'nowrap'
+                                }}
+                              >
+                                {isMyTurn ? 'Review & Approve' : 'View Details'}
+                              </button>
+                            );
+                          })()}
                         </td>
                       </tr>
                     );

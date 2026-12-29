@@ -16,6 +16,7 @@ import { ExpenseStatusTimeline } from '../components/ExpenseStatusTimeline';
 import { ExpenseAuditTrail } from '../components/ExpenseAuditTrail';
 import { InAppDocumentViewerModal } from '../components/InAppDocumentViewerModal';
 import { ExpenseResponsiveStyles } from '../components/ExpenseResponsiveStyles';
+import { ConfirmActionModal } from '../../shared/ConfirmActionModal';
 
 export interface ITravelDeskExpenseDetailViewProps {
   user: IUserInfo;
@@ -47,6 +48,7 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
   const [approvalRemarks, setApprovalRemarks] = React.useState<string>('');
   const [actionSuccess, setActionSuccess] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = React.useState<'approve' | 'reject' | null>(null);
 
   // Amount correction state
   const [editAmountVal, setEditAmountVal] = React.useState<string>('');
@@ -633,7 +635,11 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
                   <button
                     type="button"
                     disabled={isApproving || isRejecting}
-                    onClick={handleApproveBills}
+                    onClick={() => {
+                      setActionError(null);
+                      setActionSuccess(null);
+                      setConfirmAction('approve');
+                    }}
                     style={{
                       backgroundColor: isApproving || isRejecting ? '#86efac' : '#16a34a',
                       color: '#ffffff',
@@ -650,7 +656,15 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
                   <button
                     type="button"
                     disabled={isApproving || isRejecting}
-                    onClick={handleRejectClaim}
+                    onClick={() => {
+                      setActionError(null);
+                      setActionSuccess(null);
+                      if (!approvalRemarks.trim()) {
+                        setActionError('Please enter a reason in Remarks / Reason before rejecting this claim.');
+                        return;
+                      }
+                      setConfirmAction('reject');
+                    }}
                     style={{
                       backgroundColor: isApproving || isRejecting ? '#fca5a5' : '#dc2626',
                       color: '#ffffff',
@@ -701,6 +715,7 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
           docs={viewerState.docs}
           initialIndex={viewerState.initialIndex}
           service={service}
+          allowDownload={false}
           onClose={() => setViewerState(null)}
         />
       )}
@@ -712,6 +727,30 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
           onClose={() => setShowClaimFormModal(false)}
         />
       )}
+
+      <ConfirmActionModal
+        open={confirmAction !== null}
+        title={confirmAction === 'approve' ? 'Confirm Approval → Finance' : 'Confirm Rejection'}
+        message={
+          confirmAction === 'approve'
+            ? `Approve bills for claim ${claim.claimNumber} and move it to '${EXPENSE_STATUS.PENDING_FINANCE}'?`
+            : `Reject claim ${claim.claimNumber} and move it to '${EXPENSE_STATUS.REJECTED}'?`
+        }
+        confirmLabel={confirmAction === 'approve' ? 'Confirm Approve' : 'Confirm Reject'}
+        tone={confirmAction === 'approve' ? 'approve' : 'reject'}
+        isBusy={isApproving || isRejecting}
+        busyLabel="Saving..."
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={async () => {
+          const action = confirmAction;
+          setConfirmAction(null);
+          if (action === 'approve') {
+            await handleApproveBills();
+          } else if (action === 'reject') {
+            await handleRejectClaim();
+          }
+        }}
+      />
     </div>
   );
 };

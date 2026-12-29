@@ -219,7 +219,6 @@ export const ReportingManagerExpenseModule: React.FC<IReportingManagerExpenseMod
           service={service}
           onBack={() => {
             setSelectedClaim(null);
-            void loadClaims();
           }}
           onReload={claimNumber => loadClaims(claimNumber)}
         />

@@ -185,6 +185,24 @@ export function isPendingReportingManager(status?: string): boolean {
 }
 
 /**
+ * Shared role permission helper for downloading raw bill files.
+ * - Hidden (`false`) for: Reporting Manager, Travel Person, Purchase Admin (`Admin Head`).
+ * - Allowed (`true`) for: End User, Finance Manager (`Purchase Person`), Finance Team, and other authorized roles.
+ */
+export function canRoleDownloadBill(role?: string | null): boolean {
+  const r = String(role || '').trim().toLowerCase();
+  if (
+    r === 'reporting manager' ||
+    r === 'travel person' ||
+    r === 'admin head' ||
+    r === 'purchase admin'
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
  * Shared post-Finance-approval routing helper.
  * Call this from the Finance Manager screen when approving a claim at `Pending Finance Manager`.
  *

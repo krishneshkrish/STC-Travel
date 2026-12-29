@@ -8,6 +8,9 @@ import {
 } from '../types/expenseTypes';
 import { IUnresolvedManagerWarning } from '../services/ReportingManagerExpenseService';
 
+const isLocalDev =
+  typeof DEBUG !== 'undefined' && DEBUG && process.env.NODE_ENV !== 'production';
+
 export interface IReportingManagerExpenseListViewProps {
   claims: IExpenseClaimGroup[];
   unresolvedWarnings: IUnresolvedManagerWarning[];
@@ -216,7 +219,7 @@ export const ReportingManagerExpenseListView: React.FC<IReportingManagerExpenseL
         </div>
       )}
 
-      {unresolvedWarnings.length > 0 && (
+      {isLocalDev && unresolvedWarnings.length > 0 && (
         <div
           style={{
             backgroundColor: '#fffbeb',
@@ -228,7 +231,7 @@ export const ReportingManagerExpenseListView: React.FC<IReportingManagerExpenseL
             marginBottom: '16px'
           }}
         >
-          <strong>Manager Resolution Warning ({unresolvedWarnings.length}):</strong> Some claims could not be matched to a reporting manager email and are hidden from all Reporting Managers.
+          <strong>DEV — Manager Resolution Warning ({unresolvedWarnings.length}):</strong> Some claims could not be matched to a reporting manager email and are hidden from all Reporting Managers.
           <ul style={{ margin: '6px 0 0 18px', padding: 0 }}>
             {unresolvedWarnings.slice(0, 5).map(w => (
               <li key={w.claimNumber}>

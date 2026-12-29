@@ -13,6 +13,7 @@ import {
 import { TravelStatusTimeline } from '../components/TravelStatusTimeline';
 import { TravelAuditTrail } from '../components/TravelAuditTrail';
 import { formatGroupEmployeesText } from '../components/GroupEmployeesDetail';
+import { ConfirmActionModal } from '../../shared/ConfirmActionModal';
 
 export interface IFinanceTravelDetailViewProps {
     user: IUserInfo;
@@ -138,6 +139,7 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
     onAddComment
 }) => {
     const [remarks, setRemarks] = React.useState<string>('');
+    const [confirmAction, setConfirmAction] = React.useState<'approve' | 'reject' | null>(null);
     const [actionError, setActionError] = React.useState<string | null>(null);
     const [newComment, setNewComment] = React.useState<string>('');
     const [isPostingComment, setIsPostingComment] = React.useState<boolean>(false);
@@ -259,7 +261,9 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
                         <button
                             type="button"
                             disabled={isSubmittingAction}
-                            onClick={() => { void handleApproveClick(); }}
+                            onClick={() => {
+                                setConfirmAction('approve');
+                            }}
                             style={{
                                 padding: '9px 16px',
                                 borderRadius: '6px',
@@ -279,7 +283,9 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
                         <button
                             type="button"
                             disabled={isSubmittingAction}
-                            onClick={() => { void handleRejectClick(); }}
+                            onClick={() => {
+                                setConfirmAction('reject');
+                            }}
                             style={{
                                 padding: '9px 16px',
                                 borderRadius: '6px',
@@ -581,6 +587,29 @@ export const FinanceTravelDetailView: React.FC<IFinanceTravelDetailViewProps> = 
                     </div>
                 </div>
             </div>
+            <ConfirmActionModal
+                open={confirmAction !== null}
+                title={confirmAction === 'approve' ? 'Confirm Approval → Purchase Admin' : 'Confirm Rejection'}
+                message={
+                    confirmAction === 'approve'
+                        ? `Approve Travel Request ${travel.travelNumber || travel.title} and forward to Purchase Admin?`
+                        : `Reject Travel Request ${travel.travelNumber || travel.title}?`
+                }
+                confirmLabel={confirmAction === 'approve' ? 'Confirm Approve' : 'Confirm Reject'}
+                tone={confirmAction === 'approve' ? 'approve' : 'reject'}
+                isBusy={isSubmittingAction}
+                busyLabel="Submitting..."
+                onCancel={() => setConfirmAction(null)}
+                onConfirm={async () => {
+                    const action = confirmAction;
+                    setConfirmAction(null);
+                    if (action === 'approve') {
+                        await handleApproveClick();
+                    } else if (action === 'reject') {
+                        await handleRejectClick();
+                    }
+                }}
+            />
         </div>
     );
 };

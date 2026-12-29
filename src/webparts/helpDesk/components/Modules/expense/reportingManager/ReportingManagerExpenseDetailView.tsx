@@ -7,12 +7,12 @@ import {
   formatDateShort,
   formatINR,
   getExpenseStatusBadgeStyle,
+  isPdfFile,
   isPendingReportingManager
 } from '../types/expenseTypes';
 import { ReportingManagerExpenseService } from '../services/ReportingManagerExpenseService';
 import { ExpenseStatusTimeline } from '../components/ExpenseStatusTimeline';
 import { ExpenseAuditTrail } from '../components/ExpenseAuditTrail';
-import { InAppDocumentViewerModal } from '../components/InAppDocumentViewerModal';
 
 export interface IReportingManagerExpenseDetailViewProps {
   user: IUserInfo;
@@ -34,8 +34,13 @@ export const ReportingManagerExpenseDetailView: React.FC<IReportingManagerExpens
   const [selectedEntryId, setSelectedEntryId] = React.useState<number>(
     claim.entries[0]?.itemId || 0
   );
-  const [viewerOpen, setViewerOpen] = React.useState<boolean>(false);
-  const [viewerIndex, setViewerIndex] = React.useState<number>(0);
+  const [selectedBillIndex, setSelectedBillIndex] = React.useState<number>(0);
+  const [billBlobUrl, setBillBlobUrl] = React.useState<string | null>(null);
+  const [billMime, setBillMime] = React.useState<string>('');
+  const [isLoadingBill, setIsLoadingBill] = React.useState<boolean>(false);
+  const [billError, setBillError] = React.useState<string | null>(null);
+  const [previewRequested, setPreviewRequested] = React.useState<boolean>(false);
+  const billBlobUrlRef = React.useRef<string | null>(null);
 
   const [confirmAction, setConfirmAction] = React.useState<ConfirmAction>(null);
   const [actionComment, setActionComment] = React.useState<string>('');
@@ -70,6 +75,76 @@ export const ReportingManagerExpenseDetailView: React.FC<IReportingManagerExpens
 
   const selectedEntry =
     claim.entries.find(e => e.itemId === selectedEntryId) || claim.entries[0] || null;
+
+  const activeBill =
+    selectedEntry && selectedEntry.bills[selectedBillIndex]
+      ? selectedEntry.bills[selectedBillIndex]
+      : selectedEntry && selectedEntry.bills[0]
+      ? selectedEntry.bills[0]
+      : null;
+
+  React.useEffect(() => {
+    setSelectedBillIndex(0);
+  }, [selectedEntryId]);
+
+  React.useEffect(() => {
+    if (billBlobUrlRef.current && billBlobUrlRef.current.indexOf('blob:') === 0) {
+      try {
+        URL.revokeObjectURL(billBlobUrlRef.current);
+      } catch {
+        // ignore
+      }
+      billBlobUrlRef.current = null;
+    }
+    setBillBlobUrl(null);
+    setBillMime('');
+    setBillError(null);
+    setPreviewRequested(false);
+  }, [activeBill?.serverRelativeUrl]);
+
+  React.useEffect(() => {
+    return () => {
+      if (billBlobUrlRef.current && billBlobUrlRef.current.indexOf('blob:') === 0) {
+        try {
+          URL.revokeObjectURL(billBlobUrlRef.current);
+        } catch {
+          // ignore
+        }
+        billBlobUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  const handlePreviewBillInline = async (billIndex?: number): Promise<void> => {
+    const targetIdx = billIndex !== undefined ? billIndex : selectedBillIndex;
+    const targetBill =
+      selectedEntry && selectedEntry.bills[targetIdx]
+        ? selectedEntry.bills[targetIdx]
+        : activeBill;
+    if (!targetBill) return;
+
+    if (billIndex !== undefined && billIndex !== selectedBillIndex) {
+      setSelectedBillIndex(billIndex);
+    }
+
+    setPreviewRequested(true);
+    setBillError(null);
+    setIsLoadingBill(true);
+    try {
+      const { blob, contentType } = await service.fetchDocumentBlob(targetBill.serverRelativeUrl);
+      const url = URL.createObjectURL(blob);
+      if (billBlobUrlRef.current && billBlobUrlRef.current.indexOf('blob:') === 0) {
+        URL.revokeObjectURL(billBlobUrlRef.current);
+      }
+      billBlobUrlRef.current = url;
+      setBillBlobUrl(url);
+      setBillMime(contentType || blob.type || '');
+    } catch (err: any) {
+      setBillError(err?.message || 'Unable to load bill preview from SharePoint.');
+    } finally {
+      setIsLoadingBill(false);
+    }
+  };
 
   const canAct =
     claim.raisedMode !== 'OnBehalf' &&
@@ -480,66 +555,223 @@ export const ReportingManagerExpenseDetailView: React.FC<IReportingManagerExpens
                       )}
                     </div>
 
-                    <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '12px' }}>
-                      <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
-                        Entry Bill(s) ({selectedEntry.bills.length})
+                    {/* Isolated Bill Preview Card (View-Only for Reporting Manager) */}
+                    <div
+                      style={{
+                        backgroundColor: '#0f172a',
+                        color: '#f8fafc',
+                        borderRadius: '8px',
+                        padding: '14px',
+                        minHeight: '200px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        marginTop: '12px'
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          fontSize: '12px',
+                          gap: '8px',
+                          flexWrap: 'wrap',
+                          marginBottom: '10px'
+                        }}
+                      >
+                        <span style={{ wordBreak: 'break-word' }}>
+                          <strong>Bill:</strong>{' '}
+                          {activeBill ? activeBill.name : 'None attached'}
+                        </span>
+                        <span
+                          style={{
+                            padding: '2px 8px',
+                            borderRadius: '10px',
+                            backgroundColor: '#ede9fe',
+                            color: '#5b21b6',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            whiteSpace: 'nowrap'
+                          }}
+                        >
+                          {selectedEntry.expenseType || 'Expense'}
+                        </span>
                       </div>
-                      {selectedEntry.bills.length === 0 ? (
-                        <div style={{ fontSize: '12px', color: '#64748b', fontStyle: 'italic' }}>
+
+                      {selectedEntry.bills.length === 0 || !activeBill ? (
+                        <div
+                          style={{
+                            flex: 1,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: '#94a3b8',
+                            fontSize: '12.5px',
+                            textAlign: 'center',
+                            padding: '16px'
+                          }}
+                        >
                           {selectedEntry.hasMissingBill
-                            ? `Mapped bill not found: ${selectedEntry.missingBillNames.join(', ')}`
-                            : 'No bill attached to this entry.'}
+                            ? `No bill available to view (missing: ${selectedEntry.missingBillNames.join(', ')}).`
+                            : 'No bill available to view.'}
                         </div>
-                      ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                          {selectedEntry.bills.map((bill, idx) => (
-                            <div
-                              key={bill.serverRelativeUrl}
+                      ) : isLoadingBill ? (
+                        <div
+                          style={{
+                            flex: 1,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: '#cbd5e1',
+                            fontSize: '13px',
+                            minHeight: '220px'
+                          }}
+                        >
+                          Loading bill from SharePoint...
+                        </div>
+                      ) : billError ? (
+                        <div
+                          style={{
+                            flex: 1,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: '#fca5a5',
+                            fontSize: '12.5px',
+                            textAlign: 'center',
+                            padding: '16px',
+                            gap: '8px'
+                          }}
+                        >
+                          <div>{billError}</div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void handlePreviewBillInline();
+                            }}
+                            style={{
+                              backgroundColor: '#2563eb',
+                              color: '#ffffff',
+                              border: 'none',
+                              padding: '6px 12px',
+                              borderRadius: '6px',
+                              fontSize: '12px',
+                              fontWeight: 600,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            Retry
+                          </button>
+                        </div>
+                      ) : !previewRequested ? (
+                        <div
+                          style={{
+                            flex: 1,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '10px',
+                            textAlign: 'center',
+                            padding: '20px',
+                            color: '#cbd5e1',
+                            fontSize: '12.5px'
+                          }}
+                        >
+                          <div>
+                            Click <strong>Preview Bill</strong> to view this document in-app without downloading.
+                          </div>
+                          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void handlePreviewBillInline(selectedBillIndex);
+                              }}
                               style={{
-                                backgroundColor: '#ffffff',
-                                border: '1px solid #cbd5e1',
+                                backgroundColor: '#2563eb',
+                                color: '#ffffff',
+                                border: 'none',
+                                padding: '8px 14px',
                                 borderRadius: '6px',
-                                padding: '8px 10px',
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                                gap: '8px'
+                                fontSize: '12px',
+                                fontWeight: 600,
+                                cursor: 'pointer'
                               }}
                             >
-                              <span
-                                style={{
-                                  fontSize: '12px',
-                                  color: '#0f172a',
-                                  fontWeight: 500,
-                                  wordBreak: 'break-word'
-                                }}
-                              >
-                                {bill.name}
-                              </span>
+                              👁 Preview Bill
+                            </button>
+                          </div>
+                        </div>
+                      ) : billBlobUrl ? (
+                        <div
+                          style={{
+                            flex: 1,
+                            backgroundColor: '#ffffff',
+                            borderRadius: '6px',
+                            overflow: 'hidden',
+                            minHeight: '260px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}
+                        >
+                          {isPdfFile(activeBill.name, billMime) ? (
+                            <iframe
+                              src={`${billBlobUrl}#toolbar=0&navpanes=0`}
+                              title={activeBill.name || 'Bill Preview'}
+                              style={{ width: '100%', height: '340px', border: 'none' }}
+                            />
+                          ) : (
+                            <img
+                              src={billBlobUrl}
+                              alt={activeBill.name}
+                              style={{ maxWidth: '100%', maxHeight: '340px', objectFit: 'contain' }}
+                            />
+                          )}
+                        </div>
+                      ) : null}
+
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          fontSize: '11px',
+                          color: '#94a3b8',
+                          marginTop: '8px',
+                          gap: '8px',
+                          flexWrap: 'wrap'
+                        }}
+                      >
+                        <span>Isolated bill preview for Entry #{selectedEntry.itemId}</span>
+                        {selectedEntry.bills.length > 1 && (
+                          <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                            {selectedEntry.bills.map((b, idx) => (
                               <button
+                                key={b.serverRelativeUrl}
                                 type="button"
                                 onClick={() => {
-                                  setViewerIndex(idx);
-                                  setViewerOpen(true);
+                                  setSelectedBillIndex(idx);
                                 }}
                                 style={{
-                                  backgroundColor: '#2563eb',
+                                  backgroundColor: idx === selectedBillIndex ? '#2563eb' : '#1e293b',
                                   color: '#ffffff',
-                                  border: 'none',
-                                  padding: '5px 10px',
-                                  borderRadius: '5px',
-                                  fontSize: '11.5px',
+                                  border: '1px solid #334155',
+                                  borderRadius: '4px',
+                                  padding: '2px 7px',
+                                  fontSize: '10.5px',
                                   fontWeight: 600,
-                                  cursor: 'pointer',
-                                  whiteSpace: 'nowrap'
+                                  cursor: 'pointer'
                                 }}
                               >
-                                Preview Bill
+                                Bill {idx + 1}
                               </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </>
                 ) : (
@@ -769,15 +1001,6 @@ export const ReportingManagerExpenseDetailView: React.FC<IReportingManagerExpens
         </div>
       )}
 
-      {/* In-App Document Viewer Modal (isolated to selected entry's bill(s)) */}
-      {viewerOpen && selectedEntry && selectedEntry.bills.length > 0 && (
-        <InAppDocumentViewerModal
-          docs={selectedEntry.bills}
-          initialIndex={viewerIndex}
-          service={service}
-          onClose={() => setViewerOpen(false)}
-        />
-      )}
     </div>
   );
 };

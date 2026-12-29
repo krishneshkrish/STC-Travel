@@ -19,6 +19,7 @@ import { TravelStatusTimeline } from '../components/TravelStatusTimeline';
 import { TravelAuditTrail } from '../components/TravelAuditTrail';
 import { TravelRequisitionDetailsCard } from '../components/TravelRequisitionDetailsCard';
 import { TravelFormsDownloadPanel } from './TravelFormsDownloadPanel';
+import { ConfirmActionModal } from '../../shared/ConfirmActionModal';
 import styles from '../../../wireframe.module.scss';
 
 export interface ITravelDeskTravelDetailViewProps {
@@ -81,6 +82,7 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
 }) => {
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [showCancelModal, setShowCancelModal] = React.useState<boolean>(false);
+  const [confirmMdApprove, setConfirmMdApprove] = React.useState<boolean>(false);
   const [cancelReason, setCancelReason] = React.useState<string>('');
   const [newComment, setNewComment] = React.useState<string>('');
   const [isPostingComment, setIsPostingComment] = React.useState<boolean>(false);
@@ -411,7 +413,7 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
                   type="button"
                   disabled={isSubmittingAction}
                   onClick={() => {
-                    void handleMdApprovalClick();
+                    setConfirmMdApprove(true);
                   }}
                   style={{
                     backgroundColor: '#2563eb',
@@ -562,6 +564,20 @@ export const TravelDeskTravelDetailView: React.FC<ITravelDeskTravelDetailViewPro
           </div>
         </div>
       </div>
+      <ConfirmActionModal
+        open={confirmMdApprove}
+        title="Confirm MD Approval"
+        message={`Set Travel Request ${travel.travelNumber || travel.title} status to MD Approval?`}
+        confirmLabel="Confirm Approve"
+        tone="primary"
+        isBusy={isSubmittingAction}
+        busyLabel="Updating..."
+        onCancel={() => setConfirmMdApprove(false)}
+        onConfirm={async () => {
+          setConfirmMdApprove(false);
+          await handleMdApprovalClick();
+        }}
+      />
     </div>
   );
 };

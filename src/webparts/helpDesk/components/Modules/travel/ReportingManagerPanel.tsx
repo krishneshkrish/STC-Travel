@@ -8,6 +8,7 @@ import {
 } from '../../../constants/travelStatuses';
 import { UserRole } from '../../../services/RoleHelper';
 import { ReportingManagerService } from '../../../services/travel/ReportingManagerService';
+import { ConfirmActionModal } from '../shared/ConfirmActionModal';
 import styles from './travel.module.scss';
 
 export interface IReportingManagerPanelProps extends ITravelRoleActionProps {
@@ -30,6 +31,7 @@ export const ReportingManagerPanel: React.FC<IReportingManagerPanelProps> = ({
   const [showRejectBox, setShowRejectBox] = React.useState<boolean>(false);
   const [submitting, setSubmitting] = React.useState<boolean>(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [confirmApproveOpen, setConfirmApproveOpen] = React.useState<boolean>(false);
 
   React.useEffect(() => {
     setAnticipatedCost(String(request.anticipatedCost || 0));
@@ -169,7 +171,10 @@ export const ReportingManagerPanel: React.FC<IReportingManagerPanelProps> = ({
         <button
           type="button"
           className={styles.btnSuccess}
-          onClick={handleApprove}
+          onClick={() => {
+            setErrorMsg(null);
+            setConfirmApproveOpen(true);
+          }}
           disabled={submitting}
         >
           {submitting ? 'Processing...' : approveLabel}
@@ -208,6 +213,20 @@ export const ReportingManagerPanel: React.FC<IReportingManagerPanelProps> = ({
           </>
         )}
       </div>
+      <ConfirmActionModal
+        open={confirmApproveOpen}
+        title="Confirm Travel Approval"
+        message={`Approve Travel Request ${request.travelNumber || request.title} and forward (${hrNeeded ? 'Travel Desk + HR' : 'Travel Desk + Finance Manager'})?`}
+        confirmLabel="Confirm Approve"
+        tone="approve"
+        isBusy={submitting}
+        busyLabel="Processing..."
+        onCancel={() => setConfirmApproveOpen(false)}
+        onConfirm={async () => {
+          setConfirmApproveOpen(false);
+          await handleApprove();
+        }}
+      />
     </div>
   );
 };

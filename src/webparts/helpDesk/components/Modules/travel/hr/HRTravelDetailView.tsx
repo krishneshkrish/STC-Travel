@@ -15,6 +15,7 @@ import {
 import { TravelStatusTimeline } from '../components/TravelStatusTimeline';
 import { TravelAuditTrail } from '../components/TravelAuditTrail';
 import { formatGroupEmployeesText } from '../components/GroupEmployeesDetail';
+import { ConfirmActionModal } from '../../shared/ConfirmActionModal';
 
 export interface IHRTravelDetailViewProps {
   user: IUserInfo;
@@ -143,6 +144,7 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
 }) => {
   const [queuedFiles, setQueuedFiles] = React.useState<File[]>([]);
   const [remarks, setRemarks] = React.useState<string>('');
+  const [confirmAction, setConfirmAction] = React.useState<'approve' | 'reject' | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [newComment, setNewComment] = React.useState<string>('');
   const [isPostingComment, setIsPostingComment] = React.useState<boolean>(false);
@@ -372,7 +374,9 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
             <button
               type="button"
               disabled={isSubmittingAction}
-              onClick={() => { void handleApproveClick(); }}
+              onClick={() => {
+                setConfirmAction('approve');
+              }}
               style={{
                 padding: '9px 16px',
                 borderRadius: '6px',
@@ -396,7 +400,9 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
             <button
               type="button"
               disabled={isSubmittingAction}
-              onClick={() => { void handleRejectClick(); }}
+              onClick={() => {
+                setConfirmAction('reject');
+              }}
               style={{
                 padding: '9px 16px',
                 borderRadius: '6px',
@@ -706,6 +712,29 @@ export const HRTravelDetailView: React.FC<IHRTravelDetailViewProps> = ({
           </div>
         </div>
       </div>
+      <ConfirmActionModal
+        open={confirmAction !== null}
+        title={confirmAction === 'approve' ? 'Confirm Forward → Finance Manager' : 'Confirm Rejection'}
+        message={
+          confirmAction === 'approve'
+            ? `Forward Travel Request ${travel.travelNumber || travel.title} to Finance Manager${queuedFiles.length > 0 ? ` with ${queuedFiles.length} supporting document(s)` : ''}?`
+            : `Reject Travel Request ${travel.travelNumber || travel.title}?`
+        }
+        confirmLabel={confirmAction === 'approve' ? 'Confirm Approve' : 'Confirm Reject'}
+        tone={confirmAction === 'approve' ? 'approve' : 'reject'}
+        isBusy={isSubmittingAction}
+        busyLabel="Submitting..."
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={async () => {
+          const action = confirmAction;
+          setConfirmAction(null);
+          if (action === 'approve') {
+            await handleApproveClick();
+          } else if (action === 'reject') {
+            await handleRejectClick();
+          }
+        }}
+      />
     </div>
   );
 };

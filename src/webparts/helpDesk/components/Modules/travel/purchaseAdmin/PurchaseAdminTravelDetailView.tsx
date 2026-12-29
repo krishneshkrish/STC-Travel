@@ -14,6 +14,7 @@ import {
 import { TravelStatusTimeline } from '../components/TravelStatusTimeline';
 import { TravelAuditTrail } from '../components/TravelAuditTrail';
 import { GroupEmployeesDetail } from '../components/GroupEmployeesDetail';
+import { ConfirmActionModal } from '../../shared/ConfirmActionModal';
 
 export interface IPurchaseAdminTravelDetailViewProps {
   user: IUserInfo;
@@ -138,6 +139,7 @@ export const PurchaseAdminTravelDetailView: React.FC<IPurchaseAdminTravelDetailV
   onAddComment
 }) => {
   const [remarks, setRemarks] = React.useState<string>('');
+  const [confirmAction, setConfirmAction] = React.useState<'approve' | 'reject' | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [newComment, setNewComment] = React.useState<string>('');
   const [isPostingComment, setIsPostingComment] = React.useState<boolean>(false);
@@ -238,7 +240,7 @@ export const PurchaseAdminTravelDetailView: React.FC<IPurchaseAdminTravelDetailV
               type="button"
               disabled={isSubmittingAction}
               onClick={() => {
-                void handleApproveClick();
+                setConfirmAction('approve');
               }}
               style={{
                 padding: '9px 16px',
@@ -260,7 +262,7 @@ export const PurchaseAdminTravelDetailView: React.FC<IPurchaseAdminTravelDetailV
               type="button"
               disabled={isSubmittingAction}
               onClick={() => {
-                void handleRejectClick();
+                setConfirmAction('reject');
               }}
               style={{
                 padding: '9px 16px',
@@ -614,6 +616,29 @@ export const PurchaseAdminTravelDetailView: React.FC<IPurchaseAdminTravelDetailV
           />
         </div>
       </div>
+      <ConfirmActionModal
+        open={confirmAction !== null}
+        title={confirmAction === 'approve' ? 'Confirm Admin Approval' : 'Confirm Rejection'}
+        message={
+          confirmAction === 'approve'
+            ? `Approve Travel Request ${travel.travelNumber || travel.title} (Admin Approved)?`
+            : `Reject Travel Request ${travel.travelNumber || travel.title}?`
+        }
+        confirmLabel={confirmAction === 'approve' ? 'Confirm Approve' : 'Confirm Reject'}
+        tone={confirmAction === 'approve' ? 'approve' : 'reject'}
+        isBusy={isSubmittingAction}
+        busyLabel="Saving..."
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={async () => {
+          const action = confirmAction;
+          setConfirmAction(null);
+          if (action === 'approve') {
+            await handleApproveClick();
+          } else if (action === 'reject') {
+            await handleRejectClick();
+          }
+        }}
+      />
     </div>
   );
 };

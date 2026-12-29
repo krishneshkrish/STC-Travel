@@ -290,6 +290,7 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
         <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
           {/* Entries grouped by ExpenseType + Selected Entry Panel */}
           <div
+            className="hd-exp-bill-card"
             style={{
               backgroundColor: '#ffffff',
               borderRadius: '10px',
@@ -744,9 +745,9 @@ const SummaryCard: React.FC<{ label: string; value: string; color: string; highl
 );
 
 const FieldItem: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-  <div>
+  <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
     <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>{label}</div>
-    <div style={{ fontWeight: 600, color: '#0f172a', marginTop: '2px' }}>{value}</div>
+    <div style={{ fontWeight: 600, color: '#0f172a', marginTop: '2px', overflowWrap: 'anywhere' }}>{value}</div>
   </div>
 );
 

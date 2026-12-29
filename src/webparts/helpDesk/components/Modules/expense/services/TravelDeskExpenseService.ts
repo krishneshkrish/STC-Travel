@@ -686,7 +686,7 @@ export class TravelDeskExpenseService {
   }
 
   /**
-   * Approves all rows of a claim from "Pending Travel Desk" -> "Pending Finance".
+   * Approves all rows of a claim from "Pending Travel Desk" -> "Pending Finance Manager".
    * Strictly checks role, re-fetches live status before saving, blocks non-Pending-Travel-Desk states,
    * appends AuditTrail, and rolls back updated rows on partial failure so claims are never half-updated.
    */

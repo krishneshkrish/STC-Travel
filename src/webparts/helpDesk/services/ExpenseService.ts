@@ -14,6 +14,7 @@ export interface IExpenseItem {
 
 export interface IExpensePayload {
   id?: number | string;
+  itemIds?: number[];
   spListTitle?: string;
   claimReference: string;
   travelNumber?: string;

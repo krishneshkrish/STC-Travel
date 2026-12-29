@@ -2449,40 +2449,70 @@ export class ExpenseSPService {
   }
 
   /**
+   * Retrieves all SharePoint item IDs belonging to a Claim Reference (Title).
+   */
+  public async getItemIdsByClaimReference(
+    claimReference: string,
+    knownListTitle?: string
+  ): Promise<number[]> {
+    if (!claimReference || !claimReference.trim()) return [];
+    const siteUrl = Endpoints.SiteUrl.replace(/\/$/, '');
+    const listTitle = knownListTitle || (await this.getExpenseListSchema()).listTitle;
+    const escTitle = listTitle.replace(/'/g, "''");
+    const escRef = claimReference.trim().replace(/'/g, "''");
+
+    try {
+      const resp = await this.context.spHttpClient.get(
+        `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items?$select=Id,Title&$filter=Title eq '${escRef}'&$top=200`,
+        SPHttpClient.configurations.v1
+      );
+      if (!resp.ok) return [];
+      const json = await resp.json();
+      const rows = json.value || (json.d && json.d.results) || [];
+      const ids: number[] = [];
+      rows.forEach((r: any) => {
+        const idNum = Number(r?.Id);
+        if (!isNaN(idNum) && idNum > 0 && ids.indexOf(idNum) === -1) {
+          ids.push(idNum);
+        }
+      });
+      return ids;
+    } catch {
+      return [];
+    }
+  }
+
+  /**
    * Updates status of an Expense claim in SharePoint list 'Expense'.
-   * Resolves numeric itemId by Title/ClaimReference if needed, matches Choice options on
-   * ClaimStatus/Status, and throws an explicit HTTP error if SharePoint rejects or the item does not exist.
+   * When multiple rows share the same Title/ClaimReference (multi-row claims),
+   * ALL matching rows are updated so no entry is left on a stale status.
    */
   public async updateExpenseClaimStatus(
     itemId: number | string | undefined,
     newStatus: string,
     claimReference?: string
-  ): Promise<{ ok: boolean; itemId: number; listTitle: string; updatedField: string; appliedStatus: string }> {
+  ): Promise<{ ok: boolean; itemId: number; itemIds: number[]; listTitle: string; updatedField: string; appliedStatus: string }> {
     const siteUrl = Endpoints.SiteUrl.replace(/\/$/, '');
     const schema = await this.getExpenseListSchema();
     const listTitle = schema.listTitle;
     const escTitle = listTitle.replace(/'/g, "''");
 
-    let numericId = itemId !== undefined && itemId !== null && !isNaN(Number(itemId)) && Number(itemId) > 0
+    const numericId = itemId !== undefined && itemId !== null && !isNaN(Number(itemId)) && Number(itemId) > 0
       ? Number(itemId)
       : 0;
 
-    // Resolve SharePoint Item Id by Claim Reference (Title) when id is missing
-    if (!numericId && claimReference) {
-      const lookupResp = await this.context.spHttpClient.get(
-        `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items?$select=Id,Title&$filter=Title eq '${claimReference.replace(/'/g, "''")}'&$top=1`,
-        SPHttpClient.configurations.v1
-      );
-      if (lookupResp.ok) {
-        const lookupJson = await lookupResp.json();
-        const found = (lookupJson.value || (lookupJson.d && lookupJson.d.results) || [])[0];
-        if (found && found.Id) {
-          numericId = Number(found.Id);
-        }
-      }
+    const targetIds: number[] = [];
+    if (claimReference && claimReference.trim()) {
+      const matchingIds = await this.getItemIdsByClaimReference(claimReference, listTitle);
+      matchingIds.forEach(id => {
+        if (targetIds.indexOf(id) === -1) targetIds.push(id);
+      });
+    }
+    if (numericId > 0 && targetIds.indexOf(numericId) === -1) {
+      targetIds.push(numericId);
     }
 
-    if (!numericId) {
+    if (targetIds.length === 0) {
       throw new Error(
         `Claim '${claimReference || itemId || 'Unknown'}' does not exist in SharePoint list '${listTitle}' (only cached locally). Submit a claim to SharePoint first.`
       );
@@ -2541,7 +2571,6 @@ export class ExpenseSPService {
     }
 
     const colName = statusField.InternalName;
-    const url = `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${numericId})`;
     const payloadObj: any = {};
     payloadObj[colName] = statusField.TypeAsString === 'MultiChoice' ? { results: [valueToWrite] } : valueToWrite;
 
@@ -2555,20 +2584,31 @@ export class ExpenseSPService {
     };
     if (digest) headers['X-RequestDigest'] = digest;
 
-    const res = await this.context.spHttpClient.post(url, SPHttpClient.configurations.v1, {
-      headers,
-      body: JSON.stringify(payloadObj)
-    });
+    for (let i = 0; i < targetIds.length; i++) {
+      const id = targetIds[i];
+      const url = `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${id})`;
+      const res = await this.context.spHttpClient.post(url, SPHttpClient.configurations.v1, {
+        headers,
+        body: JSON.stringify(payloadObj)
+      });
 
-    if (!res.ok) {
-      const errText = await res.text();
-      const errMsg = `SharePoint status update failed on item #${numericId} (${colName}='${valueToWrite}') (HTTP ${res.status}): ${this.extractSPErrorMessage(errText)}`;
-      console.error(`[SPService] ${errMsg}`, { url, payloadObj, status: res.status, responseBody: errText });
-      throw new Error(errMsg);
+      if (!res.ok) {
+        const errText = await res.text();
+        const errMsg = `SharePoint status update failed on item #${id} (${colName}='${valueToWrite}') (HTTP ${res.status}): ${this.extractSPErrorMessage(errText)}`;
+        console.error(`[SPService] ${errMsg}`, { url, payloadObj, status: res.status, responseBody: errText });
+        throw new Error(errMsg);
+      }
     }
 
-    console.log(`[SPService] Updated claim #${numericId} (${claimReference || ''}) ${colName} to '${valueToWrite}' in '${listTitle}' (HTTP ${res.status})`);
-    return { ok: true, itemId: numericId, listTitle, updatedField: colName, appliedStatus: valueToWrite };
+    console.log(`[SPService] Updated ${targetIds.length} row(s) [${targetIds.join(', ')}] (${claimReference || ''}) ${colName} to '${valueToWrite}' in '${listTitle}'`);
+    return {
+      ok: true,
+      itemId: targetIds[0],
+      itemIds: targetIds,
+      listTitle,
+      updatedField: colName,
+      appliedStatus: valueToWrite
+    };
   }
 }
 

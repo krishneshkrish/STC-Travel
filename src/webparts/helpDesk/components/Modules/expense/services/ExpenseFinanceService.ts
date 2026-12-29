@@ -62,39 +62,181 @@ export class ExpenseFinanceService {
     this.travelSP = new TravelSPService(context);
   }
 
+  /**
+   * Groups SharePoint expense rows sharing the same Claim Reference (Title) into a single
+   * IExpensePayload with all line items combined, totals summed, and attachments merged.
+   */
+  private groupSharePointRowsByClaim(spRows: IExpensePayload[]): IExpensePayload[] {
+    const groupsMap: { [key: string]: IExpensePayload[] } = {};
+    const orderedKeys: string[] = [];
+
+    for (let i = 0; i < spRows.length; i++) {
+      const row = spRows[i];
+      const key = String(row.claimReference || (row.id !== undefined ? row.id : '')).trim();
+      if (!key) continue;
+      if (!groupsMap[key]) {
+        groupsMap[key] = [];
+        orderedKeys.push(key);
+      }
+      groupsMap[key].push(row);
+    }
+
+    return orderedKeys.map(claimRef => {
+      const rows = groupsMap[claimRef].slice().sort((a, b) => {
+        const aId = Number(a.id || 0);
+        const bId = Number(b.id || 0);
+        return aId - bId;
+      });
+
+      if (rows.length === 1) {
+        const single = rows[0];
+        const singleId = single.id !== undefined && !isNaN(Number(single.id)) ? Number(single.id) : 0;
+        return {
+          ...single,
+          itemIds: singleId > 0 ? [singleId] : undefined
+        };
+      }
+
+      const first = rows[0];
+      const itemIds: number[] = [];
+      const combinedExpenses: IExpensePayload['expenses'] = [];
+      const seenExpenseIds: { [id: string]: boolean } = {};
+      const combinedAttachments: IExpensePayload['attachments'] = [];
+      const expenseTypes: string[] = [];
+
+      let totalClaim = 0;
+      let maxAdvanceDeducted = 0;
+      let bestAuditTrail: string | undefined;
+      let bestStatus = first.status;
+      let bestRaisedMode = first.raisedMode;
+      let bestOnBehalf = first.onBehalfEmployee;
+      let bestGroupEmployees = first.groupEmployees;
+      let bestSettlementStatus = first.settlementStatus;
+      let bestSettlementDetails = first.settlementDetails;
+
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const numId = r.id !== undefined && !isNaN(Number(r.id)) ? Number(r.id) : 0;
+        if (numId > 0 && itemIds.indexOf(numId) === -1) {
+          itemIds.push(numId);
+        }
+
+        const rowExpenses = Array.isArray(r.expenses) ? r.expenses : [];
+        for (let e = 0; e < rowExpenses.length; e++) {
+          const item = rowExpenses[e];
+          const expKey = item.id || `${numId}-${e}`;
+          if (!seenExpenseIds[expKey]) {
+            seenExpenseIds[expKey] = true;
+            combinedExpenses.push(item);
+            totalClaim += Number(item.amount || 0);
+          }
+        }
+        if (rowExpenses.length === 0) {
+          totalClaim += Number(r.financials?.totalClaim || r.totalAmount || 0);
+        }
+
+        const rowAdv = Number(r.financials?.advanceDeducted || 0);
+        if (rowAdv > maxAdvanceDeducted) maxAdvanceDeducted = rowAdv;
+
+        const rowType = String(r.expenseType || '').trim();
+        if (rowType && expenseTypes.indexOf(rowType) === -1) {
+          expenseTypes.push(rowType);
+        }
+
+        const rowAtts = Array.isArray(r.attachments) ? r.attachments : [];
+        for (let a = 0; a < rowAtts.length; a++) {
+          const att = rowAtts[a];
+          const exists = combinedAttachments.some(
+            x => x.name === att.name && (x.serverRelativeUrl || '') === (att.serverRelativeUrl || '')
+          );
+          if (!exists) combinedAttachments.push(att);
+        }
+
+        const rowAudit = (r as any).auditTrail as string | undefined;
+        if (rowAudit && (!bestAuditTrail || rowAudit.length > bestAuditTrail.length)) {
+          bestAuditTrail = rowAudit;
+        }
+
+        if (!bestRaisedMode && r.raisedMode) bestRaisedMode = r.raisedMode;
+        if (!bestOnBehalf && r.onBehalfEmployee) bestOnBehalf = r.onBehalfEmployee;
+        if (!bestGroupEmployees && r.groupEmployees) bestGroupEmployees = r.groupEmployees;
+        if (!bestSettlementStatus && r.settlementStatus) bestSettlementStatus = r.settlementStatus;
+        if (!bestSettlementDetails && r.settlementDetails) bestSettlementDetails = r.settlementDetails;
+        if ((!bestStatus || bestStatus === 'Pending Travel Desk') && r.status && r.status !== 'Pending Travel Desk') {
+          bestStatus = r.status;
+        }
+      }
+
+      const roundedTotal = parseFloat(totalClaim.toFixed(2));
+      const roundedAdvance = parseFloat(maxAdvanceDeducted.toFixed(2));
+      const netPayable = parseFloat(Math.max(0, roundedTotal - roundedAdvance).toFixed(2));
+      const currency = first.financials?.currency || first.linkedTravel?.currency || 'INR';
+
+      return {
+        ...first,
+        id: itemIds.length > 0 ? itemIds[0] : first.id,
+        itemIds: itemIds.length > 0 ? itemIds : undefined,
+        status: bestStatus,
+        expenseType: expenseTypes.length > 0 ? expenseTypes.join(', ') : first.expenseType,
+        totalAmount: roundedTotal,
+        raisedMode: bestRaisedMode,
+        onBehalfEmployee: bestOnBehalf,
+        groupEmployees: bestGroupEmployees,
+        auditTrail: bestAuditTrail,
+        settlementStatus: bestSettlementStatus,
+        settlementDetails: bestSettlementDetails,
+        expenses: combinedExpenses,
+        financials: {
+          totalClaim: roundedTotal,
+          advanceDeducted: roundedAdvance,
+          netPayable,
+          currency
+        },
+        attachments: combinedAttachments
+      };
+    });
+  }
+
   public async loadAllExpenseClaims(): Promise<IExpensePayload[]> {
     const localClaims = ExpenseService.getAllExpenseClaims();
-    let spClaims: IExpensePayload[] = [];
+    let spRows: IExpensePayload[] = [];
 
     try {
-      spClaims = await this.expenseSP.getExpenseClaims();
+      spRows = await this.expenseSP.getExpenseClaims();
     } catch (err) {
       console.warn('[ExpenseFinanceService] Could not fetch Expense list from SharePoint:', err);
     }
 
+    const groupedSpClaims = this.groupSharePointRowsByClaim(spRows);
+
     const mergedMap: { [key: string]: IExpensePayload } = {};
     const orderedKeys: string[] = [];
 
-    const addOrMerge = (c: IExpensePayload): void => {
-      const key = c.claimReference || (c.id !== undefined ? String(c.id) : '');
+    const addOrMerge = (c: IExpensePayload, isLiveSP: boolean): void => {
+      const key = String(c.claimReference || (c.id !== undefined ? c.id : '')).trim();
       if (!key) return;
       if (!mergedMap[key]) {
         mergedMap[key] = c;
         orderedKeys.push(key);
       } else {
         const existing = mergedMap[key];
+        const useIncomingExpenses =
+          isLiveSP
+            ? (c.expenses && c.expenses.length > 0)
+            : (c.expenses && c.expenses.length > 1);
         mergedMap[key] = {
           ...existing,
           ...c,
           attachments: ExpenseService.mergeAttachments(c.attachments, existing.attachments),
-          expenses: (c.expenses && c.expenses.length > 1) ? c.expenses : (existing.expenses || c.expenses)
+          expenses: useIncomingExpenses ? c.expenses : (existing.expenses || c.expenses),
+          itemIds: (c.itemIds && c.itemIds.length > 0) ? c.itemIds : existing.itemIds
         };
       }
     };
 
-    // Seed with localStorage first, then let live SharePoint data ALWAYS override status/audit/fields
-    localClaims.forEach(addOrMerge);
-    spClaims.forEach(addOrMerge);
+    // Seed with localStorage first, then let live SharePoint grouped claims ALWAYS override status/audit/totals/entries
+    localClaims.forEach(c => addOrMerge(c, false));
+    groupedSpClaims.forEach(c => addOrMerge(c, true));
 
     return orderedKeys.map(k => mergedMap[k]);
   }
@@ -233,16 +375,16 @@ export class ExpenseFinanceService {
   }
 
   private async tryWriteAuditTrail(
-    itemId: number,
+    itemIds: number | number[],
     listTitle: string,
     auditTrailJson: string
   ): Promise<void> {
     const opt = await this.detectOptionalColumns();
-    if (!opt.auditTrailCol || !itemId) return;
+    const targets = (Array.isArray(itemIds) ? itemIds : [itemIds]).filter(id => id > 0);
+    if (!opt.auditTrailCol || targets.length === 0) return;
 
     const siteUrl = Endpoints.SiteUrl.replace(/\/$/, '');
     const escTitle = listTitle.replace(/'/g, "''");
-    const url = `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${itemId})`;
     const digest = await this.expenseSP.getRequestDigest(siteUrl);
 
     const headers: { [key: string]: string } = {
@@ -262,10 +404,13 @@ export class ExpenseFinanceService {
       body: JSON.stringify(body)
     };
 
-    try {
-      await this.context.spHttpClient.post(url, SPHttpClient.configurations.v1, spOpts);
-    } catch (err) {
-      console.warn('[ExpenseFinanceService] Optional AuditTrail column update skipped:', err);
+    for (let i = 0; i < targets.length; i++) {
+      const url = `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${targets[i]})`;
+      try {
+        await this.context.spHttpClient.post(url, SPHttpClient.configurations.v1, spOpts);
+      } catch (err) {
+        console.warn(`[ExpenseFinanceService] Optional AuditTrail column update skipped for item #${targets[i]}:`, err);
+      }
     }
   }
 
@@ -319,11 +464,12 @@ export class ExpenseFinanceService {
       comment: remarks && remarks.trim() ? remarks.trim() : undefined
     });
 
-    await this.tryWriteAuditTrail(spRes.itemId, spRes.listTitle, nextAudit);
+    await this.tryWriteAuditTrail(spRes.itemIds || [spRes.itemId], spRes.listTitle, nextAudit);
 
     const updatedClaim: IExpensePayload & { auditTrail?: string } = {
       ...claim,
       id: spRes.itemId,
+      itemIds: spRes.itemIds || claim.itemIds,
       status: spRes.appliedStatus,
       financeApproval: {
         approvedBy: actorName,
@@ -381,11 +527,12 @@ export class ExpenseFinanceService {
       comment: cleanReason
     });
 
-    await this.tryWriteAuditTrail(spRes.itemId, spRes.listTitle, nextAudit);
+    await this.tryWriteAuditTrail(spRes.itemIds || [spRes.itemId], spRes.listTitle, nextAudit);
 
     const updatedClaim: IExpensePayload & { auditTrail?: string } = {
       ...claim,
       id: spRes.itemId,
+      itemIds: spRes.itemIds || claim.itemIds,
       status: spRes.appliedStatus,
       rejection: {
         rejectedBy: actorName,
@@ -437,14 +584,29 @@ export class ExpenseFinanceService {
       comment: remarks && remarks.trim() ? remarks.trim() : undefined
     });
 
-    const numericId = claim.id !== undefined && !isNaN(Number(claim.id)) ? Number(claim.id) : 0;
-    if (numericId > 0) {
+    const targetIds: number[] = [];
+    if (Array.isArray(claim.itemIds)) {
+      claim.itemIds.forEach(id => {
+        if (id > 0 && targetIds.indexOf(id) === -1) targetIds.push(id);
+      });
+    }
+    const fallbackNumericId = claim.id !== undefined && !isNaN(Number(claim.id)) ? Number(claim.id) : 0;
+    if (claim.claimReference) {
+      const spIds = await this.expenseSP.getItemIdsByClaimReference(claim.claimReference);
+      spIds.forEach(id => {
+        if (id > 0 && targetIds.indexOf(id) === -1) targetIds.push(id);
+      });
+    }
+    if (fallbackNumericId > 0 && targetIds.indexOf(fallbackNumericId) === -1) {
+      targetIds.push(fallbackNumericId);
+    }
+
+    if (targetIds.length > 0) {
       try {
         const schema = await this.expenseSP.getExpenseListSchema();
         const opt = await this.detectOptionalColumns();
         const siteUrl = Endpoints.SiteUrl.replace(/\/$/, '');
         const escTitle = schema.listTitle.replace(/'/g, "''");
-        const url = `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${numericId})`;
         const digest = await this.expenseSP.getRequestDigest(siteUrl);
 
         const body: { [key: string]: string } = {};
@@ -462,10 +624,13 @@ export class ExpenseFinanceService {
           };
           if (digest) headers['X-RequestDigest'] = digest;
 
-          await this.context.spHttpClient.post(url, SPHttpClient.configurations.v1, {
-            headers,
-            body: JSON.stringify(body)
-          });
+          for (let i = 0; i < targetIds.length; i++) {
+            const url = `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${targetIds[i]})`;
+            await this.context.spHttpClient.post(url, SPHttpClient.configurations.v1, {
+              headers,
+              body: JSON.stringify(body)
+            });
+          }
         }
       } catch (err) {
         console.warn('[ExpenseFinanceService] SharePoint settlement metadata update skipped:', err);

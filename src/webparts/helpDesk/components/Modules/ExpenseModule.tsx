@@ -4,6 +4,7 @@ import { IUserInfo } from '../../services/AuthService';
 import { UserRole } from '../../services/RoleHelper';
 import { EndUserExpenseModule } from './expense/endUser/EndUserExpenseModule';
 import { FinanceExpenseModule } from './expense/finance/FinanceExpenseModule';
+import { PurchaseAdminExpenseModule } from './expense/purchaseAdmin/PurchaseAdminExpenseModule';
 import { ReportingManagerExpenseModule } from './expense/reportingManager/ReportingManagerExpenseModule';
 import { TravelDeskExpenseModule } from './expense/travelDesk/TravelDeskExpenseModule';
 
@@ -28,10 +29,13 @@ export const ExpenseModule: React.FC<IExpenseModuleProps> = ({ user, context, on
     return <ReportingManagerExpenseModule user={user} context={context} />;
   }
 
+  if (user.role === UserRole.PurchaseAdmin) {
+    return <PurchaseAdminExpenseModule user={user} context={context} />;
+  }
+
   if (
     user.role === UserRole.PurchasePerson ||
-    user.role === UserRole.FinanceTeam ||
-    user.role === UserRole.PurchaseAdmin
+    user.role === UserRole.FinanceTeam
   ) {
     return <FinanceExpenseModule user={user} context={context} />;
   }

@@ -8,7 +8,8 @@ import { appendAuditEntry } from '../../../../services/AuditTrailHelper';
 import {
   ExpenseWorkflowStatus,
   isFinalApprovedExpenseStatus,
-  isPendingFinanceExpenseStatus
+  isPendingFinanceExpenseStatus,
+  isSettledExpenseStatus
 } from '../types/expenseTypes';
 
 export interface IFinanceExpenseDetailBundle {
@@ -549,11 +550,15 @@ export class ExpenseFinanceService {
 
   /**
    * BRD Finance Team Settlement Action (post-approval only):
-   * Keeps approval status as 'Approved' and records separate settlement status 'Settled'.
+   * Transitions status from 'Approved' -> 'Settled' and records settlement details.
    */
   public async recordSettlement(params: IFinanceSettlementParams): Promise<IExpensePayload> {
     const { claim, settlementReference, remarks, actorName, actorEmail } = params;
     const cleanRef = (settlementReference || '').trim();
+
+    if (isSettledExpenseStatus(claim.status) || claim.settlementStatus === 'Settled') {
+      throw new Error(`Claim '${claim.claimReference}' is already settled.`);
+    }
 
     if (!isFinalApprovedExpenseStatus(claim.status)) {
       throw new Error(
@@ -564,6 +569,12 @@ export class ExpenseFinanceService {
     if (!cleanRef) {
       throw new Error('Please enter a Settlement Reference / Transaction ID.');
     }
+
+    const spRes = await this.expenseSP.updateExpenseClaimStatus(
+      claim.id,
+      ExpenseWorkflowStatus.Settled,
+      claim.claimReference
+    );
 
     const settledAt = new Date().toISOString();
     const settlementDetailsObj = {
@@ -580,11 +591,16 @@ export class ExpenseFinanceService {
       actorRole: 'Finance Team',
       action: `Finance Team recorded settlement (Ref: ${cleanRef})`,
       fromStatus: claim.status,
-      toStatus: claim.status,
+      toStatus: spRes.appliedStatus,
       comment: remarks && remarks.trim() ? remarks.trim() : undefined
     });
 
     const targetIds: number[] = [];
+    if (Array.isArray(spRes.itemIds)) {
+      spRes.itemIds.forEach(id => {
+        if (id > 0 && targetIds.indexOf(id) === -1) targetIds.push(id);
+      });
+    }
     if (Array.isArray(claim.itemIds)) {
       claim.itemIds.forEach(id => {
         if (id > 0 && targetIds.indexOf(id) === -1) targetIds.push(id);
@@ -596,6 +612,9 @@ export class ExpenseFinanceService {
       spIds.forEach(id => {
         if (id > 0 && targetIds.indexOf(id) === -1) targetIds.push(id);
       });
+    }
+    if (spRes.itemId > 0 && targetIds.indexOf(spRes.itemId) === -1) {
+      targetIds.push(spRes.itemId);
     }
     if (fallbackNumericId > 0 && targetIds.indexOf(fallbackNumericId) === -1) {
       targetIds.push(fallbackNumericId);
@@ -639,6 +658,9 @@ export class ExpenseFinanceService {
 
     const updatedClaim: IExpensePayload = {
       ...claim,
+      id: spRes.itemId,
+      itemIds: spRes.itemIds || claim.itemIds,
+      status: spRes.appliedStatus,
       settlementStatus: 'Settled',
       settlementDetails: settlementDetailsObj,
       auditTrail: nextAudit

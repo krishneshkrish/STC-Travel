@@ -2545,6 +2545,7 @@ export class ExpenseSPService {
           'pending reporting manager': ['Pending Reporting Manager'],
           'pending purchase admin': ['Pending Purchase Admin'],
           'approved': ['Approved'],
+          'settled': ['Settled', 'Paid', 'Expense Claim Settled'],
           'rejected': ['Rejected'],
           'finance approved': ['Finance Approved', 'Approved by Finance', 'Settled', 'Paid', 'Completed'],
           'travel approved': ['Pending Finance Manager', 'Travel Approved', 'Approved by Travel Desk', 'Pending Finance Approval'],

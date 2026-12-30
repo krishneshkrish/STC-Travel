@@ -1,5 +1,5 @@
 import { WebPartContext } from '@microsoft/sp-webpart-base';
-import { SPHttpClient, ISPHttpClientOptions } from '@microsoft/sp-http';
+import { SPHttpClient } from '@microsoft/sp-http';
 import { Endpoints } from '../../../../constants/endpoints';
 import { ExpenseService, IExpensePayload } from '../../../../services/ExpenseService';
 import { ExpenseSPService } from '../../../../services/ExpenseSPService';
@@ -397,52 +397,6 @@ export class ExpenseFinanceService {
     return info;
   }
 
-  private async tryWriteAuditTrail(
-    itemIds: number | number[],
-    listTitle: string,
-    auditTrailJson: string,
-    rejectedByRole?: string
-  ): Promise<void> {
-    const opt = await this.detectOptionalColumns();
-    const targets = (Array.isArray(itemIds) ? itemIds : [itemIds]).filter(id => id > 0);
-    if ((!opt.auditTrailCol && !(opt.rejectedByRoleCol && rejectedByRole)) || targets.length === 0) return;
-
-    const siteUrl = Endpoints.SiteUrl.replace(/\/$/, '');
-    const escTitle = listTitle.replace(/'/g, "''");
-    const digest = await this.expenseSP.getRequestDigest(siteUrl);
-
-    const headers: { [key: string]: string } = {
-      'Accept': 'application/json;odata=nometadata',
-      'Content-Type': 'application/json;odata=nometadata',
-      'odata-version': '',
-      'IF-MATCH': '*',
-      'X-HTTP-Method': 'MERGE'
-    };
-    if (digest) headers['X-RequestDigest'] = digest;
-
-    const body: { [key: string]: string } = {};
-    if (opt.auditTrailCol) {
-      body[opt.auditTrailCol] = auditTrailJson;
-    }
-    if (opt.rejectedByRoleCol && rejectedByRole) {
-      body[opt.rejectedByRoleCol] = rejectedByRole;
-    }
-
-    const spOpts: ISPHttpClientOptions = {
-      headers,
-      body: JSON.stringify(body)
-    };
-
-    for (let i = 0; i < targets.length; i++) {
-      const url = `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${targets[i]})`;
-      try {
-        await this.context.spHttpClient.post(url, SPHttpClient.configurations.v1, spOpts);
-      } catch (err) {
-        console.warn(`[ExpenseFinanceService] Optional AuditTrail/RejectedByRole column update skipped for item #${targets[i]}:`, err);
-      }
-    }
-  }
-
   /**
    * BRD v1.1 Finance Team Action:
    * Verifies bills & net payable, then approves to 'Pending Reporting Manager'.
@@ -505,12 +459,7 @@ export class ExpenseFinanceService {
       );
     }
 
-    const spRes = await this.expenseSP.updateExpenseClaimStatus(
-      claim.id,
-      nextStatus,
-      claim.claimReference
-    );
-
+    const opt = await this.detectOptionalColumns();
     const existingAudit = (claim as any).auditTrail as string | undefined;
     const nextAudit = appendAuditEntry(existingAudit, {
       actorName,
@@ -518,11 +467,21 @@ export class ExpenseFinanceService {
       actorRole: actorRole || 'PurchasePerson',
       action: actionLabel,
       fromStatus: claim.status,
-      toStatus: spRes.appliedStatus,
+      toStatus: nextStatus,
       comment: remarks && remarks.trim() ? remarks.trim() : undefined
     });
 
-    await this.tryWriteAuditTrail(spRes.itemIds || [spRes.itemId], spRes.listTitle, nextAudit);
+    const extraFields: Record<string, any> = {};
+    if (opt.auditTrailCol) {
+      extraFields[opt.auditTrailCol] = nextAudit;
+    }
+
+    const spRes = await this.expenseSP.updateExpenseClaimStatus(
+      claim.id,
+      nextStatus,
+      claim.claimReference,
+      extraFields
+    );
 
     const updatedClaim: IExpensePayload & { auditTrail?: string } = {
       ...claim,
@@ -568,12 +527,7 @@ export class ExpenseFinanceService {
       );
     }
 
-    const spRes = await this.expenseSP.updateExpenseClaimStatus(
-      claim.id,
-      ExpenseWorkflowStatus.Rejected,
-      claim.claimReference
-    );
-
+    const opt = await this.detectOptionalColumns();
     const existingAudit = (claim as any).auditTrail as string | undefined;
     const nextAudit = appendAuditEntry(existingAudit, {
       actorName,
@@ -581,7 +535,7 @@ export class ExpenseFinanceService {
       actorRole: actorRole || 'PurchasePerson',
       action: `${actorRole || 'Finance Manager (PurchasePerson)'} rejected expense claim`,
       fromStatus: claim.status,
-      toStatus: spRes.appliedStatus,
+      toStatus: ExpenseWorkflowStatus.Rejected,
       comment: cleanReason
     });
 
@@ -591,11 +545,19 @@ export class ExpenseFinanceService {
         ? 'Admin Head'
         : 'Finance Manager');
 
-    await this.tryWriteAuditTrail(
-      spRes.itemIds || [spRes.itemId],
-      spRes.listTitle,
-      nextAudit,
-      rejectedByRole
+    const extraFields: Record<string, any> = {};
+    if (opt.auditTrailCol) {
+      extraFields[opt.auditTrailCol] = nextAudit;
+    }
+    if (opt.rejectedByRoleCol) {
+      extraFields[opt.rejectedByRoleCol] = rejectedByRole;
+    }
+
+    const spRes = await this.expenseSP.updateExpenseClaimStatus(
+      claim.id,
+      ExpenseWorkflowStatus.Rejected,
+      claim.claimReference,
+      extraFields
     );
 
     const updatedClaim: IExpensePayload & { auditTrail?: string } = {
@@ -638,12 +600,6 @@ export class ExpenseFinanceService {
       throw new Error('Please enter a Settlement Reference / Transaction ID.');
     }
 
-    const spRes = await this.expenseSP.updateExpenseClaimStatus(
-      claim.id,
-      ExpenseWorkflowStatus.Settled,
-      claim.claimReference
-    );
-
     const settledAt = new Date().toISOString();
     const settlementDetailsObj = {
       settledBy: actorName,
@@ -659,72 +615,24 @@ export class ExpenseFinanceService {
       actorRole: 'Finance Team',
       action: `Finance Team recorded settlement (Ref: ${cleanRef})`,
       fromStatus: claim.status,
-      toStatus: spRes.appliedStatus,
+      toStatus: ExpenseWorkflowStatus.Settled,
       comment: remarks && remarks.trim() ? remarks.trim() : undefined
     });
 
-    const targetIds: number[] = [];
-    if (Array.isArray(spRes.itemIds)) {
-      spRes.itemIds.forEach(id => {
-        if (id > 0 && targetIds.indexOf(id) === -1) targetIds.push(id);
-      });
-    }
-    if (Array.isArray(claim.itemIds)) {
-      claim.itemIds.forEach(id => {
-        if (id > 0 && targetIds.indexOf(id) === -1) targetIds.push(id);
-      });
-    }
-    const fallbackNumericId = claim.id !== undefined && !isNaN(Number(claim.id)) ? Number(claim.id) : 0;
-    if (claim.claimReference) {
-      const spIds = await this.expenseSP.getItemIdsByClaimReference(claim.claimReference);
-      spIds.forEach(id => {
-        if (id > 0 && targetIds.indexOf(id) === -1) targetIds.push(id);
-      });
-    }
-    if (spRes.itemId > 0 && targetIds.indexOf(spRes.itemId) === -1) {
-      targetIds.push(spRes.itemId);
-    }
-    if (fallbackNumericId > 0 && targetIds.indexOf(fallbackNumericId) === -1) {
-      targetIds.push(fallbackNumericId);
-    }
+    const opt = await this.detectOptionalColumns();
+    const extraFields: Record<string, any> = {};
+    if (opt.settlementStatusCol) extraFields[opt.settlementStatusCol] = 'Settled';
+    if (opt.settlementDetailsCol) extraFields[opt.settlementDetailsCol] = JSON.stringify(settlementDetailsObj);
+    if (opt.settlementReferenceCol) extraFields[opt.settlementReferenceCol] = cleanRef;
+    if (opt.settlementRemarksCol) extraFields[opt.settlementRemarksCol] = remarks && remarks.trim() ? remarks.trim() : '';
+    if (opt.auditTrailCol) extraFields[opt.auditTrailCol] = nextAudit;
 
-    if (targetIds.length > 0) {
-      try {
-        const schema = await this.expenseSP.getExpenseListSchema();
-        const opt = await this.detectOptionalColumns();
-        const siteUrl = Endpoints.SiteUrl.replace(/\/$/, '');
-        const escTitle = schema.listTitle.replace(/'/g, "''");
-        const digest = await this.expenseSP.getRequestDigest(siteUrl);
-
-        const body: { [key: string]: string } = {};
-        if (opt.settlementStatusCol) body[opt.settlementStatusCol] = 'Settled';
-        if (opt.settlementDetailsCol) body[opt.settlementDetailsCol] = JSON.stringify(settlementDetailsObj);
-        if (opt.settlementReferenceCol) body[opt.settlementReferenceCol] = cleanRef;
-        if (opt.settlementRemarksCol) body[opt.settlementRemarksCol] = remarks && remarks.trim() ? remarks.trim() : '';
-        if (opt.auditTrailCol) body[opt.auditTrailCol] = nextAudit;
-
-        if (Object.keys(body).length > 0) {
-          const headers: { [key: string]: string } = {
-            'Accept': 'application/json;odata=nometadata',
-            'Content-Type': 'application/json;odata=nometadata',
-            'odata-version': '',
-            'IF-MATCH': '*',
-            'X-HTTP-Method': 'MERGE'
-          };
-          if (digest) headers['X-RequestDigest'] = digest;
-
-          for (let i = 0; i < targetIds.length; i++) {
-            const url = `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${targetIds[i]})`;
-            await this.context.spHttpClient.post(url, SPHttpClient.configurations.v1, {
-              headers,
-              body: JSON.stringify(body)
-            });
-          }
-        }
-      } catch (err) {
-        console.warn('[ExpenseFinanceService] SharePoint settlement metadata update skipped:', err);
-      }
-    }
+    const spRes = await this.expenseSP.updateExpenseClaimStatus(
+      claim.id,
+      ExpenseWorkflowStatus.Settled,
+      claim.claimReference,
+      extraFields
+    );
 
     const updatedClaim: IExpensePayload = {
       ...claim,

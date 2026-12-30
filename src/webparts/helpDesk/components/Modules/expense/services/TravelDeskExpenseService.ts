@@ -834,15 +834,42 @@ export class TravelDeskExpenseService {
       );
     }
 
+    const notifyField = this.findField(schema.fields, ['IsNotifyRow', 'Is_x0020_Notify_x0020_Row']);
+    if (!notifyField) {
+      throw new Error(
+        `The SharePoint '${schema.listTitle}' list is missing the required 'IsNotifyRow' (Yes/No) column. Cannot approve claim safely without it.`
+      );
+    }
+
     const digest = await this.getRequestDigest();
     const timestamp = new Date().toISOString();
-    const updatedBackups: Array<{ itemId: number; prevStatus: string; prevAudit: string }> = [];
+    const notifyCol = notifyField.InternalName;
+    const rawNotifyById: Record<number, boolean> = {};
+    freshRows.forEach((fr: any) => {
+      const fid = Number(fr.Id || fr.ID || 0);
+      if (fid > 0) {
+        rawNotifyById[fid] = fr[notifyCol] === true || String(fr[notifyCol]).toLowerCase() === 'true';
+      }
+    });
+    const sortedRows = mappedFresh.slice().sort((a, b) => a.itemId - b.itemId);
+    const existingNotifyRows = sortedRows.filter(r => rawNotifyById[r.itemId]);
+    const notifyRowId =
+      existingNotifyRows.length > 0
+        ? existingNotifyRows[existingNotifyRows.length - 1].itemId
+        : sortedRows[sortedRows.length - 1].itemId;
+    const orderedRows = [
+      ...sortedRows.filter(r => r.itemId !== notifyRowId),
+      ...sortedRows.filter(r => r.itemId === notifyRowId)
+    ];
+
+    const updatedBackups: Array<{ itemId: number; prevStatus: string; prevAudit: string; prevNotify: boolean }> = [];
 
     try {
-      for (let i = 0; i < mappedFresh.length; i++) {
-        const row = mappedFresh[i];
+      for (let i = 0; i < orderedRows.length; i++) {
+        const row = orderedRows[i];
         const body: Record<string, any> = {
-          [statusField.InternalName]: targetStatus
+          [statusField.InternalName]: targetStatus,
+          [notifyCol]: row.itemId === notifyRowId
         };
 
         if (auditField) {
@@ -862,7 +889,8 @@ export class TravelDeskExpenseService {
         updatedBackups.push({
           itemId: row.itemId,
           prevStatus: row.claimStatus,
-          prevAudit: row.auditTrailJson
+          prevAudit: row.auditTrailJson,
+          prevNotify: Boolean(rawNotifyById[row.itemId])
         });
       }
     } catch (err: any) {
@@ -872,7 +900,8 @@ export class TravelDeskExpenseService {
         const b = updatedBackups[r];
         try {
           const revertBody: Record<string, any> = {
-            [statusField.InternalName]: b.prevStatus
+            [statusField.InternalName]: b.prevStatus,
+            [notifyCol]: b.prevNotify
           };
           if (auditField) revertBody[auditField.InternalName] = b.prevAudit;
           await this.mergeListItem(schema.listTitle, b.itemId, revertBody, digest);
@@ -949,15 +978,42 @@ export class TravelDeskExpenseService {
       );
     }
 
+    const notifyField = this.findField(schema.fields, ['IsNotifyRow', 'Is_x0020_Notify_x0020_Row']);
+    if (!notifyField) {
+      throw new Error(
+        `The SharePoint '${schema.listTitle}' list is missing the required 'IsNotifyRow' (Yes/No) column. Cannot reject claim safely without it.`
+      );
+    }
+
     const digest = await this.getRequestDigest();
     const timestamp = new Date().toISOString();
-    const updatedBackups: Array<{ itemId: number; prevStatus: string; prevAudit: string }> = [];
+    const notifyCol = notifyField.InternalName;
+    const rawNotifyById: Record<number, boolean> = {};
+    freshRows.forEach((fr: any) => {
+      const fid = Number(fr.Id || fr.ID || 0);
+      if (fid > 0) {
+        rawNotifyById[fid] = fr[notifyCol] === true || String(fr[notifyCol]).toLowerCase() === 'true';
+      }
+    });
+    const sortedRows = mappedFresh.slice().sort((a, b) => a.itemId - b.itemId);
+    const existingNotifyRows = sortedRows.filter(r => rawNotifyById[r.itemId]);
+    const notifyRowId =
+      existingNotifyRows.length > 0
+        ? existingNotifyRows[existingNotifyRows.length - 1].itemId
+        : sortedRows[sortedRows.length - 1].itemId;
+    const orderedRows = [
+      ...sortedRows.filter(r => r.itemId !== notifyRowId),
+      ...sortedRows.filter(r => r.itemId === notifyRowId)
+    ];
+
+    const updatedBackups: Array<{ itemId: number; prevStatus: string; prevAudit: string; prevNotify: boolean }> = [];
 
     try {
-      for (let i = 0; i < mappedFresh.length; i++) {
-        const row = mappedFresh[i];
+      for (let i = 0; i < orderedRows.length; i++) {
+        const row = orderedRows[i];
         const body: Record<string, any> = {
-          [statusField.InternalName]: targetStatus
+          [statusField.InternalName]: targetStatus,
+          [notifyCol]: row.itemId === notifyRowId
         };
 
         if (rejectedByRoleField) {
@@ -981,7 +1037,8 @@ export class TravelDeskExpenseService {
         updatedBackups.push({
           itemId: row.itemId,
           prevStatus: row.claimStatus,
-          prevAudit: row.auditTrailJson
+          prevAudit: row.auditTrailJson,
+          prevNotify: Boolean(rawNotifyById[row.itemId])
         });
       }
     } catch (err: any) {
@@ -990,7 +1047,8 @@ export class TravelDeskExpenseService {
         const b = updatedBackups[r];
         try {
           const revertBody: Record<string, any> = {
-            [statusField.InternalName]: b.prevStatus
+            [statusField.InternalName]: b.prevStatus,
+            [notifyCol]: b.prevNotify
           };
           if (auditField) revertBody[auditField.InternalName] = b.prevAudit;
           await this.mergeListItem(schema.listTitle, b.itemId, revertBody, digest);
@@ -1490,10 +1548,18 @@ export class TravelDeskExpenseService {
         }
       };
 
+      const notifyField = this.findField(schema.fields, ['IsNotifyRow', 'Is_x0020_Notify_x0020_Row']);
+      if (!notifyField) {
+        throw new Error(
+          `The SharePoint '${schema.listTitle}' list is missing the required 'IsNotifyRow' (Yes/No) column. Cannot create claim safely without it.`
+        );
+      }
+
       for (let i = 0; i < params.entries.length; i++) {
         const entry = params.entries[i];
         const body: Record<string, any> = {
-          Title: claimNumber
+          Title: claimNumber,
+          [notifyField.InternalName]: i === params.entries.length - 1
         };
 
         assignIfExists(body, ['ExpenseType'], entry.expenseType);

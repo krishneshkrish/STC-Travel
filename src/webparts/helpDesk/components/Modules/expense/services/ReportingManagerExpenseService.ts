@@ -914,19 +914,46 @@ export class ReportingManagerExpenseService implements IDocumentBlobFetcher {
       : undefined;
     await this.validateTargetChoice(statusField, targetStatus);
 
+    const notifyField = this.findField(schema.fields, ['IsNotifyRow', 'Is_x0020_Notify_x0020_Row']);
+    if (!notifyField) {
+      throw new Error(
+        `The SharePoint '${schema.listTitle}' list is missing the required 'IsNotifyRow' (Yes/No) column. Cannot update claim status safely without it.`
+      );
+    }
+    const notifyCol = notifyField.InternalName;
+
     // Re-read all rows and verify role, ownership, OnBehalf exclusion, and live status before writing
     const mappedFresh = await this.verifyOwnershipAndGetRows(user, claimNumber, schema);
+    const rawNotifyRows = await this.fetchRawRowsForClaim(claimNumber, schema);
+    const rawNotifyById: Record<number, boolean> = {};
+    rawNotifyRows.forEach((fr: any) => {
+      const fid = Number(fr.Id || fr.ID || 0);
+      if (fid > 0) {
+        rawNotifyById[fid] = fr[notifyCol] === true || String(fr[notifyCol]).toLowerCase() === 'true';
+      }
+    });
+    const sortedRows = mappedFresh.slice().sort((a, b) => a.itemId - b.itemId);
+    const existingNotifyRows = sortedRows.filter(r => rawNotifyById[r.itemId]);
+    const notifyRowId =
+      existingNotifyRows.length > 0
+        ? existingNotifyRows[existingNotifyRows.length - 1].itemId
+        : sortedRows[sortedRows.length - 1].itemId;
+    const orderedRows = [
+      ...sortedRows.filter(r => r.itemId !== notifyRowId),
+      ...sortedRows.filter(r => r.itemId === notifyRowId)
+    ];
 
     const digest = await this.getRequestDigest();
     const timestamp = new Date().toISOString();
-    const updatedBackups: Array<{ itemId: number; prevStatus: string; prevAudit: string }> = [];
+    const updatedBackups: Array<{ itemId: number; prevStatus: string; prevAudit: string; prevNotify: boolean }> = [];
     const failedItems: string[] = [];
 
     try {
-      for (let i = 0; i < mappedFresh.length; i++) {
-        const row = mappedFresh[i];
+      for (let i = 0; i < orderedRows.length; i++) {
+        const row = orderedRows[i];
         const body: Record<string, any> = {
-          [statusField.InternalName]: targetStatus
+          [statusField.InternalName]: targetStatus,
+          [notifyCol]: row.itemId === notifyRowId
         };
         if (rejectedByRoleField && rejectedByRole) {
           body[rejectedByRoleField.InternalName] = rejectedByRole;
@@ -949,7 +976,8 @@ export class ReportingManagerExpenseService implements IDocumentBlobFetcher {
           updatedBackups.push({
             itemId: row.itemId,
             prevStatus: row.claimStatus,
-            prevAudit: row.auditTrailJson
+            prevAudit: row.auditTrailJson,
+            prevNotify: Boolean(rawNotifyById[row.itemId])
           });
         } catch (itemErr: any) {
           failedItems.push(`item #${row.itemId}: ${itemErr?.message || itemErr}`);
@@ -962,7 +990,8 @@ export class ReportingManagerExpenseService implements IDocumentBlobFetcher {
         const b = updatedBackups[r];
         try {
           const revertBody: Record<string, any> = {
-            [statusField.InternalName]: b.prevStatus
+            [statusField.InternalName]: b.prevStatus,
+            [notifyCol]: b.prevNotify
           };
           if (auditField) revertBody[auditField.InternalName] = b.prevAudit;
           await this.mergeListItem(schema.listTitle, b.itemId, revertBody, digest);

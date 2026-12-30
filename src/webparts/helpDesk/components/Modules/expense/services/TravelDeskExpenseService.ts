@@ -905,6 +905,7 @@ export class TravelDeskExpenseService {
       throw new Error("The SharePoint 'Expense' list is missing the 'ClaimStatus' column.");
     }
     const auditField = this.findField(schema.fields, ['AuditTrail']);
+    const rejectedByRoleField = this.findField(schema.fields, ['RejectedByRole']);
 
     const targetStatus = EXPENSE_STATUS.REJECTED;
     if (
@@ -946,6 +947,10 @@ export class TravelDeskExpenseService {
         const body: Record<string, any> = {
           [statusField.InternalName]: targetStatus
         };
+
+        if (rejectedByRoleField) {
+          body[rejectedByRoleField.InternalName] = user.role || 'Travel Person';
+        }
 
         if (auditField) {
           body[auditField.InternalName] = appendAuditEntry(row.auditTrailJson, {

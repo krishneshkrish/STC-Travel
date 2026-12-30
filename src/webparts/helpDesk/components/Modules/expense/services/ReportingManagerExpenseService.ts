@@ -882,7 +882,8 @@ export class ReportingManagerExpenseService implements IDocumentBlobFetcher {
     claimNumber: string,
     targetStatus: string,
     actionLabel: string,
-    comment?: string
+    comment?: string,
+    rejectedByRole?: string
   ): Promise<IExpenseClaimGroup> {
     const schema = await this.getExpenseSchema();
     const statusField = this.findField(schema.fields, ['ClaimStatus', 'Status']);
@@ -890,6 +891,9 @@ export class ReportingManagerExpenseService implements IDocumentBlobFetcher {
       throw new Error("The SharePoint 'Expense' list is missing the 'ClaimStatus' column.");
     }
     const auditField = this.findField(schema.fields, ['AuditTrail']);
+    const rejectedByRoleField = rejectedByRole
+      ? this.findField(schema.fields, ['RejectedByRole'])
+      : undefined;
     await this.validateTargetChoice(statusField, targetStatus);
 
     // Re-read all rows and verify role, ownership, OnBehalf exclusion, and live status before writing
@@ -906,6 +910,9 @@ export class ReportingManagerExpenseService implements IDocumentBlobFetcher {
         const body: Record<string, any> = {
           [statusField.InternalName]: targetStatus
         };
+        if (rejectedByRoleField && rejectedByRole) {
+          body[rejectedByRoleField.InternalName] = rejectedByRole;
+        }
         if (auditField) {
           body[auditField.InternalName] = appendAuditEntry(row.auditTrailJson, {
             timestamp,
@@ -1007,7 +1014,8 @@ export class ReportingManagerExpenseService implements IDocumentBlobFetcher {
       claimNumber,
       EXPENSE_STATUS.REJECTED,
       'Reject',
-      trimmed
+      trimmed,
+      user.role || 'Reporting Manager'
     );
   }
 

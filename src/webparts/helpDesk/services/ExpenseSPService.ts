@@ -2096,10 +2096,11 @@ export class ExpenseSPService {
       }
     }
 
-    // 6. ClaimStatus = "Submitted"
+    // 6. ClaimStatus = "Pending Travel Desk"
     if (claimStatusField) {
-      assignTyped(claimStatusField, 'Submitted', {
-        'Submitted': ['Submitted', 'Pending Travel Approval', 'Pending']
+      const initialClaimStatus = String(claimPayload.status || 'Pending Travel Desk').trim() || 'Pending Travel Desk';
+      assignTyped(claimStatusField, initialClaimStatus, {
+        'Pending Travel Desk': ['Pending Travel Desk', 'Pending Travel Approval', 'Submitted', 'Pending']
       });
     }
 

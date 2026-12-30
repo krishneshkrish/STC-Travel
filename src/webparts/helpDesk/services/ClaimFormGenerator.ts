@@ -28,8 +28,39 @@ export class ClaimFormGenerator {
     return dStr || '-';
   }
 
+  private static cleanRealValue(val?: string | null): string {
+    const trimmed = String(val || '').trim();
+    if (!trimmed) return '';
+    const lower = trimmed.toLowerCase();
+    if (
+      lower === 'reporting manager' ||
+      lower === 'employee' ||
+      lower === 'current user' ||
+      lower === 'local end user' ||
+      lower === 'general' ||
+      lower === 'n/a' ||
+      lower === 'na' ||
+      lower === 'none' ||
+      lower === 'not available' ||
+      lower === 'unknown' ||
+      lower === '-' ||
+      lower === '\u2014'
+    ) {
+      return '';
+    }
+    return trimmed;
+  }
+
+  private static pickRealValue(...candidates: Array<string | undefined | null>): string {
+    for (let i = 0; i < candidates.length; i++) {
+      const cleaned = this.cleanRealValue(candidates[i]);
+      if (cleaned) return cleaned;
+    }
+    return '';
+  }
+
   /**
-   * Generates the official Helpdesk Expense Claim Form HTML using saved data only:
+   * Generates the official Helpdesk Expense Claim Form HTML using saved data + Keka/Travel Request Employee Details:
    * one line per entry with Expense Type, Merchant, Invoice Number, Date, Amount, and Bill File Name.
    */
   public static generateClaimFormHtml(
@@ -38,18 +69,26 @@ export class ClaimFormGenerator {
     kekaProfile?: IKekaEmployee | null
   ): string {
     const claimRef = claim.claimReference || 'CLM';
-    const claimantName = claim.claimant?.name || linkedTravel?.requestedBy || linkedTravel?.employeeName || 'Employee';
-    const claimantEmail = claim.claimant?.email || claim.requesterEmail || '-';
+    const claimantName =
+      this.pickRealValue(
+        kekaProfile?.displayName,
+        claim.claimant?.name,
+        claim.requestedBy,
+        linkedTravel?.requestedBy,
+        linkedTravel?.employeeName
+      ) || '-';
+    const claimantEmail = this.pickRealValue(kekaProfile?.email, claim.claimant?.email, claim.requesterEmail, linkedTravel?.authorEmail) || '-';
     const subDate = this.formatFormDate(claim.submissionDate);
     const currency = (claim.financials?.currency || claim.linkedTravel?.currency || 'INR').toUpperCase();
 
-    const employeeNumber = linkedTravel?.employeeId || kekaProfile?.employeeNumber || '-';
-    const department = claim.claimant?.department || linkedTravel?.department || kekaProfile?.department || '-';
-    const designation = linkedTravel?.designation || kekaProfile?.jobTitle || '-';
-    const reportingManager = linkedTravel?.reportingManager || kekaProfile?.reportingManager?.name || '-';
-    const businessUnit = linkedTravel?.businessUnit || linkedTravel?.du || kekaProfile?.businessUnit || '-';
+    const employeeNumber = this.pickRealValue(kekaProfile?.employeeNumber, linkedTravel?.employeeId, kekaProfile?.id) || '-';
+    const department = this.pickRealValue(kekaProfile?.department, linkedTravel?.department, claim.claimant?.department) || '-';
+    const designation = this.pickRealValue(kekaProfile?.jobTitle, linkedTravel?.designation) || '-';
+    const reportingManager = this.pickRealValue(kekaProfile?.reportingManager?.name, linkedTravel?.reportingManager) || '-';
+    const businessUnit = this.pickRealValue(kekaProfile?.businessUnit, linkedTravel?.businessUnit, linkedTravel?.du) || '-';
+    const location = this.pickRealValue(kekaProfile?.location, linkedTravel?.origin) || '-';
     const travelId = claim.linkedTravel?.travelReference || claim.travelNumber || linkedTravel?.travelNumber || '-';
-    const projectCode = linkedTravel?.projectCode || '-';
+    const projectCode = this.pickRealValue(linkedTravel?.projectCode) || '-';
     const status = claim.status || '-';
 
     const items: IExpenseItem[] = Array.isArray(claim.expenses) ? claim.expenses : [];
@@ -63,11 +102,15 @@ export class ClaimFormGenerator {
     const entryRowsHtml = items.length > 0
       ? items.map((item, idx) => {
           const meta = item.meta || {};
-          const merchant = meta.merchant || meta.hotel || '-';
+          const merchant = meta.merchant || meta.hotel || meta.restaurant || meta.location || '-';
           const invoice = meta.invoice || '-';
           const dateRaw = meta.checkIn || meta.startDate || meta.travelDate || meta.localDate || item.date || '';
           const dateStr = dateRaw ? this.formatFormDate(dateRaw) : '-';
-          const billName = meta.billFileName || '-';
+          const billName =
+            meta.billFileName ||
+            meta.billFile ||
+            (Array.isArray(meta.billFiles) && meta.billFiles.length > 0 ? meta.billFiles.join(', ') : '') ||
+            '-';
           const amt = Number(item.amount || 0).toFixed(2);
           return `<tr>
             <td style="border: 1px solid #000; padding: 6px 8px; text-align: center;">${idx + 1}</td>
@@ -191,8 +234,12 @@ export class ClaimFormGenerator {
         <tr>
           <td class="meta-label">Reporting Manager</td>
           <td class="meta-val">${escapeHtml(reportingManager)}</td>
+          <td class="meta-label">Location</td>
+          <td class="meta-val">${escapeHtml(location)}</td>
+        </tr>
+        <tr>
           <td class="meta-label">Project Code</td>
-          <td class="meta-val">${escapeHtml(projectCode)}</td>
+          <td class="meta-val" colspan="3">${escapeHtml(projectCode)}</td>
         </tr>
       </table>
 

@@ -43,6 +43,7 @@ export class KekaService {
       jobTitle: profile.designation,
       department: profile.department,
       businessUnit: profile.businessUnit,
+      location: profile.location,
       reportingManager: profile.reportingManager
         ? {
             id: profile.reportingManager.employeeId,

@@ -13,6 +13,7 @@ export interface IEmployeeProfile {
   department?: string;
   du?: string;
   businessUnit?: string;
+  location?: string;
   designation?: string;
   reportingManager?: IReportingManagerRef;
   source: DirectorySource;

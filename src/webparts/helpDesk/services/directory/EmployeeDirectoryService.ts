@@ -255,6 +255,7 @@ export class EmployeeDirectoryService {
       department: kekaProfile.department || graphProfile.department,
       du: kekaProfile.du,
       businessUnit: kekaProfile.businessUnit,
+      location: kekaProfile.location || graphProfile.location,
       designation: kekaProfile.designation || graphProfile.designation,
       reportingManager: mergedMgr
     };

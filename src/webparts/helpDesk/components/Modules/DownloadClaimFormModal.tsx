@@ -8,6 +8,7 @@ export interface IDownloadClaimFormModalProps {
   claim: IExpensePayload;
   linkedTravel?: ITravelRequest | null;
   kekaProfile?: IKekaEmployee | null;
+  isLoadingProfile?: boolean;
   onClose: () => void;
 }
 
@@ -15,6 +16,7 @@ export const DownloadClaimFormModal: React.FC<IDownloadClaimFormModalProps> = ({
   claim,
   linkedTravel,
   kekaProfile,
+  isLoadingProfile = false,
   onClose
 }) => {
   return (
@@ -108,6 +110,7 @@ export const DownloadClaimFormModal: React.FC<IDownloadClaimFormModalProps> = ({
             </div>
             <button
               type="button"
+              disabled={isLoadingProfile}
               onClick={() => {
                 ClaimFormGenerator.downloadClaimForm(claim, linkedTravel, kekaProfile);
                 onClose();
@@ -120,7 +123,8 @@ export const DownloadClaimFormModal: React.FC<IDownloadClaimFormModalProps> = ({
                 padding: '9px 16px',
                 fontSize: '12.5px',
                 fontWeight: 600,
-                cursor: 'pointer',
+                cursor: isLoadingProfile ? 'wait' : 'pointer',
+                opacity: isLoadingProfile ? 0.7 : 1,
                 whiteSpace: 'nowrap',
                 boxShadow: '0 2px 4px rgba(15,23,42,0.2)',
                 display: 'flex',
@@ -129,7 +133,7 @@ export const DownloadClaimFormModal: React.FC<IDownloadClaimFormModalProps> = ({
               }}
             >
               <span>📥</span>
-              <span>Download Form</span>
+              <span>{isLoadingProfile ? 'Loading Employee Details...' : 'Download Form'}</span>
             </button>
           </div>
         </div>

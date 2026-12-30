@@ -43,6 +43,7 @@ export function mapKekaEmployeeToProfile(raw: IKekaRawEmployee): IEmployeeProfil
   const department = extractText(raw.department) || undefined;
   const du = extractText(raw.du || raw.deliveryUnit) || undefined;
   const businessUnit = extractText(raw.businessUnit) || undefined;
+  const location = extractText(raw.location) || undefined;
   const designation = extractText(raw.jobTitle) || undefined;
 
   const rawMgr = raw.reportingManager || raw.reportsTo || raw.manager;
@@ -71,6 +72,7 @@ export function mapKekaEmployeeToProfile(raw: IKekaRawEmployee): IEmployeeProfil
     department,
     du,
     businessUnit,
+    location,
     designation,
     reportingManager
   };

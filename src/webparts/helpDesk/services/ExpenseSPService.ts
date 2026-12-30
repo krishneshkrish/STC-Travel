@@ -2268,9 +2268,22 @@ export class ExpenseSPService {
       return entryBody;
     };
 
+    const formatNotifyVal = (flag: boolean): boolean | string => {
+      const t = String(isNotifyRowField.TypeAsString || '').toLowerCase();
+      if (t === 'boolean') return flag;
+      if (t === 'choice' && Array.isArray(isNotifyRowField.Choices) && isNotifyRowField.Choices.length > 0) {
+        const hit = isNotifyRowField.Choices.find((c: string) => {
+          const l = String(c).trim().toLowerCase();
+          return flag ? (l === 'yes' || l === 'true' || l === '1') : (l === 'no' || l === 'false' || l === '0');
+        });
+        if (hit) return hit;
+      }
+      return flag ? 'Yes' : 'No';
+    };
+
     const firstRowBody = rowsToCreate.length > 0 ? buildEntryBody(rowsToCreate[0], false) : body;
     // Set IsNotifyRow = true ONLY on the last row, false on all earlier rows
-    firstRowBody[isNotifyRowField.InternalName] = rowsToCreate.length <= 1;
+    firstRowBody[isNotifyRowField.InternalName] = formatNotifyVal(rowsToCreate.length <= 1);
 
     // Step 2: Field-by-field comparison against live SharePoint schema before sending POST
     this.auditPayloadAgainstSchema(listTitle, fields, firstRowBody, existingItems);
@@ -2342,7 +2355,7 @@ export class ExpenseSPService {
         const entry = rowsToCreate[r];
         const entryBody = buildEntryBody(entry, false);
         const isLastRow = r === rowsToCreate.length - 1;
-        entryBody[isNotifyRowField.InternalName] = isLastRow;
+        entryBody[isNotifyRowField.InternalName] = formatNotifyVal(isLastRow);
 
         const extraResp = await this.context.spHttpClient.post(postUrl, SPHttpClient.configurations.v1, {
           body: JSON.stringify(entryBody),
@@ -2821,6 +2834,23 @@ export class ExpenseSPService {
       );
     }
     const notifyCol = isNotifyRowField.InternalName;
+    const formatNotifyVal = (flag: boolean): boolean | string => {
+      const t = String(isNotifyRowField.TypeAsString || '').toLowerCase();
+      if (t === 'boolean') return flag;
+      if (t === 'choice' && Array.isArray(isNotifyRowField.Choices) && isNotifyRowField.Choices.length > 0) {
+        const hit = isNotifyRowField.Choices.find((c: string) => {
+          const l = String(c).trim().toLowerCase();
+          return flag ? (l === 'yes' || l === 'true' || l === '1') : (l === 'no' || l === 'false' || l === '0');
+        });
+        if (hit) return hit;
+      }
+      return flag ? 'Yes' : 'No';
+    };
+    const isTruthyNotify = (val: any): boolean => {
+      if (val === true) return true;
+      const l = String(val || '').trim().toLowerCase();
+      return l === 'true' || l === 'yes' || l === '1';
+    };
 
     const statusField = this.findMatchingField(
       schema.fields,
@@ -2852,7 +2882,7 @@ export class ExpenseSPService {
           .map(r => ({
             id: Number(r?.Id),
             prevStatus: r?.[colName],
-            prevNotify: r?.[notifyCol] === true || String(r?.[notifyCol]).toLowerCase() === 'true'
+            prevNotify: isTruthyNotify(r?.[notifyCol])
           }))
           .filter(r => !isNaN(r.id) && r.id > 0);
       }
@@ -2870,7 +2900,7 @@ export class ExpenseSPService {
           fetchedRows.push({
             id: rid,
             prevStatus: r?.[colName],
-            prevNotify: r?.[notifyCol] === true || String(r?.[notifyCol]).toLowerCase() === 'true'
+            prevNotify: isTruthyNotify(r?.[notifyCol])
           });
         }
       }
@@ -2947,7 +2977,8 @@ export class ExpenseSPService {
     if (extraFields) {
       Object.keys(extraFields).forEach(k => {
         if (k.toLowerCase() !== 'lastnotifiedstatus') {
-          basePayload[k] = extraFields[k];
+          const val = extraFields[k];
+          basePayload[k] = typeof val === 'boolean' || typeof val === 'number' ? String(val) : val;
         }
       });
     }
@@ -2972,7 +3003,7 @@ export class ExpenseSPService {
         const isNotifyRow = row.id === notifyRowId;
         const rowPayload: any = {
           ...basePayload,
-          [notifyCol]: isNotifyRow
+          [notifyCol]: formatNotifyVal(isNotifyRow)
         };
 
         const url = `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${row.id})`;
@@ -2997,7 +3028,7 @@ export class ExpenseSPService {
         try {
           const revertBody: any = {
             [colName]: b.prevStatus,
-            [notifyCol]: b.prevNotify
+            [notifyCol]: formatNotifyVal(b.prevNotify)
           };
           const rbResp = await this.context.spHttpClient.post(
             `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${b.id})`,

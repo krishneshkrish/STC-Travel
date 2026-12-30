@@ -75,6 +75,37 @@ export class ClaimFormGenerator {
     return { hotel, invoice };
   }
 
+  private static cleanRealValue(val?: string | null): string {
+    const trimmed = String(val || '').trim();
+    if (!trimmed) return '';
+    const lower = trimmed.toLowerCase();
+    if (
+      lower === 'reporting manager' ||
+      lower === 'employee' ||
+      lower === 'current user' ||
+      lower === 'local end user' ||
+      lower === 'general' ||
+      lower === 'n/a' ||
+      lower === 'na' ||
+      lower === 'none' ||
+      lower === 'not available' ||
+      lower === 'unknown' ||
+      lower === '-' ||
+      lower === '\u2014'
+    ) {
+      return '';
+    }
+    return trimmed;
+  }
+
+  private static pickRealValue(...candidates: Array<string | undefined | null>): string {
+    for (let i = 0; i < candidates.length; i++) {
+      const cleaned = this.cleanRealValue(candidates[i]);
+      if (cleaned) return cleaned;
+    }
+    return '';
+  }
+
   /**
    * Generate official Claim Expense Form HTML matching Claim_Forms_Draft_1_1.docx exactly
    */
@@ -84,23 +115,29 @@ export class ClaimFormGenerator {
     kekaProfile?: IKekaEmployee | null
   ): string {
     const claimRef = claim.claimReference || 'CLM-Draft';
-    const claimantName = claim.claimant?.name || linkedTravel?.requestedBy || linkedTravel?.employeeName || 'Employee';
     const subDate = this.formatFormDate(claim.submissionDate) || this.formatFormDate(new Date().toISOString());
 
-    // Employee Details mapping
-    const employeeNumber = linkedTravel?.employeeId || kekaProfile?.employeeNumber || '-';
-    const department = claim.claimant?.department || linkedTravel?.department || kekaProfile?.department || 'STC';
-    const employeeName = claimantName;
-    const location = kekaProfile?.location || (linkedTravel?.origin ? `NeST Digital STC - ${linkedTravel.origin}` : 'NeST Digital STC');
-    const designation = linkedTravel?.designation || kekaProfile?.jobTitle || '-';
-    const reportingManager = linkedTravel?.reportingManager || kekaProfile?.reportingManager?.name || '-';
-    const businessUnit = linkedTravel?.businessUnit || linkedTravel?.du || kekaProfile?.businessUnit || 'NeST Digital STC';
+    // Employee Details mapping (Keka profile + linked travel request; no placeholders)
+    const employeeNumber = this.pickRealValue(kekaProfile?.employeeNumber, linkedTravel?.employeeId, kekaProfile?.id) || '-';
+    const department = this.pickRealValue(kekaProfile?.department, linkedTravel?.department, claim.claimant?.department) || '-';
+    const employeeName =
+      this.pickRealValue(
+        kekaProfile?.displayName,
+        claim.claimant?.name,
+        claim.requestedBy,
+        linkedTravel?.requestedBy,
+        linkedTravel?.employeeName
+      ) || '-';
+    const location = this.pickRealValue(kekaProfile?.location, linkedTravel?.origin) || '-';
+    const designation = this.pickRealValue(kekaProfile?.jobTitle, linkedTravel?.designation) || '-';
+    const reportingManager = this.pickRealValue(kekaProfile?.reportingManager?.name, linkedTravel?.reportingManager) || '-';
+    const businessUnit = this.pickRealValue(kekaProfile?.businessUnit, linkedTravel?.businessUnit, linkedTravel?.du) || '-';
 
     // Claim Details mapping
     const travelId = claim.linkedTravel?.travelReference || linkedTravel?.travelNumber || (claim.linkedTravel?.travelId ? `TR-${claim.linkedTravel.travelId}` : '-');
     const status = claim.status || 'Finance Approved';
     const projectCode = linkedTravel?.projectCode || '-';
-    const submittedBy = claimantName;
+    const submittedBy = employeeName;
     const submittedOn = subDate;
 
     // Filter items by category

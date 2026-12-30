@@ -2109,10 +2109,11 @@ export class ExpenseSPService {
       }
     }
 
-    // 6. ClaimStatus = "Submitted"
+    // 6. ClaimStatus = "Pending Travel Desk"
     if (claimStatusField) {
-      assignTyped(claimStatusField, 'Submitted', {
-        'Submitted': ['Submitted', 'Pending Travel Approval', 'Pending']
+      const initialClaimStatus = String(claimPayload.status || 'Pending Travel Desk').trim() || 'Pending Travel Desk';
+      assignTyped(claimStatusField, initialClaimStatus, {
+        'Pending Travel Desk': ['Pending Travel Desk', 'Pending Travel Approval', 'Submitted', 'Pending']
       });
     }
 
@@ -2323,7 +2324,7 @@ export class ExpenseSPService {
 
             let status = String(item.ClaimStatus || item.Status || item.ApprovalStatus || '').trim();
             if (!status || status.toLowerCase() === 'pending' || status.toLowerCase() === 'request submitted') {
-              status = 'Submitted';
+              status = 'Pending Travel Desk';
             }
 
             let rawAttachmentFiles: any[] = Array.isArray(item.AttachmentFiles)

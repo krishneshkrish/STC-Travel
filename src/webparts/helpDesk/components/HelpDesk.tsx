@@ -19,7 +19,7 @@ import { FAQsModule } from './Modules/FAQsModule';
 import { UploadQuoteModule } from './Modules/UploadQuoteModule';
 import { ClosePurchaseModule } from './Modules/ClosePurchaseModule';
 import { TravelModule, EndUserTravelModule } from './Modules/TravelModule';
-import { ExpenseModule } from './Modules/ExpenseModule';
+import { ExpenseModule } from './Modules/expense/endUser/EndUserExpenseModule';
 
 const resolveInitialTabFromUrl = (): string => {
   try {

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as ReactDom from 'react-dom';
 
 export interface ILocationAutocompleteProps {
   value: string;
@@ -37,20 +38,58 @@ export const LocationAutocomplete: React.FC<ILocationAutocompleteProps> = ({
   const [suggestions, setSuggestions] = React.useState<string[]>([]);
   const [isOpen, setIsOpen] = React.useState<boolean>(false);
   const [highlightedIndex, setHighlightedIndex] = React.useState<number>(-1);
+  const [dropdownPos, setDropdownPos] = React.useState<{
+    top: number;
+    left: number;
+    width: number;
+    openAbove: boolean;
+  } | null>(null);
 
   const wrapperRef = React.useRef<HTMLDivElement>(null);
+  const dropdownRef = React.useRef<HTMLDivElement>(null);
   const abortControllerRef = React.useRef<AbortController | null>(null);
   const skipNextSearchRef = React.useRef<boolean>(false);
+
+  const updateDropdownPosition = React.useCallback((): void => {
+    if (!wrapperRef.current || typeof window === 'undefined') return;
+    const rect = wrapperRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openAbove = spaceBelow < 230 && rect.top > spaceBelow;
+    const minW = Math.max(rect.width, 260);
+    const maxAllowedLeft = Math.max(8, window.innerWidth - minW - 8);
+    const left = Math.max(8, Math.min(rect.left, maxAllowedLeft));
+    setDropdownPos({
+      top: openAbove ? rect.top - 4 : rect.bottom + 4,
+      left,
+      width: rect.width,
+      openAbove
+    });
+  }, []);
 
   // Sync internal query if external value changes (e.g. form reset or prefill)
   React.useEffect(() => {
     setQuery(value || '');
   }, [value]);
 
+  // Keep portaled suggestion list aligned on scroll / resize
+  React.useEffect(() => {
+    if (!isOpen || suggestions.length === 0) return;
+    updateDropdownPosition();
+    window.addEventListener('scroll', updateDropdownPosition, true);
+    window.addEventListener('resize', updateDropdownPosition);
+    return () => {
+      window.removeEventListener('scroll', updateDropdownPosition, true);
+      window.removeEventListener('resize', updateDropdownPosition);
+    };
+  }, [isOpen, suggestions.length, updateDropdownPosition]);
+
   // Click outside listener to dismiss suggestions
   React.useEffect(() => {
     const handleClickOutside = (event: MouseEvent): void => {
-      if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      const inWrapper = wrapperRef.current && wrapperRef.current.contains(target);
+      const inDropdown = dropdownRef.current && dropdownRef.current.contains(target);
+      if (!inWrapper && !inDropdown) {
         setIsOpen(false);
         setHighlightedIndex(-1);
       }
@@ -307,55 +346,66 @@ export const LocationAutocomplete: React.FC<ILocationAutocompleteProps> = ({
         autoComplete="off"
       />
 
-      {isOpen && suggestions.length > 0 && (
-        <div
-          style={{
-            position: 'absolute',
-            top: 'calc(100% + 4px)',
-            left: 0,
-            right: 0,
-            zIndex: 1050,
-            backgroundColor: '#ffffff',
-            borderRadius: '6px',
-            border: '1px solid #cbd5e1',
-            boxShadow: '0 8px 16px -2px rgba(15, 23, 42, 0.12), 0 2px 4px -1px rgba(15, 23, 42, 0.06)',
-            maxHeight: '220px',
-            overflowY: 'auto',
-            padding: '4px 0'
-          }}
-        >
-          {suggestions.map((item, index) => {
-            const isHighlighted = index === highlightedIndex;
-            return (
-              <div
-                key={`${item}-${index}`}
-                onMouseDown={e => {
-                  e.preventDefault();
-                  handleSelect(item);
-                }}
-                onMouseEnter={() => setHighlightedIndex(index)}
-                style={{
-                  padding: '8px 14px',
-                  fontSize: '12.5px',
-                  cursor: 'pointer',
-                  backgroundColor: isHighlighted ? '#f1f5f9' : '#ffffff',
-                  color: isHighlighted ? '#0284c7' : '#1e293b',
-                  fontWeight: isHighlighted ? 600 : 400,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  transition: 'background-color 0.1s ease'
-                }}
-              >
-                <span style={{ fontSize: '13px', opacity: 0.65 }}>📍</span>
-                <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {item}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {isOpen && suggestions.length > 0 && (() => {
+        const dropdownEl = (
+          <div
+            ref={dropdownRef}
+            style={{
+              position: dropdownPos ? 'fixed' : 'absolute',
+              top: dropdownPos ? `${dropdownPos.top}px` : 'calc(100% + 4px)',
+              left: dropdownPos ? `${dropdownPos.left}px` : 0,
+              transform: dropdownPos && dropdownPos.openAbove ? 'translateY(-100%)' : undefined,
+              minWidth: dropdownPos ? `${dropdownPos.width}px` : '100%',
+              width: 'max-content',
+              maxWidth: 'min(380px, calc(100vw - 16px))',
+              zIndex: 10050,
+              backgroundColor: '#ffffff',
+              borderRadius: '6px',
+              border: '1px solid #cbd5e1',
+              boxShadow: '0 8px 16px -2px rgba(15, 23, 42, 0.14), 0 2px 4px -1px rgba(15, 23, 42, 0.08)',
+              maxHeight: '220px',
+              overflowY: 'auto',
+              padding: '4px 0'
+            }}
+          >
+            {suggestions.map((item, index) => {
+              const isHighlighted = index === highlightedIndex;
+              return (
+                <div
+                  key={`${item}-${index}`}
+                  onMouseDown={e => {
+                    e.preventDefault();
+                    handleSelect(item);
+                  }}
+                  onMouseEnter={() => setHighlightedIndex(index)}
+                  style={{
+                    padding: '8px 14px',
+                    fontSize: '12.5px',
+                    cursor: 'pointer',
+                    backgroundColor: isHighlighted ? '#f1f5f9' : '#ffffff',
+                    color: isHighlighted ? '#0284c7' : '#1e293b',
+                    fontWeight: isHighlighted ? 600 : 400,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    transition: 'background-color 0.1s ease'
+                  }}
+                >
+                  <span style={{ fontSize: '13px', opacity: 0.65 }}>📍</span>
+                  <span style={{ flex: 1, whiteSpace: 'normal', wordBreak: 'break-word' }}>
+                    {item}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        );
+
+        if (typeof document !== 'undefined' && document.body && dropdownPos) {
+          return ReactDom.createPortal(dropdownEl, document.body);
+        }
+        return dropdownEl;
+      })()}
     </div>
   );
 };

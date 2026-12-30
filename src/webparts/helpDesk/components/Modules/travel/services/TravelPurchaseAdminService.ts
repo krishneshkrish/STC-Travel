@@ -39,6 +39,7 @@ export interface IStaleStatusError extends Error {
 
 interface IOptionalColumnInfo {
   auditTrailCol?: string;
+  rejectedByRoleCol?: string;
 }
 
 interface IFullAuditEntry {
@@ -131,11 +132,14 @@ export class TravelPurchaseAdminService {
           const field = fields[i];
           if (!field || field.ReadOnlyField || field.Hidden) continue;
 
-          const internalName = String(field.InternalName || '').toLowerCase();
-          const title = String(field.Title || '').toLowerCase();
+          const internalName = String(field.InternalName || '').toLowerCase().replace(/_x0020_/gi, '').replace(/[\s_]/g, '');
+          const title = String(field.Title || '').toLowerCase().replace(/_x0020_/gi, '').replace(/[\s_]/g, '');
 
           if (internalName === 'audittrail' || title === 'audittrail') {
             info.auditTrailCol = field.InternalName;
+          }
+          if (internalName === 'rejectedbyrole' || title === 'rejectedbyrole') {
+            info.rejectedByRoleCol = field.InternalName;
           }
         }
       }
@@ -369,6 +373,9 @@ export class TravelPurchaseAdminService {
 
     if (optCols.auditTrailCol) {
       payload[optCols.auditTrailCol] = JSON.stringify(updatedAudit);
+    }
+    if (optCols.rejectedByRoleCol) {
+      payload[optCols.rejectedByRoleCol] = 'Admin Head';
     }
 
     await this.mergeTravelRequestItem(itemId, payload);

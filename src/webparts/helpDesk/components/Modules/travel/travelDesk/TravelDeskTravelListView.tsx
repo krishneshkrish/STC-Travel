@@ -50,6 +50,7 @@ export interface ITravelDeskTravelListViewProps {
       du: string;
       businessUnit: string;
       reportingManager: string;
+      reportingManagerEmail?: string;
       projectName: string;
       projectCode: string;
       subproject: string;
@@ -185,6 +186,7 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
   const [du, setDu] = React.useState<string>('');
   const [businessUnit, setBusinessUnit] = React.useState<string>('');
   const [reportingManager, setReportingManager] = React.useState<string>('');
+  const [reportingManagerEmail, setReportingManagerEmail] = React.useState<string>('');
 
   const [tripType, setTripType] = React.useState<TripType>('Domestic');
   const [travelType, setTravelType] = React.useState<string>('Business');
@@ -323,6 +325,7 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
       setReportingManager(
         mgrName && mgrName.toLowerCase() !== 'reporting manager' ? mgrName : ''
       );
+      setReportingManagerEmail(cleanProfileText(profile.reportingManager?.email));
       const fetchedDu = cleanProfileText(profile.du);
       if (fetchedDu) {
         setDu(fetchedDu);
@@ -339,6 +342,7 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
       setDepartment(fallbackDept || '');
       setBusinessUnit('');
       setReportingManager('');
+      setReportingManagerEmail('');
       setDu('');
       setIsDuFromProfile(false);
     }
@@ -549,6 +553,7 @@ export const TravelDeskTravelListView: React.FC<ITravelDeskTravelListViewProps> 
           du: du.trim(),
           businessUnit: businessUnit.trim(),
           reportingManager: reportingManager.trim(),
+          reportingManagerEmail: reportingManagerEmail.trim(),
           projectName: projectName.trim(),
           projectCode: projectCode.trim(),
           subproject: subproject.trim(),

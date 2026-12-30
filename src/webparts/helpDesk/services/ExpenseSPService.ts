@@ -490,16 +490,16 @@ export class ExpenseSPService {
     const extractDocMeta = (rowOrFields: any): { claimReference?: string; expenseItemId?: string | number } => {
       const lookupId =
         rowOrFields.ExpenseIDId !== undefined && rowOrFields.ExpenseIDId !== null ? rowOrFields.ExpenseIDId :
-        rowOrFields.ExpenseIdId !== undefined && rowOrFields.ExpenseIdId !== null ? rowOrFields.ExpenseIdId :
-        rowOrFields.Expense_x0020_IDId !== undefined && rowOrFields.Expense_x0020_IDId !== null ? rowOrFields.Expense_x0020_IDId :
-        rowOrFields.Expense_x0020_IdId !== undefined && rowOrFields.Expense_x0020_IdId !== null ? rowOrFields.Expense_x0020_IdId :
-        undefined;
+          rowOrFields.ExpenseIdId !== undefined && rowOrFields.ExpenseIdId !== null ? rowOrFields.ExpenseIdId :
+            rowOrFields.Expense_x0020_IDId !== undefined && rowOrFields.Expense_x0020_IDId !== null ? rowOrFields.Expense_x0020_IDId :
+              rowOrFields.Expense_x0020_IdId !== undefined && rowOrFields.Expense_x0020_IdId !== null ? rowOrFields.Expense_x0020_IdId :
+                undefined;
 
       const rawExpenseCol =
         rowOrFields.ExpenseID !== undefined && rowOrFields.ExpenseID !== null ? rowOrFields.ExpenseID :
-        rowOrFields.ExpenseId !== undefined && rowOrFields.ExpenseId !== null ? rowOrFields.ExpenseId :
-        rowOrFields.Expense_x0020_ID !== undefined && rowOrFields.Expense_x0020_ID !== null ? rowOrFields.Expense_x0020_ID :
-        rowOrFields.ClaimReference || rowOrFields.Claim_x0020_Reference || rowOrFields.Title || undefined;
+          rowOrFields.ExpenseId !== undefined && rowOrFields.ExpenseId !== null ? rowOrFields.ExpenseId :
+            rowOrFields.Expense_x0020_ID !== undefined && rowOrFields.Expense_x0020_ID !== null ? rowOrFields.Expense_x0020_ID :
+              rowOrFields.ClaimReference || rowOrFields.Claim_x0020_Reference || rowOrFields.Title || undefined;
 
       let claimReference: string | undefined = undefined;
       let expenseItemId: string | number | undefined = lookupId;
@@ -579,10 +579,10 @@ export class ExpenseSPService {
             const mime = lowerName.endsWith('.pdf')
               ? 'application/pdf'
               : lowerName.endsWith('.png')
-              ? 'image/png'
-              : (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg'))
-              ? 'image/jpeg'
-              : 'application/octet-stream';
+                ? 'image/png'
+                : (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg'))
+                  ? 'image/jpeg'
+                  : 'application/octet-stream';
 
             const docMeta = extractDocMeta(row);
             results.push({
@@ -596,19 +596,6 @@ export class ExpenseSPService {
               expenseItemId: docMeta.expenseItemId
             });
           });
-
-          // Auto-backfill check for existing files missing ExpenseID
-          const targetNames = ['Chennia Station to customer office (1).pdf', 'PHOTO-2022-12-11-21-01-59 (1) (1).pdf'];
-          const needsBackfill = results.some(
-            r => targetNames.some(t => t.toLowerCase() === r.name.toLowerCase()) && !r.claimReference
-          );
-          if (needsBackfill) {
-            this.backfillExpenseDocs().catch(bErr => console.warn('[SPService] Auto-backfill warning:', bErr));
-          }
-
-          if (typeof window !== 'undefined') {
-            (window as any).backfillExpenseDocs = () => this.backfillExpenseDocs();
-          }
 
           results.httpStatus = 200;
           return results;
@@ -891,10 +878,10 @@ export class ExpenseSPService {
             const mime = lowerName.endsWith('.pdf')
               ? 'application/pdf'
               : lowerName.endsWith('.png')
-              ? 'image/png'
-              : (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg'))
-              ? 'image/jpeg'
-              : 'application/octet-stream';
+                ? 'image/png'
+                : (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg'))
+                  ? 'image/jpeg'
+                  : 'application/octet-stream';
             pushUnique({
               name: String(fileName),
               size: Number(fileObj.Length || row.File_x0020_Size || 102400),
@@ -2101,8 +2088,8 @@ export class ExpenseSPService {
     if (notesField) {
       const notesSummary = expensesList.length > 0
         ? expensesList
-            .map((e: any) => `${e.category}: ${e.details} (${claimPayload.financials?.currency || 'INR'} ${Number(e.amount || 0).toFixed(2)})`)
-            .join(' | ')
+          .map((e: any) => `${e.category}: ${e.details} (${claimPayload.financials?.currency || 'INR'} ${Number(e.amount || 0).toFixed(2)})`)
+          .join(' | ')
         : '';
       if (notesSummary) {
         assignTyped(notesField, notesSummary);
@@ -2323,9 +2310,16 @@ export class ExpenseSPService {
               'TR-Linked';
 
             let status = String(item.ClaimStatus || item.Status || item.ApprovalStatus || '').trim();
-            if (!status || status.toLowerCase() === 'pending' || status.toLowerCase() === 'request submitted') {
+            if (!status || status.toLowerCase() === 'pending' || status.toLowerCase() === 'request submitted' || status.toLowerCase() === 'submitted') {
               status = 'Pending Travel Desk';
             }
+
+            const mappedBillFile = String(
+              item.MappedBillFileName ||
+              item.Mapped_x0020_Bill_x0020_File_x0020_Name ||
+              item.BillFileName ||
+              ''
+            ).trim();
 
             let rawAttachmentFiles: any[] = Array.isArray(item.AttachmentFiles)
               ? item.AttachmentFiles
@@ -2421,6 +2415,11 @@ export class ExpenseSPService {
               modeOfTransport: mode,
               checkInDate: checkIn,
               checkOutDate: checkOut,
+              raisedMode: item.RaisedMode || item.Raised_x0020_Mode || undefined,
+              onBehalfEmployee: item.OnBehalfEmployee || item.On_x0020_Behalf_x0020_Employee || undefined,
+              groupEmployees: item.GroupEmployees || item.Group_x0020_Employees || undefined,
+              auditTrail: item.AuditTrail || item.Audit_x0020_Trail || undefined,
+              settlementStatus: item.SettlementStatus || item.Settlement_x0020_Status || undefined,
               expenses: [
                 {
                   id: `exp-${item.Id}`,
@@ -2428,7 +2427,8 @@ export class ExpenseSPService {
                   categoryKey: 'other',
                   details: item.ExpenseNotes || item.Details || item.Description || `${expenseType}${fromLoc && toLoc ? ` (${fromLoc} to ${toLoc})` : ''}${checkIn ? ` [${checkIn} to ${checkOut}]` : ''}`,
                   amount: amount,
-                  date: expDate
+                  date: expDate,
+                  mappedBillFileName: mappedBillFile || undefined
                 }
               ],
               financials: {
@@ -2450,40 +2450,70 @@ export class ExpenseSPService {
   }
 
   /**
+   * Retrieves all SharePoint item IDs belonging to a Claim Reference (Title).
+   */
+  public async getItemIdsByClaimReference(
+    claimReference: string,
+    knownListTitle?: string
+  ): Promise<number[]> {
+    if (!claimReference || !claimReference.trim()) return [];
+    const siteUrl = Endpoints.SiteUrl.replace(/\/$/, '');
+    const listTitle = knownListTitle || (await this.getExpenseListSchema()).listTitle;
+    const escTitle = listTitle.replace(/'/g, "''");
+    const escRef = claimReference.trim().replace(/'/g, "''");
+
+    try {
+      const resp = await this.context.spHttpClient.get(
+        `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items?$select=Id,Title&$filter=Title eq '${escRef}'&$top=200`,
+        SPHttpClient.configurations.v1
+      );
+      if (!resp.ok) return [];
+      const json = await resp.json();
+      const rows = json.value || (json.d && json.d.results) || [];
+      const ids: number[] = [];
+      rows.forEach((r: any) => {
+        const idNum = Number(r?.Id);
+        if (!isNaN(idNum) && idNum > 0 && ids.indexOf(idNum) === -1) {
+          ids.push(idNum);
+        }
+      });
+      return ids;
+    } catch {
+      return [];
+    }
+  }
+
+  /**
    * Updates status of an Expense claim in SharePoint list 'Expense'.
-   * Resolves numeric itemId by Title/ClaimReference if needed, matches Choice options on
-   * ClaimStatus/Status, and throws an explicit HTTP error if SharePoint rejects or the item does not exist.
+   * When multiple rows share the same Title/ClaimReference (multi-row claims),
+   * ALL matching rows are updated so no entry is left on a stale status.
    */
   public async updateExpenseClaimStatus(
     itemId: number | string | undefined,
     newStatus: string,
     claimReference?: string
-  ): Promise<{ ok: boolean; itemId: number; listTitle: string; updatedField: string; appliedStatus: string }> {
+  ): Promise<{ ok: boolean; itemId: number; itemIds: number[]; listTitle: string; updatedField: string; appliedStatus: string }> {
     const siteUrl = Endpoints.SiteUrl.replace(/\/$/, '');
     const schema = await this.getExpenseListSchema();
     const listTitle = schema.listTitle;
     const escTitle = listTitle.replace(/'/g, "''");
 
-    let numericId = itemId !== undefined && itemId !== null && !isNaN(Number(itemId)) && Number(itemId) > 0
+    const numericId = itemId !== undefined && itemId !== null && !isNaN(Number(itemId)) && Number(itemId) > 0
       ? Number(itemId)
       : 0;
 
-    // Resolve SharePoint Item Id by Claim Reference (Title) when id is missing
-    if (!numericId && claimReference) {
-      const lookupResp = await this.context.spHttpClient.get(
-        `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items?$select=Id,Title&$filter=Title eq '${claimReference.replace(/'/g, "''")}'&$top=1`,
-        SPHttpClient.configurations.v1
-      );
-      if (lookupResp.ok) {
-        const lookupJson = await lookupResp.json();
-        const found = (lookupJson.value || (lookupJson.d && lookupJson.d.results) || [])[0];
-        if (found && found.Id) {
-          numericId = Number(found.Id);
-        }
-      }
+    const targetIds: number[] = [];
+    if (claimReference && claimReference.trim()) {
+      const matchingIds = await this.getItemIdsByClaimReference(claimReference, listTitle);
+      matchingIds.forEach(id => {
+        if (targetIds.indexOf(id) === -1) targetIds.push(id);
+      });
+    }
+    if (numericId > 0 && targetIds.indexOf(numericId) === -1) {
+      targetIds.push(numericId);
     }
 
-    if (!numericId) {
+    if (targetIds.length === 0) {
       throw new Error(
         `Claim '${claimReference || itemId || 'Unknown'}' does not exist in SharePoint list '${listTitle}' (only cached locally). Submit a claim to SharePoint first.`
       );
@@ -2510,8 +2540,16 @@ export class ExpenseSPService {
 
       if (!matched) {
         const synMap: { [k: string]: string[] } = {
-          'finance approved': ['Finance Approved', 'Approved by Finance', 'Settled', 'Approved', 'Paid', 'Completed'],
-          'travel approved': ['Travel Approved', 'Approved by Travel Desk', 'Pending Finance', 'Pending Finance Approval', 'Approved'],
+          'pending travel desk': ['Pending Travel Desk'],
+          'pending finance manager': ['Pending Finance Manager', 'Pending Finance Approval'],
+          'pending finance': ['Pending Finance Manager', 'Pending Finance Approval'],
+          'pending reporting manager': ['Pending Reporting Manager'],
+          'pending purchase admin': ['Pending Purchase Admin'],
+          'approved': ['Approved'],
+          'settled': ['Settled', 'Paid', 'Expense Claim Settled'],
+          'rejected': ['Rejected'],
+          'finance approved': ['Finance Approved', 'Approved by Finance', 'Settled', 'Paid', 'Completed'],
+          'travel approved': ['Pending Finance Manager', 'Travel Approved', 'Approved by Travel Desk', 'Pending Finance Approval'],
           'rejected by finance': ['Rejected by Finance', 'Finance Rejected', 'Rejected'],
           'rejected by travel desk': ['Rejected by Travel Desk', 'Travel Rejected', 'Rejected']
         };
@@ -2525,13 +2563,6 @@ export class ExpenseSPService {
         }
       }
 
-      if (!matched) {
-        matched = choices.find(c => {
-          const cl = String(c).trim().toLowerCase();
-          return cl.indexOf(lower) !== -1 || lower.indexOf(cl) !== -1;
-        });
-      }
-
       if (matched) {
         valueToWrite = matched;
       } else if (!statusField.FillInChoice) {
@@ -2542,7 +2573,6 @@ export class ExpenseSPService {
     }
 
     const colName = statusField.InternalName;
-    const url = `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${numericId})`;
     const payloadObj: any = {};
     payloadObj[colName] = statusField.TypeAsString === 'MultiChoice' ? { results: [valueToWrite] } : valueToWrite;
 
@@ -2556,20 +2586,31 @@ export class ExpenseSPService {
     };
     if (digest) headers['X-RequestDigest'] = digest;
 
-    const res = await this.context.spHttpClient.post(url, SPHttpClient.configurations.v1, {
-      headers,
-      body: JSON.stringify(payloadObj)
-    });
+    for (let i = 0; i < targetIds.length; i++) {
+      const id = targetIds[i];
+      const url = `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${id})`;
+      const res = await this.context.spHttpClient.post(url, SPHttpClient.configurations.v1, {
+        headers,
+        body: JSON.stringify(payloadObj)
+      });
 
-    if (!res.ok) {
-      const errText = await res.text();
-      const errMsg = `SharePoint status update failed on item #${numericId} (${colName}='${valueToWrite}') (HTTP ${res.status}): ${this.extractSPErrorMessage(errText)}`;
-      console.error(`[SPService] ${errMsg}`, { url, payloadObj, status: res.status, responseBody: errText });
-      throw new Error(errMsg);
+      if (!res.ok) {
+        const errText = await res.text();
+        const errMsg = `SharePoint status update failed on item #${id} (${colName}='${valueToWrite}') (HTTP ${res.status}): ${this.extractSPErrorMessage(errText)}`;
+        console.error(`[SPService] ${errMsg}`, { url, payloadObj, status: res.status, responseBody: errText });
+        throw new Error(errMsg);
+      }
     }
 
-    console.log(`[SPService] Updated claim #${numericId} (${claimReference || ''}) ${colName} to '${valueToWrite}' in '${listTitle}' (HTTP ${res.status})`);
-    return { ok: true, itemId: numericId, listTitle, updatedField: colName, appliedStatus: valueToWrite };
+    console.log(`[SPService] Updated ${targetIds.length} row(s) [${targetIds.join(', ')}] (${claimReference || ''}) ${colName} to '${valueToWrite}' in '${listTitle}'`);
+    return {
+      ok: true,
+      itemId: targetIds[0],
+      itemIds: targetIds,
+      listTitle,
+      updatedField: colName,
+      appliedStatus: valueToWrite
+    };
   }
 }
 

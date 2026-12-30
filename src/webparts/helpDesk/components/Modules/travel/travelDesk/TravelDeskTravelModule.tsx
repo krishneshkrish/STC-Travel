@@ -208,6 +208,7 @@ export const TravelDeskTravelModule: React.FC<ITravelDeskTravelModuleProps> = ({
       du: string;
       businessUnit: string;
       reportingManager: string;
+      reportingManagerEmail?: string;
       projectName: string;
       projectCode: string;
       subproject: string;

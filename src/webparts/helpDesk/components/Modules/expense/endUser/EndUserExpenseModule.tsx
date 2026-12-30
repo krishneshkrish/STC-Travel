@@ -158,7 +158,7 @@ const getExpenseTimelineState = (
     else if (s.indexOf('purchase admin') !== -1 || s.indexOf('admin') !== -1) rejIdx = 4;
     return { curIdx: rejIdx, isFinalApproved: false, isRejected: true, rejectionStageIdx: rejIdx };
   }
-  if (s === 'approved' || s === 'settled' || s === 'paid' || s.indexOf('finance approved') !== -1) {
+  if (s === 'approved' || s === 'settled' || s === 'paid' || s.indexOf('finance approved') !== -1 || s.indexOf('pending settlement') !== -1) {
     return { curIdx: 5, isFinalApproved: true, isRejected: false, rejectionStageIdx: -1 };
   }
   if (s.indexOf('pending purchase admin') !== -1 || s.indexOf('purchase admin') !== -1) {
@@ -238,7 +238,7 @@ const readLinkedTravelFromSession = (user: IUserInfo): ILinkedTravelContext | nu
   }
 };
 
-export const ExpenseModule: React.FC<IExpenseModuleProps> = ({ user, context, onNavigate }) => {
+export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, context, onNavigate }) => {
   const travelSPService = React.useMemo(() => new TravelSPService(context), [context]);
   const expenseSPService = React.useMemo(() => new ExpenseSPService(context), [context]);
 

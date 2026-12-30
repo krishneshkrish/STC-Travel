@@ -19,7 +19,9 @@ import { FAQsModule } from './Modules/FAQsModule';
 import { UploadQuoteModule } from './Modules/UploadQuoteModule';
 import { ClosePurchaseModule } from './Modules/ClosePurchaseModule';
 import { TravelModule, EndUserTravelModule } from './Modules/TravelModule';
-import { ExpenseModule } from './Modules/expense/endUser/EndUserExpenseModule';
+import { ExpenseModule } from './Modules/ExpenseModule';
+import { TravelDeskExpenseModule } from './Modules/expense/travelDesk/TravelDeskExpenseModule';
+import { ReportingManagerExpenseModule } from './Modules/expense/reportingManager/ReportingManagerExpenseModule';
 
 const resolveInitialTabFromUrl = (): string => {
   try {
@@ -50,6 +52,12 @@ interface IExpenseClaimsHubProps {
 }
 
 const ExpenseClaimsHub: React.FC<IExpenseClaimsHubProps> = ({ user, context, onNavigate }) => {
+  if (user.role === UserRole.TravelPerson) {
+    return <TravelDeskExpenseModule user={user} context={context} />;
+  }
+  if (user.role === UserRole.ReportingManager) {
+    return <ReportingManagerExpenseModule user={user} context={context} />;
+  }
   return <ExpenseModule user={user} context={context} onNavigate={onNavigate} />;
 };
 export default function HelpDesk(props: IHelpDeskProps): React.ReactElement {

@@ -32,6 +32,7 @@ export interface IFinanceRejectParams {
 
 interface IOptionalColumnInfo {
     auditTrailCol?: string;
+    rejectedByRoleCol?: string;
 }
 
 export class TravelFinanceService {
@@ -106,11 +107,14 @@ export class TravelFinanceService {
                     const field = fields[i];
                     if (!field || field.ReadOnlyField || field.Hidden) continue;
 
-                    const internalName = String(field.InternalName || '').toLowerCase();
-                    const title = String(field.Title || '').toLowerCase();
+                    const internalName = String(field.InternalName || '').toLowerCase().replace(/_x0020_/gi, '').replace(/[\s_]/g, '');
+                    const title = String(field.Title || '').toLowerCase().replace(/_x0020_/gi, '').replace(/[\s_]/g, '');
 
                     if (internalName === 'audittrail' || title === 'audittrail') {
                         info.auditTrailCol = field.InternalName;
+                    }
+                    if (internalName === 'rejectedbyrole' || title === 'rejectedbyrole') {
+                        info.rejectedByRoleCol = field.InternalName;
                     }
                 }
             }
@@ -311,6 +315,9 @@ export class TravelFinanceService {
 
         if (optCols.auditTrailCol) {
             payload[optCols.auditTrailCol] = JSON.stringify(updatedAudit);
+        }
+        if (optCols.rejectedByRoleCol) {
+            payload[optCols.rejectedByRoleCol] = 'Finance Manager';
         }
 
         await this.mergeTravelRequestItem(itemId, payload);

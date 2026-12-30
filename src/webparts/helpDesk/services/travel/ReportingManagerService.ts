@@ -212,8 +212,19 @@ export class ReportingManagerService {
 
     await this.persistReportingManagerUpdate(id, {
       status: payload.nextStatus,
-      auditTrail: payload.auditTrailJson
+      auditTrail: payload.auditTrailJson,
+      rejectedByRole: 'Reporting Manager'
     });
+
+    const numericId = Number(id);
+    if (!isNaN(numericId)) {
+      const actorName = actor.displayName || actor.email || 'Reporting Manager';
+      const cleanReason = (reason || '').trim();
+      const txComment = cleanReason
+        ? `Reporting Manager (${actorName}) rejected travel request. Reason: ${cleanReason}`
+        : `Reporting Manager (${actorName}) rejected travel request.`;
+      await this.spService.addTravelTransaction(numericId, payload.nextStatus, txComment, actorName);
+    }
 
     return {
       ...latest,
@@ -232,6 +243,7 @@ export class ReportingManagerService {
       originalAdvanceAmount?: number;
       visibleInTravelDesk?: boolean;
       auditTrail: string;
+      rejectedByRole?: string;
     }
   ): Promise<void> {
     // Always mirror extended metadata locally so UI reflects changes even if SP columns are pending.
@@ -277,6 +289,9 @@ export class ReportingManagerService {
       }
       if (fields.visibleInTravelDesk !== undefined) {
         extendedBody.VisibleInTravelDesk = fields.visibleInTravelDesk;
+      }
+      if (fields.rejectedByRole) {
+        extendedBody.RejectedByRole = fields.rejectedByRole;
       }
 
       const itemUrl = `${siteUrl}/_api/web/lists/getByTitle('${listTitle}')/items(${numericId})`;

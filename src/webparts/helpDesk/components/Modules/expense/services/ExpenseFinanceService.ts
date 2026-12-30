@@ -66,6 +66,10 @@ export class ExpenseFinanceService {
     this.travelSP = new TravelSPService(context);
   }
 
+  public getContext(): WebPartContext {
+    return this.context;
+  }
+
   /**
    * Groups SharePoint expense rows sharing the same Claim Reference (Title) into a single
    * IExpensePayload with all line items combined, totals summed, and attachments merged.

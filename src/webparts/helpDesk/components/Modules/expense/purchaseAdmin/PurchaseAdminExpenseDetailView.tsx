@@ -8,6 +8,7 @@ import { DownloadClaimFormModal } from '../../DownloadClaimFormModal';
 import { ExpenseFinanceService } from '../services/ExpenseFinanceService';
 import { ExpenseBillPreviewPanel } from '../components/ExpenseBillPreviewPanel';
 import { ExpenseStatusTimeline } from '../components/ExpenseStatusTimeline';
+import { ExpenseAuditTrail } from '../components/ExpenseAuditTrail';
 import { ExpenseResponsiveStyles } from '../components/ExpenseResponsiveStyles';
 import {
   canRoleDownloadBill,
@@ -57,10 +58,11 @@ export const PurchaseAdminExpenseDetailView: React.FC<IPurchaseAdminExpenseDetai
 
   const currency = claim.financials?.currency || claim.linkedTravel?.currency || 'INR';
   const totalClaim = claim.financials?.totalClaim || 0;
-  const advanceDeducted = claim.financials?.advanceDeducted || 0;
-  const netPayable = claim.financials?.netPayable !== undefined
-    ? claim.financials.netPayable
-    : Math.max(0, totalClaim - advanceDeducted);
+  const advanceDeducted =
+    linkedTravel?.advanceAmount !== undefined && linkedTravel?.advanceAmount !== null
+      ? Number(linkedTravel.advanceAmount)
+      : Number(claim.financials?.advanceDeducted || 0);
+  const netPayable = totalClaim - advanceDeducted;
 
   const auditEntries = React.useMemo(
     () => parseAuditTrail((claim as any).auditTrail),
@@ -164,15 +166,18 @@ export const PurchaseAdminExpenseDetailView: React.FC<IPurchaseAdminExpenseDetai
               </div>
             </div>
             <div>
-              <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Advance Deducted</div>
+              <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Travel Advance (TravelRequest)</div>
               <div style={{ fontSize: '20px', fontWeight: 700, color: '#d97706', marginTop: '4px' }}>
                 {currency} {advanceDeducted.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
             </div>
             <div>
-              <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Net Payable</div>
-              <div style={{ fontSize: '20px', fontWeight: 800, color: '#059669', marginTop: '4px' }}>
-                {currency} {netPayable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                {netPayable < 0 ? 'To Be Returned' : 'Net Payable'}
+              </div>
+              <div style={{ fontSize: '20px', fontWeight: 800, color: netPayable < 0 ? '#dc2626' : '#059669', marginTop: '4px' }}>
+                {netPayable < 0 ? '-' : ''}
+                {currency} {Math.abs(netPayable).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
             </div>
           </div>
@@ -275,40 +280,17 @@ export const PurchaseAdminExpenseDetailView: React.FC<IPurchaseAdminExpenseDetai
                 )}
               </div>
             )}
-
-            {/* Expense Audit Trail */}
-            <div style={{ marginTop: '18px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
-              <strong style={{ fontSize: '12.5px', color: '#0f172a', display: 'block', marginBottom: '6px' }}>
-                Expense Audit Trail
-              </strong>
-              {auditEntries.length === 0 ? (
-                <div style={{ fontSize: '12px', color: '#94a3b8' }}>No structured audit entries recorded yet.</div>
-              ) : (
-                <div style={{ fontSize: '12px', borderLeft: '2px solid #cbd5e1', paddingLeft: '12px' }}>
-                  {auditEntries.map((entry, idx) => (
-                    <div key={idx} style={{ marginBottom: idx === auditEntries.length - 1 ? 0 : '8px' }}>
-                      <div style={{ color: '#1e293b', fontWeight: 500 }}>
-                        <strong>{entry.actorName || entry.actorRole}</strong> ({entry.actorRole}) — {entry.action}
-                      </div>
-                      {entry.comment && <div style={{ color: '#475569', marginTop: '2px' }}>Note: {entry.comment}</div>}
-                      <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
-                        {new Date(entry.timestamp).toLocaleString('en-GB')}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
           </div>
         </div>
 
-        {/* Right Column: Vertical Status Timeline */}
-        <div style={{ minWidth: 0 }}>
+        {/* Right Column: Vertical Status Timeline & Audit Trail */}
+        <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <ExpenseStatusTimeline
             status={claim.status}
             entryCount={(claim.expenses || []).length}
             auditEntries={auditEntries}
           />
+          <ExpenseAuditTrail entries={auditEntries} />
         </div>
       </div>
 

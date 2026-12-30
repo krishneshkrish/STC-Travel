@@ -1,14 +1,17 @@
 import * as React from 'react';
+import { WebPartContext } from '@microsoft/sp-webpart-base';
 import { IExpensePayload } from '../../services/ExpenseService';
-import { ITravelRequest } from '../../services/TravelSPService';
+import { ITravelRequest, TravelSPService } from '../../services/TravelSPService';
 import { IKekaEmployee } from '../../services/KekaService';
-import { ClaimFormGenerator } from '../../services/ClaimFormGenerator';
+import { EmployeeDirectoryService } from '../../services/directory/EmployeeDirectoryService';
+import { ExpenseClaimDocxService } from '../../services/expense/ExpenseClaimDocxService';
 
 export interface IDownloadClaimFormModalProps {
   claim: IExpensePayload;
   linkedTravel?: ITravelRequest | null;
   kekaProfile?: IKekaEmployee | null;
   isLoadingProfile?: boolean;
+  context?: WebPartContext;
   onClose: () => void;
 }
 
@@ -17,8 +20,85 @@ export const DownloadClaimFormModal: React.FC<IDownloadClaimFormModalProps> = ({
   linkedTravel,
   kekaProfile,
   isLoadingProfile = false,
+  context,
   onClose
 }) => {
+  const [resolvedTravel, setResolvedTravel] = React.useState<ITravelRequest | null>(linkedTravel || null);
+  const [resolvedKeka, setResolvedKeka] = React.useState<IKekaEmployee | null>(kekaProfile || null);
+  const [isFetchingDetails, setIsFetchingDetails] = React.useState<boolean>(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    setResolvedTravel(linkedTravel || null);
+    setResolvedKeka(kekaProfile || null);
+
+    if (!context) return () => { cancelled = true; };
+
+    const needTravel = !linkedTravel && Boolean(claim.travelNumber || claim.linkedTravel?.travelReference || claim.linkedTravel?.travelId);
+    const email = (claim.claimant?.email || claim.requesterEmail || linkedTravel?.authorEmail || '').trim();
+    const needKeka = !kekaProfile && Boolean(email);
+
+    if (!needTravel && !needKeka) return () => { cancelled = true; };
+
+    setIsFetchingDetails(true);
+    const tasks: Promise<void>[] = [];
+
+    if (needTravel) {
+      const ref = claim.linkedTravel?.travelReference || claim.travelNumber || '';
+      const id = claim.linkedTravel?.travelId || ref;
+      tasks.push(
+        new TravelSPService(context)
+          .getTravelRequestById(id, ref)
+          .then(tr => {
+            if (!cancelled && tr) setResolvedTravel(tr);
+          })
+          .catch(() => undefined)
+      );
+    }
+
+    if (needKeka && email) {
+      tasks.push(
+        EmployeeDirectoryService.fromContext(context)
+          .getEmployeeProfile(email)
+          .then(prof => {
+            if (!cancelled && prof) {
+              setResolvedKeka({
+                id: prof.employeeId || '',
+                employeeNumber: prof.employeeId || '',
+                displayName: prof.displayName || '',
+                email: prof.email || email,
+                jobTitle: prof.designation || '',
+                department: prof.department || '',
+                businessUnit: prof.businessUnit || '',
+                location: prof.location || '',
+                reportingManager: prof.reportingManager
+                  ? {
+                      id: '',
+                      name: prof.reportingManager.name || '',
+                      email: prof.reportingManager.email || ''
+                    }
+                  : undefined
+              } as IKekaEmployee);
+            }
+          })
+          .catch(() => undefined)
+      );
+    }
+
+    Promise.all(tasks)
+      .then(() => {
+        if (!cancelled) setIsFetchingDetails(false);
+      })
+      .catch(() => {
+        if (!cancelled) setIsFetchingDetails(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [context, claim, linkedTravel, kekaProfile]);
+
+  const busyLoading = isLoadingProfile || isFetchingDetails;
   return (
     <div
       style={{
@@ -110,9 +190,9 @@ export const DownloadClaimFormModal: React.FC<IDownloadClaimFormModalProps> = ({
             </div>
             <button
               type="button"
-              disabled={isLoadingProfile}
+              disabled={busyLoading}
               onClick={() => {
-                ClaimFormGenerator.downloadClaimForm(claim, linkedTravel, kekaProfile);
+                ExpenseClaimDocxService.downloadClaimDocx(claim, resolvedTravel, resolvedKeka);
                 onClose();
               }}
               style={{

@@ -2008,8 +2008,10 @@ export class ExpenseSPService {
     const dateField = this.findMatchingField(fields, ['ExpenseDate', 'Expense_x0020_Date', 'Date'], ['expense', 'date']);
     const fromField = this.findMatchingField(fields, ['FromLocation', 'From_x0020_Location', 'From', 'Origin']);
     const toField = this.findMatchingField(fields, ['ToLocation', 'To_x0020_Location', 'To', 'Destination']);
-    const startDateField = this.findMatchingField(fields, ['StartDate', 'Start_x0020_Date', 'CheckInDate', 'CheckIn'], ['start', 'date']);
-    const endDateField = this.findMatchingField(fields, ['EndDate', 'End_x0020_Date', 'CheckOutDate', 'CheckOut'], ['end', 'date']);
+    const checkInDateField = this.findMatchingField(fields, ['CheckInDate', 'Check_x0020_In_x0020_Date', 'CheckIn'], ['check', 'in']);
+    const checkOutDateField = this.findMatchingField(fields, ['CheckOutDate', 'Check_x0020_Out_x0020_Date', 'CheckOut'], ['check', 'out']);
+    const startDateField = this.findMatchingField(fields, ['StartDate', 'Start_x0020_Date'], ['start', 'date']);
+    const endDateField = this.findMatchingField(fields, ['EndDate', 'End_x0020_Date'], ['end', 'date']);
     const modeField = this.findMatchingField(fields, ['ModeOfTransport', 'Mode_x0020_of_x0020_Transport', 'ModeOfTransp', 'TransportMode']);
     const classField = this.findMatchingField(fields, ['TravelClass', 'Class_x0020_Category', 'Class', 'Category']);
     const invoiceField = this.findMatchingField(fields, ['InvoiceNumber', 'Invoice_x0020_Number', 'InvoiceNo', 'Invoice'], ['invoice']);
@@ -2126,6 +2128,8 @@ export class ExpenseSPService {
       dateField,
       fromField,
       toField,
+      checkInDateField,
+      checkOutDateField,
       startDateField,
       endDateField,
       modeField,
@@ -2217,8 +2221,16 @@ export class ExpenseSPService {
           assignOn(entryBody, fromField, eMeta.location || eMeta.hotel);
         }
         if (hotelField && eMeta.hotel) assignOn(entryBody, hotelField, eMeta.hotel);
-        if (startDateField && eMeta.checkIn) assignOn(entryBody, startDateField, eMeta.checkIn);
-        if (endDateField && eMeta.checkOut) assignOn(entryBody, endDateField, eMeta.checkOut);
+        if (checkInDateField && eMeta.checkIn) {
+          assignOn(entryBody, checkInDateField, eMeta.checkIn);
+        } else if (startDateField && eMeta.checkIn) {
+          assignOn(entryBody, startDateField, eMeta.checkIn);
+        }
+        if (checkOutDateField && eMeta.checkOut) {
+          assignOn(entryBody, checkOutDateField, eMeta.checkOut);
+        } else if (endDateField && eMeta.checkOut) {
+          assignOn(entryBody, endDateField, eMeta.checkOut);
+        }
       } else if (isFood) {
         if (foodTypeField && eMeta.type) assignOn(entryBody, foodTypeField, eMeta.type);
         if (startDateField && eMeta.startDate) assignOn(entryBody, startDateField, eMeta.startDate);
@@ -2470,8 +2482,10 @@ export class ExpenseSPService {
               ((item.Employee && typeof item.Employee === 'object' && item.Employee.EMail) ? item.Employee.EMail : '') ||
               (item.Author ? item.Author.EMail : '');
             const expDate = item.ExpenseDate || item.Expense_x0020_Date || (item.Created ? new Date(item.Created).toLocaleDateString('en-GB') : '');
-            const checkIn = item.StartDate || item.CheckInDate || item.CheckIn || '';
-            const checkOut = item.EndDate || item.CheckOutDate || item.CheckOut || '';
+            const checkIn = item.CheckInDate || '';
+            const checkOut = item.CheckOutDate || '';
+            const startDate = item.StartDate || '';
+            const endDate = item.EndDate || '';
             const fromLoc = item.FromLocation || item.From || '';
             const toLoc = item.ToLocation || item.To || '';
             const mode = item.ModeOfTransport || item.ModeOfTransp || '';
@@ -2671,8 +2685,8 @@ export class ExpenseSPService {
                     ...(resolvedCategoryKey === 'perdiem'
                       ? {
                           ...(item.FoodType ? { type: item.FoodType } : {}),
-                          ...(checkIn ? { startDate: checkIn } : {}),
-                          ...(checkOut ? { endDate: checkOut } : {})
+                          ...(startDate ? { startDate } : {}),
+                          ...(endDate ? { endDate } : {})
                         }
                       : {}),
                     ...(fallbackBillNames.length > 0

@@ -191,8 +191,9 @@ export class ExpenseService {
     const p = Array.isArray(primary) ? primary : [];
     const f = Array.isArray(fallback) ? fallback : [];
     if (p.length === 0) return f;
-    return p.map((att, idx) => {
-      const match = f.find(x => x.name === att.name) || f[idx];
+    const merged = p.map((att, idx) => {
+      const attLower = String(att.name || '').toLowerCase();
+      const match = f.find(x => String(x.name || '').toLowerCase() === attLower) || (f.length === p.length ? f[idx] : undefined);
       if (!match) return att;
       return {
         ...match,
@@ -205,6 +206,19 @@ export class ExpenseService {
         file: att.file || match.file
       };
     });
+    const seenNames: { [k: string]: boolean } = {};
+    merged.forEach(m => {
+      const k = String(m.name || '').toLowerCase();
+      if (k) seenNames[k] = true;
+    });
+    f.forEach(extra => {
+      const k = String(extra.name || '').toLowerCase();
+      if (!k || !seenNames[k]) {
+        merged.push(extra);
+        if (k) seenNames[k] = true;
+      }
+    });
+    return merged;
   }
 
   /**

@@ -277,6 +277,11 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
   const [selectedEntryId, setSelectedEntryId] = React.useState<string>('');
   const [expandedDetailGroup, setExpandedDetailGroup] = React.useState<string>('');
   const [selectedBillIndex, setSelectedBillIndex] = React.useState<number>(0);
+  const [previewBillRequested, setPreviewBillRequested] = React.useState<boolean>(false);
+
+  React.useEffect(() => {
+    setPreviewBillRequested(false);
+  }, [selectedClaim?.claimReference, selectedEntryId, selectedBillIndex]);
   const [resolvedBillUrls, setResolvedBillUrls] = React.useState<Record<string, string>>({});
   const [detailLinkedTravel, setDetailLinkedTravel] = React.useState<ITravelRequest | null>(null);
   const [detailKekaProfile, setDetailKekaProfile] = React.useState<IKekaEmployee | null>(null);
@@ -1798,6 +1803,42 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
                       <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '6px' }}>
                         The file URL or cached preview was not found on this reload.
                       </div>
+                    </div>
+                  ) : !previewBillRequested ? (
+                    <div
+                      style={{
+                        backgroundColor: '#1e293b',
+                        border: '1px dashed #475569',
+                        borderRadius: '8px',
+                        padding: '32px 16px',
+                        textAlign: 'center',
+                        color: '#cbd5e1',
+                        fontSize: '12.5px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: '12px'
+                      }}
+                    >
+                      <div>
+                        Click <strong>Preview Bill</strong> to view <strong>{activeBill.name}</strong> in-app.
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewBillRequested(true)}
+                        style={{
+                          backgroundColor: '#2563eb',
+                          color: '#ffffff',
+                          border: 'none',
+                          padding: '8px 16px',
+                          borderRadius: '6px',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        👁 Preview Bill
+                      </button>
                     </div>
                   ) : isImageAttachment(activeBill.name, activeBill.url, activeBill.type) ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'center' }}>

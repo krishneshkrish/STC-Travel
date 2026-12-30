@@ -66,6 +66,7 @@ export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = 
     setBlobMime('');
     setBillError(null);
     setPreviewRequested(false);
+    setIsLoadingBill(false);
   }, [activeAttachment]);
 
   const handlePreviewBill = async (): Promise<void> => {
@@ -221,10 +222,33 @@ export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = 
                     >
                       <div style={{ minWidth: 0, paddingRight: '8px' }}>
                         <div style={{ fontWeight: 700, color: '#0f172a' }}>
-                          {entry.item.title || entry.item.details || entry.item.category}
+                          {(() => {
+                            const em = entry.item.meta || {};
+                            const t = String(entry.item.category || '').toLowerCase();
+                            const isTravelRow = t.indexOf('travel') !== -1 || t.indexOf('conveyance') !== -1;
+                            const isFoodRow = t.indexOf('food') !== -1 || t.indexOf('per diem') !== -1;
+                            const isAccomRow = t.indexOf('accommodation') !== -1 || t.indexOf('hotel') !== -1;
+                            const origin = em.origin || em.from || '';
+                            const dest = em.destination || em.to || '';
+                            if (isTravelRow && origin && dest) {
+                              return `${em.mode ? em.mode + ' ' : ''}${origin} → ${dest}`;
+                            }
+                            if (isFoodRow) {
+                              return em.type || em.restaurant || em.merchant || entry.item.category;
+                            }
+                            if (isAccomRow) {
+                              return em.hotel || em.merchant || entry.item.category;
+                            }
+                            return em.type || em.merchant || entry.item.title || entry.item.category;
+                          })()}
                         </div>
                         <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
-                          {entry.item.date || '-'} • {entry.mappedBillFileName || 'No mapped bill'}
+                          {[
+                            (entry.item.meta || {}).merchant || (entry.item.meta || {}).hotel || (entry.item.meta || {}).restaurant || ((entry.item.meta || {}).invoice ? `Inv: ${(entry.item.meta || {}).invoice}` : ''),
+                            entry.mappedBillFileName || 'No bill'
+                          ]
+                            .filter(Boolean)
+                            .join(' • ')}
                         </div>
                       </div>
                       <strong style={{ color: '#0f172a', whiteSpace: 'nowrap' }}>
@@ -339,41 +363,132 @@ export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = 
               </div>
             </div>
 
-            {selectedEntry && (
-              <div
-                style={{
-                  backgroundColor: '#f8fafc',
-                  padding: '14px',
-                  borderRadius: '8px',
-                  border: '1px solid #e2e8f0',
-                  marginTop: '12px'
-                }}
-              >
-                <div style={{ fontSize: '11px', fontWeight: 700, color: '#2563eb', textTransform: 'uppercase', marginBottom: '8px' }}>
-                  Selected Entry (Written Separately to Claim Form)
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px', fontSize: '12.5px' }}>
-                  <div>
-                    <div style={{ color: '#64748b', fontSize: '11px', fontWeight: 600 }}>Expense Type</div>
-                    <div style={{ color: '#0f172a', fontWeight: 600 }}>{selectedEntry.item.category}</div>
+            {selectedEntry && (() => {
+              const sm = selectedEntry.item.meta || {};
+              const catLower = String(selectedEntry.item.category || '').toLowerCase();
+              const isTravel = catLower.indexOf('travel') !== -1 || catLower.indexOf('conveyance') !== -1;
+              const isAccom = catLower.indexOf('accommodation') !== -1 || catLower.indexOf('hotel') !== -1;
+              const isFood = catLower.indexOf('food') !== -1 || catLower.indexOf('per diem') !== -1;
+              const merchantDisplay = sm.merchant || sm.restaurant || sm.hotel || '-';
+              const invoiceDisplay = sm.invoice || '-';
+              const fmtDateShort = (val?: string): string => {
+                if (!val) return '-';
+                const d = new Date(val);
+                if (isNaN(d.getTime())) return String(val);
+                const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                return `${('0' + d.getDate()).slice(-2)} ${m[d.getMonth()]} ${d.getFullYear()}`;
+              };
+              const fieldLabelStyle: React.CSSProperties = { color: '#64748b', fontSize: '11px', fontWeight: 600 };
+              const fieldValueStyle: React.CSSProperties = { color: '#0f172a', fontWeight: 600 };
+              return (
+                <div
+                  style={{
+                    backgroundColor: '#f8fafc',
+                    padding: '14px',
+                    borderRadius: '8px',
+                    border: '1px solid #e2e8f0',
+                    marginTop: '12px'
+                  }}
+                >
+                  <div style={{ fontSize: '11px', fontWeight: 700, color: '#2563eb', textTransform: 'uppercase', marginBottom: '10px' }}>
+                    Entry Details (Saved in SharePoint)
                   </div>
-                  <div>
-                    <div style={{ color: '#64748b', fontSize: '11px', fontWeight: 600 }}>Amount</div>
-                    <div style={{ color: '#0f172a', fontWeight: 700 }}>{currency} {Number(selectedEntry.item.amount || 0).toFixed(2)}</div>
-                  </div>
-                  <div>
-                    <div style={{ color: '#64748b', fontSize: '11px', fontWeight: 600 }}>Details</div>
-                    <div style={{ color: '#0f172a' }}>{selectedEntry.item.details || '-'}</div>
-                  </div>
-                  <div>
-                    <div style={{ color: '#64748b', fontSize: '11px', fontWeight: 600 }}>Date / Mapped Bill</div>
-                    <div style={{ color: '#0f172a' }}>
-                      {selectedEntry.item.date || '-'} • {selectedEntry.mappedBillFileName || 'None'}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px', fontSize: '12.5px' }}>
+                    <div>
+                      <div style={fieldLabelStyle}>Expense Type</div>
+                      <div style={fieldValueStyle}>{selectedEntry.item.category || '-'}</div>
                     </div>
+                    <div>
+                      <div style={fieldLabelStyle}>Merchant</div>
+                      <div style={fieldValueStyle}>{merchantDisplay}</div>
+                    </div>
+                    <div>
+                      <div style={fieldLabelStyle}>Invoice #</div>
+                      <div style={fieldValueStyle}>{invoiceDisplay}</div>
+                    </div>
+                    <div>
+                      <div style={fieldLabelStyle}>Amount</div>
+                      <div style={{ color: '#0f172a', fontWeight: 700 }}>
+                        {currency} {Number(selectedEntry.item.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </div>
+                    </div>
+
+                    {isTravel && (
+                      <>
+                        <div>
+                          <div style={fieldLabelStyle}>Expense Date</div>
+                          <div style={fieldValueStyle}>{fmtDateShort(sm.travelDate || sm.localDate || selectedEntry.item.date)}</div>
+                        </div>
+                        <div>
+                          <div style={fieldLabelStyle}>Mode of Transport</div>
+                          <div style={fieldValueStyle}>{sm.mode || '-'}</div>
+                        </div>
+                        <div>
+                          <div style={fieldLabelStyle}>From</div>
+                          <div style={fieldValueStyle}>{sm.origin || sm.from || '-'}</div>
+                        </div>
+                        <div>
+                          <div style={fieldLabelStyle}>To</div>
+                          <div style={fieldValueStyle}>{sm.destination || sm.to || '-'}</div>
+                        </div>
+                      </>
+                    )}
+
+                    {isAccom && (
+                      <>
+                        <div>
+                          <div style={fieldLabelStyle}>Hotel Name</div>
+                          <div style={fieldValueStyle}>{sm.hotel || sm.merchant || '-'}</div>
+                        </div>
+                        <div>
+                          <div style={fieldLabelStyle}>Check-In</div>
+                          <div style={fieldValueStyle}>{fmtDateShort(sm.checkIn || selectedEntry.item.date)}</div>
+                        </div>
+                        <div>
+                          <div style={fieldLabelStyle}>Check-Out</div>
+                          <div style={fieldValueStyle}>{fmtDateShort(sm.checkOut)}</div>
+                        </div>
+                      </>
+                    )}
+
+                    {isFood && (
+                      <>
+                        <div>
+                          <div style={fieldLabelStyle}>Food Type</div>
+                          <div style={fieldValueStyle}>{sm.type || '-'}</div>
+                        </div>
+                        <div>
+                          <div style={fieldLabelStyle}>Start Date</div>
+                          <div style={fieldValueStyle}>{fmtDateShort(sm.startDate || selectedEntry.item.date)}</div>
+                        </div>
+                        <div>
+                          <div style={fieldLabelStyle}>End Date</div>
+                          <div style={fieldValueStyle}>{fmtDateShort(sm.endDate)}</div>
+                        </div>
+                      </>
+                    )}
+
+                    {!isTravel && !isAccom && !isFood && (
+                      <>
+                        <div>
+                          <div style={fieldLabelStyle}>Other Expense Type</div>
+                          <div style={fieldValueStyle}>{sm.type || '-'}</div>
+                        </div>
+                        <div>
+                          <div style={fieldLabelStyle}>Expense Date</div>
+                          <div style={fieldValueStyle}>{fmtDateShort(sm.date || selectedEntry.item.date)}</div>
+                        </div>
+                      </>
+                    )}
                   </div>
+                  {selectedEntry.item.details && (
+                    <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #e2e8f0', fontSize: '12px', color: '#334155' }}>
+                      <strong>Notes:</strong> {selectedEntry.item.details}
+                    </div>
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         </div>
       )}

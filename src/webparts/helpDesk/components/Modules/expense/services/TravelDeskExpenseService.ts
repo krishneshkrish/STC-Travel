@@ -63,6 +63,10 @@ export class TravelDeskExpenseService {
     this.siteUrl = Endpoints.SiteUrl.replace(/\/$/, '');
   }
 
+  public getContext(): WebPartContext {
+    return this.context;
+  }
+
   private assertTravelDeskRole(user: IUserInfo, actionLabel: string): void {
     if (!user || user.role !== UserRole.TravelPerson) {
       throw new Error(

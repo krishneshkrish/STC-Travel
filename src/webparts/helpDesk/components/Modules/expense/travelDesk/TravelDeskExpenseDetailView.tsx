@@ -256,6 +256,7 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
     totalAmount: claim.totalAmount,
     submissionDate: claim.created,
     status: claim.claimStatus,
+    ...({ auditTrail: claim.auditEntries } as any),
     claimant: {
       name: claim.employeeName,
       email: claim.employeeEmail
@@ -963,6 +964,7 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
       {showClaimFormModal && (
         <DownloadClaimFormModal
           claim={claimFormPayload}
+          context={service.getContext()}
           onClose={() => setShowClaimFormModal(false)}
         />
       )}

@@ -612,13 +612,15 @@ export class TravelSPService {
               const r = mapped[i];
               const author = (r.authorEmail || '').toLowerCase().trim();
               const reqBy = (r.requestedBy || r.employeeName || '').toLowerCase().trim();
+              const groupMembers = (r.groupEmployees || '').toLowerCase().trim();
               if (
                 !lowerUser ||
                 author === lowerUser ||
                 author.indexOf(lowerUser) !== -1 ||
                 reqBy === lowerUser ||
                 reqBy.indexOf(lowerUser) !== -1 ||
-                (userPrefix && reqBy.indexOf(userPrefix) !== -1)
+                (userPrefix && reqBy.indexOf(userPrefix) !== -1) ||
+                (groupMembers && (groupMembers.indexOf(lowerUser) !== -1 || (userPrefix && groupMembers.indexOf(userPrefix) !== -1)))
               ) {
                 filtered.push(r);
               }

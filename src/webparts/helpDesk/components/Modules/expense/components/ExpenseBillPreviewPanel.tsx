@@ -19,6 +19,13 @@ export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = 
 }) => {
   const groups = React.useMemo(() => groupExpenseItemsByType(claim), [claim]);
   const [selectedIndex, setSelectedIndex] = React.useState<number>(0);
+  const [expandedGroup, setExpandedGroup] = React.useState<string>(() => groups[0]?.expenseType || '');
+
+  React.useEffect(() => {
+    if (groups.length > 0 && !groups.some(g => g.expenseType === expandedGroup)) {
+      setExpandedGroup(groups[0].expenseType);
+    }
+  }, [groups, expandedGroup]);
   const [blobUrl, setBlobUrl] = React.useState<string | null>(null);
   const [blobMime, setBlobMime] = React.useState<string>('');
   const [isLoadingBill, setIsLoadingBill] = React.useState<boolean>(false);
@@ -113,6 +120,7 @@ export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = 
 
   return (
     <div
+      className="hd-exp-bill-card"
       style={{
         backgroundColor: '#ffffff',
         borderRadius: '10px',
@@ -145,10 +153,12 @@ export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = 
           No expense entries recorded on this claim.
         </div>
       ) : (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'flex-start' }}>
+        <div className="hd-exp-bill-layout">
           {/* Left: Grouped Entries List */}
-          <div style={{ flex: '1 1 290px', minWidth: '260px' }}>
-            {groups.map(group => (
+          <div style={{ minWidth: 0 }}>
+            {groups.map(group => {
+              const isExpanded = expandedGroup === group.expenseType;
+              return (
               <div
                 key={group.expenseType}
                 style={{
@@ -158,22 +168,40 @@ export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = 
                   overflow: 'hidden'
                 }}
               >
-                <div
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isExpanded) {
+                      setExpandedGroup('');
+                    } else {
+                      setExpandedGroup(group.expenseType);
+                      if (group.entries[0]) {
+                        setSelectedIndex(group.entries[0].index);
+                      }
+                    }
+                  }}
                   style={{
+                    width: '100%',
+                    border: 'none',
                     backgroundColor: '#f8fafc',
-                    padding: '8px 12px',
-                    fontSize: '12px',
+                    padding: '10px 14px',
+                    fontSize: '12.5px',
                     fontWeight: 700,
-                    color: '#1e293b',
+                    color: '#0f172a',
                     display: 'flex',
                     justifyContent: 'space-between',
-                    borderBottom: '1px solid #e2e8f0'
+                    alignItems: 'center',
+                    borderBottom: isExpanded ? '1px solid #e2e8f0' : 'none',
+                    cursor: 'pointer',
+                    textAlign: 'left'
                   }}
                 >
-                  <span>{group.expenseType} ({group.entries.length})</span>
-                  <span>{currency} {group.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                </div>
-                {group.entries.map(entry => {
+                  <span>
+                    {group.expenseType} ({group.entries.length})
+                  </span>
+                  <span style={{ color: '#0f172a', fontWeight: 700 }}>{currency} {group.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                </button>
+                {isExpanded && group.entries.map(entry => {
                   const isSelected = selectedEntry?.index === entry.index;
                   return (
                     <div
@@ -206,7 +234,8 @@ export const ExpenseBillPreviewPanel: React.FC<IExpenseBillPreviewPanelProps> = 
                   );
                 })}
               </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Right: Isolated Bill Viewer + Selected Entry Details */}

@@ -74,6 +74,14 @@ export const ReportingManagerExpenseDetailView: React.FC<IReportingManagerExpens
     });
   }, [claim.entries]);
 
+  const [expandedGroup, setExpandedGroup] = React.useState<string>('');
+
+  React.useEffect(() => {
+    if (groupedEntries.length > 0 && !groupedEntries.some(g => g.type === expandedGroup)) {
+      setExpandedGroup(groupedEntries[0].type);
+    }
+  }, [groupedEntries, expandedGroup]);
+
   const selectedEntry =
     claim.entries.find(e => e.itemId === selectedEntryId) || claim.entries[0] || null;
 
@@ -153,27 +161,6 @@ export const ReportingManagerExpenseDetailView: React.FC<IReportingManagerExpens
     !claim.hasMixedStatuses;
 
   const statusBadge = getExpenseStatusBadgeStyle(claim.claimStatus);
-
-  const handleDownloadClaimForm = (): void => {
-    try {
-      const html = service.generateClaimFormHtml(claim);
-      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      const safeName = (claim.claimNumber || 'claim').replace(/[^a-zA-Z0-9_-]/g, '_');
-      link.href = url;
-      link.download = `Helpdesk_Expense_Claim_${safeName}.html`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (err: any) {
-      setFeedback({
-        type: 'error',
-        message: err?.message || 'Unable to generate the Expense Claim Form.'
-      });
-    }
-  };
 
   const openConfirmModal = (action: ConfirmAction): void => {
     setFeedback(null);
@@ -262,22 +249,6 @@ export const ReportingManagerExpenseDetailView: React.FC<IReportingManagerExpens
           </p>
         </div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={handleDownloadClaimForm}
-            style={{
-              backgroundColor: '#ffffff',
-              color: '#0f172a',
-              border: '1.5px solid #cbd5e1',
-              padding: '8px 14px',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              fontWeight: 600,
-              fontSize: '13px'
-            }}
-          >
-            Download Claim Form
-          </button>
           <button
             type="button"
             onClick={onBack}
@@ -424,7 +395,9 @@ export const ReportingManagerExpenseDetailView: React.FC<IReportingManagerExpens
             <div className="hd-exp-bill-layout">
               {/* Left: Grouped Entries */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 }}>
-                {groupedEntries.map(group => (
+                {groupedEntries.map(group => {
+                  const isExpanded = expandedGroup === group.type;
+                  return (
                   <div
                     key={group.type}
                     style={{
@@ -433,25 +406,41 @@ export const ReportingManagerExpenseDetailView: React.FC<IReportingManagerExpens
                       overflow: 'hidden'
                     }}
                   >
-                    <div
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isExpanded) {
+                          setExpandedGroup('');
+                        } else {
+                          setExpandedGroup(group.type);
+                          if (group.items[0]) {
+                            setSelectedEntryId(group.items[0].itemId);
+                          }
+                        }
+                      }}
                       style={{
+                        width: '100%',
+                        border: 'none',
                         backgroundColor: '#f8fafc',
-                        padding: '8px 12px',
-                        fontSize: '12px',
+                        padding: '10px 14px',
+                        fontSize: '12.5px',
                         fontWeight: 700,
-                        color: '#1e293b',
+                        color: '#0f172a',
                         display: 'flex',
                         justifyContent: 'space-between',
+                        alignItems: 'center',
                         gap: '8px',
-                        borderBottom: '1px solid #e2e8f0'
+                        borderBottom: isExpanded ? '1px solid #e2e8f0' : 'none',
+                        cursor: 'pointer',
+                        textAlign: 'left'
                       }}
                     >
                       <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                         {group.type} ({group.items.length})
                       </span>
-                      <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{formatINR(group.subtotal, claim.currency)}</span>
-                    </div>
-                    {group.items.map(item => {
+                      <span style={{ whiteSpace: 'nowrap', flexShrink: 0, color: '#0f172a', fontWeight: 700 }}>{formatINR(group.subtotal, claim.currency)}</span>
+                    </button>
+                    {isExpanded && group.items.map(item => {
                       const isSelected = selectedEntry && item.itemId === selectedEntry.itemId;
                       return (
                         <button
@@ -489,7 +478,8 @@ export const ReportingManagerExpenseDetailView: React.FC<IReportingManagerExpens
                       );
                     })}
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Right: Read-only Entry Details + Isolated Bill Preview */}

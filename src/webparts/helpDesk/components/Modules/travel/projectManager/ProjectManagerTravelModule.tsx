@@ -7,11 +7,13 @@ import { ReportingManagerService } from '../../../../services/travel/ReportingMa
 import { EmployeeDirectoryService } from '../../../../services/directory/EmployeeDirectoryService';
 import { ProjectManagerView } from '../ProjectManagerView';
 import { ProjectManagerTravelDetailView } from './ProjectManagerTravelDetailView';
+import { EndUserTravelModule } from '../endUser/EndUserTravelModule';
 import styles from '../travel.module.scss';
 
 export interface IProjectManagerTravelModuleProps {
   user: IUserInfo;
   context: WebPartContext;
+  onNavigate?: (tab: string) => void;
 }
 
 const isLocalDev =
@@ -19,9 +21,11 @@ const isLocalDev =
 
 export const ProjectManagerTravelModule: React.FC<IProjectManagerTravelModuleProps> = ({
   user,
-  context
+  context,
+  onNavigate
 }) => {
   const [activeUser, setActiveUser] = React.useState<IUserInfo>(user);
+  const [activeTab, setActiveTab] = React.useState<'group' | 'myRequests'>('group');
   const [requests, setRequests] = React.useState<ITravelRequestExt[]>([]);
   const [selectedRequest, setSelectedRequest] = React.useState<ITravelRequestExt | null>(null);
   const [loading, setLoading] = React.useState<boolean>(false);
@@ -150,7 +154,55 @@ export const ProjectManagerTravelModule: React.FC<IProjectManagerTravelModulePro
         </form>
       )}
 
-      {selectedRequest ? (
+      <div
+        style={{
+          display: 'flex',
+          gap: '8px',
+          marginBottom: '16px',
+          borderBottom: '1px solid #e2e8f0',
+          paddingBottom: '10px'
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setActiveTab('group')}
+          style={{
+            padding: '8px 16px',
+            borderRadius: '6px',
+            border: activeTab === 'group' ? '1px solid #2563eb' : '1px solid #cbd5e1',
+            backgroundColor: activeTab === 'group' ? '#2563eb' : '#ffffff',
+            color: activeTab === 'group' ? '#ffffff' : '#334155',
+            fontWeight: 600,
+            fontSize: '13px',
+            cursor: 'pointer'
+          }}
+        >
+          Group Travel Requests
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedRequest(null);
+            setActiveTab('myRequests');
+          }}
+          style={{
+            padding: '8px 16px',
+            borderRadius: '6px',
+            border: activeTab === 'myRequests' ? '1px solid #2563eb' : '1px solid #cbd5e1',
+            backgroundColor: activeTab === 'myRequests' ? '#2563eb' : '#ffffff',
+            color: activeTab === 'myRequests' ? '#ffffff' : '#334155',
+            fontWeight: 600,
+            fontSize: '13px',
+            cursor: 'pointer'
+          }}
+        >
+          My Travel Requests
+        </button>
+      </div>
+
+      {activeTab === 'myRequests' ? (
+        <EndUserTravelModule user={activeUser} context={context} onNavigate={onNavigate} />
+      ) : selectedRequest ? (
         <ProjectManagerTravelDetailView
           request={selectedRequest}
           currentUser={activeUser}

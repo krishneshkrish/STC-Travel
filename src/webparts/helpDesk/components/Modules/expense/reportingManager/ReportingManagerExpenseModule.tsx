@@ -11,6 +11,7 @@ import {
 import { ReportingManagerExpenseListView } from './ReportingManagerExpenseListView';
 import { ReportingManagerExpenseDetailView } from './ReportingManagerExpenseDetailView';
 import { ExpenseResponsiveStyles } from '../components/ExpenseResponsiveStyles';
+import { EndUserExpenseModule } from '../endUser/EndUserExpenseModule';
 
 export interface IReportingManagerExpenseModuleProps {
   user: IUserInfo;
@@ -27,6 +28,7 @@ export const ReportingManagerExpenseModule: React.FC<IReportingManagerExpenseMod
   const service = React.useMemo(() => new ReportingManagerExpenseService(context), [context]);
 
   const [activeUser, setActiveUser] = React.useState<IUserInfo>(user);
+  const [activeTab, setActiveTab] = React.useState<'approvals' | 'myClaims'>('approvals');
   const [claims, setClaims] = React.useState<IExpenseClaimGroup[]>([]);
   const [unresolvedWarnings, setUnresolvedWarnings] = React.useState<IUnresolvedManagerWarning[]>([]);
   const [selectedClaim, setSelectedClaim] = React.useState<IExpenseClaimGroup | null>(null);
@@ -212,7 +214,55 @@ export const ReportingManagerExpenseModule: React.FC<IReportingManagerExpenseMod
         </form>
       )}
 
-      {selectedClaim ? (
+      <div
+        style={{
+          display: 'flex',
+          gap: '8px',
+          marginBottom: '16px',
+          borderBottom: '1px solid #e2e8f0',
+          paddingBottom: '10px'
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setActiveTab('approvals')}
+          style={{
+            padding: '8px 16px',
+            borderRadius: '6px',
+            border: activeTab === 'approvals' ? '1px solid #2563eb' : '1px solid #cbd5e1',
+            backgroundColor: activeTab === 'approvals' ? '#2563eb' : '#ffffff',
+            color: activeTab === 'approvals' ? '#ffffff' : '#334155',
+            fontWeight: 600,
+            fontSize: '13px',
+            cursor: 'pointer'
+          }}
+        >
+          Team Approvals
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedClaim(null);
+            setActiveTab('myClaims');
+          }}
+          style={{
+            padding: '8px 16px',
+            borderRadius: '6px',
+            border: activeTab === 'myClaims' ? '1px solid #2563eb' : '1px solid #cbd5e1',
+            backgroundColor: activeTab === 'myClaims' ? '#2563eb' : '#ffffff',
+            color: activeTab === 'myClaims' ? '#ffffff' : '#334155',
+            fontWeight: 600,
+            fontSize: '13px',
+            cursor: 'pointer'
+          }}
+        >
+          My Expense Claims
+        </button>
+      </div>
+
+      {activeTab === 'myClaims' ? (
+        <EndUserExpenseModule user={activeUser} context={context} />
+      ) : selectedClaim ? (
         <ReportingManagerExpenseDetailView
           user={activeUser}
           claim={selectedClaim}

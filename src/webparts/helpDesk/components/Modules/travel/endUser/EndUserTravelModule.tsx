@@ -124,6 +124,7 @@ const isUserAuthorizedForRequest = (req: ITravelRequest, user: IUserInfo): boole
 
   const authorEmail = (req.authorEmail || '').toLowerCase().trim();
   const reqBy = (req.requestedBy || req.employeeName || '').toLowerCase().trim();
+  const groupMembers = (req.groupEmployees || '').toLowerCase().trim();
   const prefix = userEmail ? userEmail.split('@')[0].replace(/[._-]/g, ' ') : '';
 
   if (userEmail && authorEmail && (authorEmail === userEmail || authorEmail.indexOf(userEmail) !== -1)) {
@@ -137,6 +138,11 @@ const isUserAuthorizedForRequest = (req: ITravelRequest, user: IUserInfo): boole
   }
   if (userName && reqBy && reqBy === userName) {
     return true;
+  }
+  if (groupMembers) {
+    if (userEmail && groupMembers.indexOf(userEmail) !== -1) return true;
+    if (userName && groupMembers.indexOf(userName) !== -1) return true;
+    if (prefix && groupMembers.indexOf(prefix) !== -1) return true;
   }
   return false;
 };

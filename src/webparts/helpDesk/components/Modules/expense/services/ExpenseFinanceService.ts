@@ -4,7 +4,7 @@ import { Endpoints } from '../../../../constants/endpoints';
 import { ExpenseService, IExpensePayload } from '../../../../services/ExpenseService';
 import { ExpenseSPService } from '../../../../services/ExpenseSPService';
 import { TravelSPService, ITravelRequest } from '../../../../services/TravelSPService';
-import { appendAuditEntry } from '../../../../services/AuditTrailHelper';
+import { appendAuditEntry, parseAuditTrail } from '../../../../services/AuditTrailHelper';
 import {
   ExpenseWorkflowStatus,
   isFinalApprovedExpenseStatus,
@@ -43,6 +43,7 @@ export interface IFinanceSettlementParams {
 
 interface IOptionalExpenseColumns {
   auditTrailCol?: string;
+  rejectedByRoleCol?: string;
   settlementStatusCol?: string;
   settlementDetailsCol?: string;
   settlementReferenceCol?: string;
@@ -363,6 +364,8 @@ export class ExpenseFinanceService {
         const normTitle = String(f.Title || '').toLowerCase().replace(/[\s_]/g, '');
         if (normInt === 'audittrail' || normTitle === 'audittrail') {
           info.auditTrailCol = f.InternalName;
+        } else if (normInt === 'rejectedbyrole' || normTitle === 'rejectedbyrole') {
+          info.rejectedByRoleCol = f.InternalName;
         } else if (normInt === 'settlementstatus' || normTitle === 'settlementstatus') {
           info.settlementStatusCol = f.InternalName;
         } else if (normInt === 'settlementdetails' || normTitle === 'settlementdetails') {
@@ -393,11 +396,12 @@ export class ExpenseFinanceService {
   private async tryWriteAuditTrail(
     itemIds: number | number[],
     listTitle: string,
-    auditTrailJson: string
+    auditTrailJson: string,
+    rejectedByRole?: string
   ): Promise<void> {
     const opt = await this.detectOptionalColumns();
     const targets = (Array.isArray(itemIds) ? itemIds : [itemIds]).filter(id => id > 0);
-    if (!opt.auditTrailCol || targets.length === 0) return;
+    if ((!opt.auditTrailCol && !(opt.rejectedByRoleCol && rejectedByRole)) || targets.length === 0) return;
 
     const siteUrl = Endpoints.SiteUrl.replace(/\/$/, '');
     const escTitle = listTitle.replace(/'/g, "''");
@@ -413,7 +417,12 @@ export class ExpenseFinanceService {
     if (digest) headers['X-RequestDigest'] = digest;
 
     const body: { [key: string]: string } = {};
-    body[opt.auditTrailCol] = auditTrailJson;
+    if (opt.auditTrailCol) {
+      body[opt.auditTrailCol] = auditTrailJson;
+    }
+    if (opt.rejectedByRoleCol && rejectedByRole) {
+      body[opt.rejectedByRoleCol] = rejectedByRole;
+    }
 
     const spOpts: ISPHttpClientOptions = {
       headers,
@@ -425,7 +434,7 @@ export class ExpenseFinanceService {
       try {
         await this.context.spHttpClient.post(url, SPHttpClient.configurations.v1, spOpts);
       } catch (err) {
-        console.warn(`[ExpenseFinanceService] Optional AuditTrail column update skipped for item #${targets[i]}:`, err);
+        console.warn(`[ExpenseFinanceService] Optional AuditTrail/RejectedByRole column update skipped for item #${targets[i]}:`, err);
       }
     }
   }
@@ -441,15 +450,44 @@ export class ExpenseFinanceService {
       (claim as any).raisedMode === 'OnBehalf' ||
       Boolean((claim as any).raisedOnBehalfOf);
 
+    const isManagerRoleName = (roleVal?: string): boolean => {
+      const r = String(roleVal || '').toLowerCase().trim();
+      return (
+        r === 'reporting manager' ||
+        r === 'reportingmanager' ||
+        r === 'project manager' ||
+        r === 'projectmanager'
+      );
+    };
+
+    const auditEntries = parseAuditTrail((claim as any).auditTrail as string | undefined);
+    const submitAuditEntry = auditEntries.find(entry => {
+      const action = String((entry as any)?.action || '').toLowerCase();
+      return action.indexOf('submit') !== -1;
+    }) || auditEntries[0];
+
+    const submitterRoleFromClaim =
+      (claim as any).submitterRole ||
+      (claim.claimant as any)?.role ||
+      (submitAuditEntry as any)?.actorRole ||
+      '';
+
+    const skipReportingManager =
+      isOnBehalf ||
+      (claim as any).skipReportingManagerApproval === true ||
+      isManagerRoleName(submitterRoleFromClaim);
+
     let nextStatus: string;
     let actionLabel: string;
 
     if (isPendingFinanceExpenseStatus(claim.status)) {
-      nextStatus = isOnBehalf
+      nextStatus = skipReportingManager
         ? ExpenseWorkflowStatus.PendingPurchaseAdmin
         : ExpenseWorkflowStatus.PendingReportingManager;
       actionLabel = isOnBehalf
         ? 'Finance Manager (PurchasePerson) verified on-behalf claim, forwarded to Purchase Admin'
+        : skipReportingManager
+        ? `Finance Manager (PurchasePerson) verified ${submitterRoleFromClaim || 'Manager'} claim, forwarded directly to Purchase Admin (Reporting Manager approval skipped)`
         : 'Finance Manager (PurchasePerson) verified bills & net payable, forwarded to Reporting Manager';
     } else if (claim.status === ExpenseWorkflowStatus.PendingReportingManager) {
       nextStatus = ExpenseWorkflowStatus.PendingPurchaseAdmin;
@@ -543,7 +581,18 @@ export class ExpenseFinanceService {
       comment: cleanReason
     });
 
-    await this.tryWriteAuditTrail(spRes.itemIds || [spRes.itemId], spRes.listTitle, nextAudit);
+    const rejectedByRole =
+      actorRole ||
+      (claim.status === ExpenseWorkflowStatus.PendingPurchaseAdmin
+        ? 'Admin Head'
+        : 'Finance Manager');
+
+    await this.tryWriteAuditTrail(
+      spRes.itemIds || [spRes.itemId],
+      spRes.listTitle,
+      nextAudit,
+      rejectedByRole
+    );
 
     const updatedClaim: IExpensePayload & { auditTrail?: string } = {
       ...claim,

@@ -1774,6 +1774,8 @@ export class ExpenseSPService {
    */
   public async createExpenseClaimInSP(claimPayload: any): Promise<{
     itemId: number;
+    itemIds?: number[];
+    itemIdByEntryId?: { [entryId: string]: number };
     listTitle: string;
     resolvedTravelId: string | number;
     claimReference: string;
@@ -2009,9 +2011,14 @@ export class ExpenseSPService {
     const startDateField = this.findMatchingField(fields, ['StartDate', 'Start_x0020_Date', 'CheckInDate', 'CheckIn'], ['start', 'date']);
     const endDateField = this.findMatchingField(fields, ['EndDate', 'End_x0020_Date', 'CheckOutDate', 'CheckOut'], ['end', 'date']);
     const modeField = this.findMatchingField(fields, ['ModeOfTransport', 'Mode_x0020_of_x0020_Transport', 'ModeOfTransp', 'TransportMode']);
+    const classField = this.findMatchingField(fields, ['TravelClass', 'Class_x0020_Category', 'Class', 'Category']);
+    const invoiceField = this.findMatchingField(fields, ['InvoiceNumber', 'Invoice_x0020_Number', 'InvoiceNo', 'Invoice'], ['invoice']);
+    const merchantField = this.findMatchingField(fields, ['Merchant', 'MerchantName', 'Vendor', 'VendorName', 'Restaurant'], ['merchant']);
+    const hotelField = this.findMatchingField(fields, ['HotelName', 'Hotel_x0020_Name', 'Hotel'], ['hotel']);
     const foodTypeField = this.findMatchingField(fields, ['FoodType', 'Food_x0020_Type', 'PerDiemType'], ['food', 'type']);
     const otherTypeField = this.findMatchingField(fields, ['OtherExpenseType', 'Other_x0020_Expense_x0020_Type', 'OtherType'], ['other', 'type']);
     const notesField = this.findMatchingField(fields, ['ExpenseNotes', 'Expense_x0020_Notes', 'Notes', 'Details', 'Description', 'Remarks'], ['expense', 'note']);
+    const auditTrailField = this.findMatchingField(fields, ['AuditTrail', 'Audit_x0020_Trail'], ['audit', 'trail']);
     const claimStatusField = this.findMatchingField(fields, ['ClaimStatus', 'Claim_x0020_Status', 'Status', 'ApprovalStatus'], ['claim', 'status']);
 
     const expenseTypeSynonyms: { [key: string]: string[] } = {
@@ -2104,8 +2111,149 @@ export class ExpenseSPService {
       });
     }
 
+    // 7. Persist initial AuditTrail JSON if column exists (records submitter role for RM/PM routing)
+    if (auditTrailField && claimPayload.auditTrail) {
+      assignTyped(auditTrailField, String(claimPayload.auditTrail));
+    }
+
+    // Build per-entry row payloads (1 SharePoint row per expense item sharing the same Title / CLM-YYYY-####)
+    const rowsToCreate = expensesList.length > 0 ? expensesList : [firstExp];
+    const baseBody: any = { ...body };
+    // Strip all category-specific columns from baseBody so rows never bleed fields across categories
+    [
+      expTypeField,
+      amountField,
+      dateField,
+      fromField,
+      toField,
+      startDateField,
+      endDateField,
+      modeField,
+      classField,
+      invoiceField,
+      merchantField,
+      hotelField,
+      foodTypeField,
+      otherTypeField,
+      notesField
+    ].forEach(f => {
+      if (f && f.InternalName && baseBody[f.InternalName] !== undefined) {
+        delete baseBody[f.InternalName];
+      }
+    });
+
+    const buildEntryBody = (entry: any, isSingleFallback: boolean): any => {
+      if (isSingleFallback) return { ...body };
+      const entryBody: any = { ...baseBody };
+      const eMeta = entry.meta || {};
+      const catKey = String(entry.categoryKey || '').toLowerCase();
+      const catLabel = String(entry.category || '').toLowerCase();
+      const isTravelOrLocal =
+        catKey === 'travel' ||
+        catKey === 'local' ||
+        catLabel.indexOf('travel') !== -1 ||
+        catLabel.indexOf('conveyance') !== -1;
+      const isAccommodation = catKey === 'accommodation' || catLabel.indexOf('accommodation') !== -1;
+      const isFood = catKey === 'perdiem' || catLabel.indexOf('food') !== -1 || catLabel.indexOf('per diem') !== -1;
+      const isOther = catKey === 'other' || (!isTravelOrLocal && !isAccommodation && !isFood);
+
+      const assignOn = (target: any, field: any, rawVal: any, synonyms?: { [key: string]: string[] }): void => {
+        if (!field || rawVal === undefined || rawVal === null || rawVal === '') return;
+        const typeStr = String(field.TypeAsString || '');
+        if (typeStr === 'Choice' || typeStr === 'MultiChoice') {
+          const choices: string[] = Array.isArray(field.Choices) ? field.Choices : [];
+          let resolvedVal = String(rawVal);
+          if (choices.length > 0) {
+            const candidates = (synonyms && synonyms[resolvedVal]) ? synonyms[resolvedVal] : [resolvedVal];
+            let matched: string | undefined;
+            for (let c = 0; c < candidates.length && !matched; c++) {
+              const cand = candidates[c].toLowerCase();
+              matched = choices.find(ch => String(ch).toLowerCase() === cand);
+            }
+            if (matched) resolvedVal = matched;
+            else if (!field.FillInChoice) return;
+          }
+          target[field.InternalName] = typeStr === 'MultiChoice' ? { results: [resolvedVal] } : resolvedVal;
+        } else if (typeStr === 'DateTime') {
+          const d = new Date(rawVal);
+          if (!isNaN(d.getTime())) target[field.InternalName] = d.toISOString();
+        } else if (typeStr === 'Number' || typeStr === 'Currency') {
+          const n = Number(rawVal);
+          if (!isNaN(n)) target[field.InternalName] = n;
+        } else {
+          target[field.InternalName] = String(rawVal);
+        }
+      };
+
+      if (expTypeField) {
+        assignOn(entryBody, expTypeField, entry.category || 'Other Expenses', expenseTypeSynonyms);
+      }
+      const entryAmt = Number(entry.amount || 0);
+      if (amountField && !isNaN(entryAmt) && entryAmt > 0) {
+        entryBody[amountField.InternalName] = entryAmt;
+      }
+      const eDate =
+        entry.date ||
+        eMeta.travelDate ||
+        eMeta.localDate ||
+        eMeta.checkIn ||
+        eMeta.startDate ||
+        eMeta.billDate ||
+        eMeta.date ||
+        claimPayload.submissionDate;
+      if (dateField && eDate) assignOn(entryBody, dateField, eDate);
+
+      if (isTravelOrLocal) {
+        const eFrom = eMeta.origin || eMeta.from || '';
+        const eTo = eMeta.destination || eMeta.to || '';
+        if (fromField && eFrom) assignOn(entryBody, fromField, eFrom);
+        if (toField && eTo) assignOn(entryBody, toField, eTo);
+        if (modeField && eMeta.mode) assignOn(entryBody, modeField, eMeta.mode);
+        if (classField && (eMeta.travelClass || eMeta.class)) {
+          assignOn(entryBody, classField, eMeta.travelClass || eMeta.class);
+        }
+      } else if (isAccommodation) {
+        if (fromField && (eMeta.location || eMeta.hotel)) {
+          assignOn(entryBody, fromField, eMeta.location || eMeta.hotel);
+        }
+        if (hotelField && eMeta.hotel) assignOn(entryBody, hotelField, eMeta.hotel);
+        if (startDateField && eMeta.checkIn) assignOn(entryBody, startDateField, eMeta.checkIn);
+        if (endDateField && eMeta.checkOut) assignOn(entryBody, endDateField, eMeta.checkOut);
+      } else if (isFood) {
+        if (foodTypeField && eMeta.type) assignOn(entryBody, foodTypeField, eMeta.type);
+        if (startDateField && eMeta.startDate) assignOn(entryBody, startDateField, eMeta.startDate);
+        if (endDateField && eMeta.endDate) assignOn(entryBody, endDateField, eMeta.endDate);
+      } else if (isOther) {
+        if (otherTypeField && eMeta.type) assignOn(entryBody, otherTypeField, eMeta.type);
+      }
+
+      if (invoiceField && eMeta.invoice) {
+        assignOn(entryBody, invoiceField, eMeta.invoice);
+      }
+      if (isAccommodation) {
+        if (hotelField && eMeta.hotel) assignOn(entryBody, hotelField, eMeta.hotel);
+        if (merchantField && eMeta.hotel && merchantField.InternalName !== hotelField?.InternalName) {
+          assignOn(entryBody, merchantField, eMeta.hotel);
+        }
+      } else {
+        const eMerchant = isFood
+          ? (eMeta.restaurant || eMeta.merchant || '')
+          : (eMeta.merchant || '');
+        if (merchantField && eMerchant) {
+          assignOn(entryBody, merchantField, eMerchant);
+        }
+      }
+      if (notesField) {
+        const entryNote = `${entry.category || 'Expense'}: ${entry.details || ''} (${claimPayload.financials?.currency || 'INR'} ${entryAmt.toFixed(2)})`;
+        assignOn(entryBody, notesField, entryNote);
+      }
+      return entryBody;
+    };
+
+    const firstRowBody = rowsToCreate.length > 0 ? buildEntryBody(rowsToCreate[0], false) : body;
+
     // Step 2: Field-by-field comparison against live SharePoint schema before sending POST
-    this.auditPayloadAgainstSchema(listTitle, fields, body, existingItems);
+    this.auditPayloadAgainstSchema(listTitle, fields, firstRowBody, existingItems);
 
     // Step 1 & 4: POST new item to SharePoint list (NEVER PATCH/MERGE/PUT) with Request Digest & SPHttpClient.configurations.v1
     const postUrl = `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items`;
@@ -2122,11 +2270,12 @@ export class ExpenseSPService {
       method: 'POST',
       url: postUrl,
       hasRequestDigest: Boolean(digest),
-      body
+      totalEntries: rowsToCreate.length,
+      body: firstRowBody
     });
 
     const postResp = await this.context.spHttpClient.post(postUrl, SPHttpClient.configurations.v1, {
-      body: JSON.stringify(body),
+      body: JSON.stringify(firstRowBody),
       headers
     });
 
@@ -2160,6 +2309,41 @@ export class ExpenseSPService {
       throw new Error(missingIdMsg);
     }
 
+    const createdItemIds: number[] = [Number(itemId)];
+    const itemIdByEntryId: { [entryId: string]: number } = {};
+    if (rowsToCreate[0]?.id) {
+      itemIdByEntryId[String(rowsToCreate[0].id)] = Number(itemId);
+    }
+
+    // Create additional rows under the same Claim Reference (Title) when claim has multiple entries
+    for (let r = 1; r < rowsToCreate.length; r++) {
+      const entry = rowsToCreate[r];
+      const entryBody = buildEntryBody(entry, false);
+      const extraResp = await this.context.spHttpClient.post(postUrl, SPHttpClient.configurations.v1, {
+        body: JSON.stringify(entryBody),
+        headers
+      });
+      const extraText = await extraResp.text();
+      if (extraResp.status !== 201) {
+        throw new Error(
+          `SharePoint POST for entry #${r + 1} (${entry.category || 'Expense'}) failed (HTTP ${extraResp.status}): ${this.extractSPErrorMessage(extraText)}`
+        );
+      }
+      let extraCreated: any = null;
+      try {
+        extraCreated = extraText ? JSON.parse(extraText) : null;
+      } catch {
+        extraCreated = null;
+      }
+      const extraId = extraCreated ? (extraCreated.Id || extraCreated.ID) : undefined;
+      if (extraId) {
+        createdItemIds.push(Number(extraId));
+        if (entry?.id) {
+          itemIdByEntryId[String(entry.id)] = Number(extraId);
+        }
+      }
+    }
+
     // Step 5: Query list after POST to verify total item count & new item's Id + Title
     let listItemCount = existingItems.length + 1;
     let verifiedTitle = resolvedClaimRef;
@@ -2191,6 +2375,8 @@ export class ExpenseSPService {
 
     return {
       itemId: Number(itemId),
+      itemIds: createdItemIds,
+      itemIdByEntryId,
       listTitle,
       resolvedTravelId,
       claimReference: verifiedTitle,
@@ -2388,6 +2574,41 @@ export class ExpenseSPService {
               }
             });
 
+            // Bills specifically linked to this SharePoint Expense row by ExpenseIDId (preferred)
+            const rowSpecificDocs = expenseDocs.filter(
+              doc =>
+                itemIdStr &&
+                doc.expenseItemId !== undefined &&
+                doc.expenseItemId !== null &&
+                String(doc.expenseItemId).trim() === itemIdStr
+            );
+            const fallbackBillNames = (
+              mappedBillFile
+                ? [mappedBillFile]
+                : rowSpecificDocs.length > 0
+                ? rowSpecificDocs.map(d => d.name)
+                : mappedListAttachments.map(a => a.name)
+            ).filter(Boolean);
+            const resolvedMappedBillName = fallbackBillNames[0] || undefined;
+
+            const merchantVal = String(
+              item.Merchant || item.Vendor || item.VendorName || item.Restaurant || item.HotelName || item.Hotel || ''
+            ).trim();
+            const invoiceVal = String(
+              item.InvoiceNumber || item.Invoice_x0020_Number || item.InvoiceNo || item.Invoice || ''
+            ).trim();
+            const expTypeLower = String(expenseType || '').toLowerCase();
+            const resolvedCategoryKey =
+              expTypeLower.indexOf('local') !== -1 || expTypeLower.indexOf('conveyance') !== -1
+                ? 'local'
+                : expTypeLower.indexOf('travel') !== -1
+                ? 'travel'
+                : expTypeLower.indexOf('accommodation') !== -1 || expTypeLower.indexOf('hotel') !== -1
+                ? 'accommodation'
+                : expTypeLower.indexOf('food') !== -1 || expTypeLower.indexOf('per diem') !== -1
+                ? 'perdiem'
+                : 'other';
+
             return {
               id: item.Id,
               spListTitle: listTitle,
@@ -2424,11 +2645,40 @@ export class ExpenseSPService {
                 {
                   id: `exp-${item.Id}`,
                   category: expenseType,
-                  categoryKey: 'other',
+                  categoryKey: resolvedCategoryKey,
                   details: item.ExpenseNotes || item.Details || item.Description || `${expenseType}${fromLoc && toLoc ? ` (${fromLoc} to ${toLoc})` : ''}${checkIn ? ` [${checkIn} to ${checkOut}]` : ''}`,
                   amount: amount,
                   date: expDate,
-                  mappedBillFileName: mappedBillFile || undefined
+                  mappedBillFileName: resolvedMappedBillName,
+                  meta: {
+                    ...(merchantVal ? { merchant: merchantVal } : {}),
+                    ...(invoiceVal ? { invoice: invoiceVal } : {}),
+                    ...(resolvedCategoryKey === 'travel' || resolvedCategoryKey === 'local'
+                      ? {
+                          ...(mode ? { mode } : {}),
+                          ...(fromLoc ? { origin: fromLoc } : {}),
+                          ...(toLoc ? { destination: toLoc } : {})
+                        }
+                      : {}),
+                    ...(resolvedCategoryKey === 'accommodation'
+                      ? {
+                          ...(checkIn ? { checkIn } : {}),
+                          ...(checkOut ? { checkOut } : {}),
+                          ...(merchantVal ? { hotel: merchantVal } : {}),
+                          ...(fromLoc ? { location: fromLoc } : {})
+                        }
+                      : {}),
+                    ...(resolvedCategoryKey === 'perdiem'
+                      ? {
+                          ...(item.FoodType ? { type: item.FoodType } : {}),
+                          ...(checkIn ? { startDate: checkIn } : {}),
+                          ...(checkOut ? { endDate: checkOut } : {})
+                        }
+                      : {}),
+                    ...(fallbackBillNames.length > 0
+                      ? { billFiles: fallbackBillNames, billFile: fallbackBillNames.join(', ') }
+                      : {})
+                  }
                 }
               ],
               financials: {

@@ -844,11 +844,18 @@ export class TravelDeskExpenseService {
     const digest = await this.getRequestDigest();
     const timestamp = new Date().toISOString();
     const notifyCol = notifyField.InternalName;
+    const isNotifyBool = String(notifyField.TypeAsString || '').toLowerCase() === 'boolean';
+    const formatNotify = (flag: boolean): boolean | string => (isNotifyBool ? flag : flag ? 'Yes' : 'No');
+    const isTruthyNotify = (val: any): boolean => {
+      if (val === true) return true;
+      const l = String(val || '').trim().toLowerCase();
+      return l === 'true' || l === 'yes' || l === '1';
+    };
     const rawNotifyById: Record<number, boolean> = {};
     freshRows.forEach((fr: any) => {
       const fid = Number(fr.Id || fr.ID || 0);
       if (fid > 0) {
-        rawNotifyById[fid] = fr[notifyCol] === true || String(fr[notifyCol]).toLowerCase() === 'true';
+        rawNotifyById[fid] = isTruthyNotify(fr[notifyCol]);
       }
     });
     const sortedRows = mappedFresh.slice().sort((a, b) => a.itemId - b.itemId);
@@ -869,7 +876,7 @@ export class TravelDeskExpenseService {
         const row = orderedRows[i];
         const body: Record<string, any> = {
           [statusField.InternalName]: targetStatus,
-          [notifyCol]: row.itemId === notifyRowId
+          [notifyCol]: formatNotify(row.itemId === notifyRowId)
         };
 
         if (auditField) {
@@ -901,7 +908,7 @@ export class TravelDeskExpenseService {
         try {
           const revertBody: Record<string, any> = {
             [statusField.InternalName]: b.prevStatus,
-            [notifyCol]: b.prevNotify
+            [notifyCol]: formatNotify(b.prevNotify)
           };
           if (auditField) revertBody[auditField.InternalName] = b.prevAudit;
           await this.mergeListItem(schema.listTitle, b.itemId, revertBody, digest);
@@ -988,11 +995,18 @@ export class TravelDeskExpenseService {
     const digest = await this.getRequestDigest();
     const timestamp = new Date().toISOString();
     const notifyCol = notifyField.InternalName;
+    const isNotifyBool = String(notifyField.TypeAsString || '').toLowerCase() === 'boolean';
+    const formatNotify = (flag: boolean): boolean | string => (isNotifyBool ? flag : flag ? 'Yes' : 'No');
+    const isTruthyNotify = (val: any): boolean => {
+      if (val === true) return true;
+      const l = String(val || '').trim().toLowerCase();
+      return l === 'true' || l === 'yes' || l === '1';
+    };
     const rawNotifyById: Record<number, boolean> = {};
     freshRows.forEach((fr: any) => {
       const fid = Number(fr.Id || fr.ID || 0);
       if (fid > 0) {
-        rawNotifyById[fid] = fr[notifyCol] === true || String(fr[notifyCol]).toLowerCase() === 'true';
+        rawNotifyById[fid] = isTruthyNotify(fr[notifyCol]);
       }
     });
     const sortedRows = mappedFresh.slice().sort((a, b) => a.itemId - b.itemId);
@@ -1013,7 +1027,7 @@ export class TravelDeskExpenseService {
         const row = orderedRows[i];
         const body: Record<string, any> = {
           [statusField.InternalName]: targetStatus,
-          [notifyCol]: row.itemId === notifyRowId
+          [notifyCol]: formatNotify(row.itemId === notifyRowId)
         };
 
         if (rejectedByRoleField) {
@@ -1048,7 +1062,7 @@ export class TravelDeskExpenseService {
         try {
           const revertBody: Record<string, any> = {
             [statusField.InternalName]: b.prevStatus,
-            [notifyCol]: b.prevNotify
+            [notifyCol]: formatNotify(b.prevNotify)
           };
           if (auditField) revertBody[auditField.InternalName] = b.prevAudit;
           await this.mergeListItem(schema.listTitle, b.itemId, revertBody, digest);
@@ -1555,11 +1569,18 @@ export class TravelDeskExpenseService {
         );
       }
 
+      const notifyCol = notifyField.InternalName;
+      const notifyType = String(notifyField.TypeAsString || '').toLowerCase();
+      const formatNotify = (flag: boolean): boolean | string => {
+        if (notifyType === 'boolean') return flag;
+        return flag ? 'Yes' : 'No';
+      };
+
       for (let i = 0; i < params.entries.length; i++) {
         const entry = params.entries[i];
         const body: Record<string, any> = {
           Title: claimNumber,
-          [notifyField.InternalName]: i === params.entries.length - 1
+          [notifyCol]: formatNotify(i === params.entries.length - 1)
         };
 
         assignIfExists(body, ['ExpenseType'], entry.expenseType);

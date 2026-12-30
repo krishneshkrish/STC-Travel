@@ -921,6 +921,13 @@ export class ReportingManagerExpenseService implements IDocumentBlobFetcher {
       );
     }
     const notifyCol = notifyField.InternalName;
+    const isNotifyBool = String(notifyField.TypeAsString || '').toLowerCase() === 'boolean';
+    const formatNotify = (flag: boolean): boolean | string => (isNotifyBool ? flag : flag ? 'Yes' : 'No');
+    const isTruthyNotify = (val: any): boolean => {
+      if (val === true) return true;
+      const l = String(val || '').trim().toLowerCase();
+      return l === 'true' || l === 'yes' || l === '1';
+    };
 
     // Re-read all rows and verify role, ownership, OnBehalf exclusion, and live status before writing
     const mappedFresh = await this.verifyOwnershipAndGetRows(user, claimNumber, schema);
@@ -929,7 +936,7 @@ export class ReportingManagerExpenseService implements IDocumentBlobFetcher {
     rawNotifyRows.forEach((fr: any) => {
       const fid = Number(fr.Id || fr.ID || 0);
       if (fid > 0) {
-        rawNotifyById[fid] = fr[notifyCol] === true || String(fr[notifyCol]).toLowerCase() === 'true';
+        rawNotifyById[fid] = isTruthyNotify(fr[notifyCol]);
       }
     });
     const sortedRows = mappedFresh.slice().sort((a, b) => a.itemId - b.itemId);
@@ -953,7 +960,7 @@ export class ReportingManagerExpenseService implements IDocumentBlobFetcher {
         const row = orderedRows[i];
         const body: Record<string, any> = {
           [statusField.InternalName]: targetStatus,
-          [notifyCol]: row.itemId === notifyRowId
+          [notifyCol]: formatNotify(row.itemId === notifyRowId)
         };
         if (rejectedByRoleField && rejectedByRole) {
           body[rejectedByRoleField.InternalName] = rejectedByRole;
@@ -991,7 +998,7 @@ export class ReportingManagerExpenseService implements IDocumentBlobFetcher {
         try {
           const revertBody: Record<string, any> = {
             [statusField.InternalName]: b.prevStatus,
-            [notifyCol]: b.prevNotify
+            [notifyCol]: formatNotify(b.prevNotify)
           };
           if (auditField) revertBody[auditField.InternalName] = b.prevAudit;
           await this.mergeListItem(schema.listTitle, b.itemId, revertBody, digest);

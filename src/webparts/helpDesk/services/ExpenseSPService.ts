@@ -2022,6 +2022,12 @@ export class ExpenseSPService {
     const notesField = this.findMatchingField(fields, ['ExpenseNotes', 'Expense_x0020_Notes', 'Notes', 'Details', 'Description', 'Remarks'], ['expense', 'note']);
     const auditTrailField = this.findMatchingField(fields, ['AuditTrail', 'Audit_x0020_Trail'], ['audit', 'trail']);
     const claimStatusField = this.findMatchingField(fields, ['ClaimStatus', 'Claim_x0020_Status', 'Status', 'ApprovalStatus'], ['claim', 'status']);
+    const isNotifyRowField = this.findMatchingField(fields, ['IsNotifyRow', 'Is_x0020_Notify_x0020_Row']);
+    if (!isNotifyRowField) {
+      throw new Error(
+        `SharePoint list '${listTitle}' is missing the required 'IsNotifyRow' (Yes/No) column. Cannot save expense claim without it.`
+      );
+    }
 
     const expenseTypeSynonyms: { [key: string]: string[] } = {
       'Travelling Expenses': ['Travelling Expenses', 'Travel', 'Travel Expenses', 'Travelling', 'Air / Rail / Bus'],
@@ -2263,6 +2269,8 @@ export class ExpenseSPService {
     };
 
     const firstRowBody = rowsToCreate.length > 0 ? buildEntryBody(rowsToCreate[0], false) : body;
+    // Set IsNotifyRow = true ONLY on the last row, false on all earlier rows
+    firstRowBody[isNotifyRowField.InternalName] = rowsToCreate.length <= 1;
 
     // Step 2: Field-by-field comparison against live SharePoint schema before sending POST
     this.auditPayloadAgainstSchema(listTitle, fields, firstRowBody, existingItems);
@@ -2327,33 +2335,69 @@ export class ExpenseSPService {
       itemIdByEntryId[String(rowsToCreate[0].id)] = Number(itemId);
     }
 
-    // Create additional rows under the same Claim Reference (Title) when claim has multiple entries
-    for (let r = 1; r < rowsToCreate.length; r++) {
-      const entry = rowsToCreate[r];
-      const entryBody = buildEntryBody(entry, false);
-      const extraResp = await this.context.spHttpClient.post(postUrl, SPHttpClient.configurations.v1, {
-        body: JSON.stringify(entryBody),
-        headers
-      });
-      const extraText = await extraResp.text();
-      if (extraResp.status !== 201) {
-        throw new Error(
-          `SharePoint POST for entry #${r + 1} (${entry.category || 'Expense'}) failed (HTTP ${extraResp.status}): ${this.extractSPErrorMessage(extraText)}`
-        );
-      }
-      let extraCreated: any = null;
-      try {
-        extraCreated = extraText ? JSON.parse(extraText) : null;
-      } catch {
-        extraCreated = null;
-      }
-      const extraId = extraCreated ? (extraCreated.Id || extraCreated.ID) : undefined;
-      if (extraId) {
-        createdItemIds.push(Number(extraId));
-        if (entry?.id) {
-          itemIdByEntryId[String(entry.id)] = Number(extraId);
+    // Create additional rows under the same Claim Reference (Title) sequentially (no Promise.all).
+    // If any row fails, roll back all previously created rows so retries cannot create duplicates.
+    try {
+      for (let r = 1; r < rowsToCreate.length; r++) {
+        const entry = rowsToCreate[r];
+        const entryBody = buildEntryBody(entry, false);
+        const isLastRow = r === rowsToCreate.length - 1;
+        entryBody[isNotifyRowField.InternalName] = isLastRow;
+
+        const extraResp = await this.context.spHttpClient.post(postUrl, SPHttpClient.configurations.v1, {
+          body: JSON.stringify(entryBody),
+          headers
+        });
+        const extraText = await extraResp.text();
+        if (extraResp.status !== 201) {
+          throw new Error(
+            `SharePoint POST for entry #${r + 1} (${entry.category || 'Expense'}) failed (HTTP ${extraResp.status}): ${this.extractSPErrorMessage(extraText)}`
+          );
+        }
+        let extraCreated: any = null;
+        try {
+          extraCreated = extraText ? JSON.parse(extraText) : null;
+        } catch {
+          extraCreated = null;
+        }
+        const extraId = extraCreated ? (extraCreated.Id || extraCreated.ID) : undefined;
+        if (extraId) {
+          createdItemIds.push(Number(extraId));
+          if (entry?.id) {
+            itemIdByEntryId[String(entry.id)] = Number(extraId);
+          }
         }
       }
+    } catch (createErr: any) {
+      // Roll back every row created so far (reverse order) and do not leave partial/notify rows behind
+      const delHeaders: { [key: string]: string } = {
+        'Accept': 'application/json;odata=nometadata',
+        'odata-version': '',
+        'IF-MATCH': '*',
+        'X-HTTP-Method': 'DELETE'
+      };
+      if (digest) delHeaders['X-RequestDigest'] = digest;
+
+      const rollbackErrors: string[] = [];
+      for (let d = createdItemIds.length - 1; d >= 0; d--) {
+        const delId = createdItemIds[d];
+        try {
+          const delResp = await this.context.spHttpClient.post(
+            `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${delId})`,
+            SPHttpClient.configurations.v1,
+            { headers: delHeaders }
+          );
+          if (!delResp.ok) {
+            rollbackErrors.push(`item #${delId} (HTTP ${delResp.status})`);
+          }
+        } catch (rbErr: any) {
+          rollbackErrors.push(`item #${delId} (${rbErr?.message || rbErr})`);
+        }
+      }
+      const rbNote = rollbackErrors.length > 0
+        ? ` Rollback warning: ${rollbackErrors.join('; ')}.`
+        : ' All previously saved rows were rolled back so you can safely retry.';
+      throw new Error(`Expense claim save failed: ${createErr?.message || createErr}.${rbNote}`);
     }
 
     // Step 5: Query list after POST to verify total item count & new item's Id + Title
@@ -2752,36 +2796,31 @@ export class ExpenseSPService {
    * When multiple rows share the same Title/ClaimReference (multi-row claims),
    * ALL matching rows are updated so no entry is left on a stale status.
    */
+  /**
+   * Updates status (and optional extra fields in the same MERGE) of an Expense claim in SharePoint.
+   * Fetches EVERY row with the same Title (regardless of ExpenseType), guarantees exactly one row
+   * has IsNotifyRow = true, updates all non-notify rows sequentially FIRST, and updates the notify
+   * row strictly LAST. Rolls back updated rows if any row fails so the notify row is never touched.
+   * Never writes LastNotifiedStatus.
+   */
   public async updateExpenseClaimStatus(
     itemId: number | string | undefined,
     newStatus: string,
-    claimReference?: string
+    claimReference?: string,
+    extraFields?: Record<string, any>
   ): Promise<{ ok: boolean; itemId: number; itemIds: number[]; listTitle: string; updatedField: string; appliedStatus: string }> {
     const siteUrl = Endpoints.SiteUrl.replace(/\/$/, '');
     const schema = await this.getExpenseListSchema();
     const listTitle = schema.listTitle;
     const escTitle = listTitle.replace(/'/g, "''");
 
-    const numericId = itemId !== undefined && itemId !== null && !isNaN(Number(itemId)) && Number(itemId) > 0
-      ? Number(itemId)
-      : 0;
-
-    const targetIds: number[] = [];
-    if (claimReference && claimReference.trim()) {
-      const matchingIds = await this.getItemIdsByClaimReference(claimReference, listTitle);
-      matchingIds.forEach(id => {
-        if (targetIds.indexOf(id) === -1) targetIds.push(id);
-      });
-    }
-    if (numericId > 0 && targetIds.indexOf(numericId) === -1) {
-      targetIds.push(numericId);
-    }
-
-    if (targetIds.length === 0) {
+    const isNotifyRowField = this.findMatchingField(schema.fields, ['IsNotifyRow', 'Is_x0020_Notify_x0020_Row']);
+    if (!isNotifyRowField) {
       throw new Error(
-        `Claim '${claimReference || itemId || 'Unknown'}' does not exist in SharePoint list '${listTitle}' (only cached locally). Submit a claim to SharePoint first.`
+        `SharePoint list '${listTitle}' is missing the required 'IsNotifyRow' (Yes/No) column. Cannot update claim status safely without it.`
       );
     }
+    const notifyCol = isNotifyRowField.InternalName;
 
     const statusField = this.findMatchingField(
       schema.fields,
@@ -2794,6 +2833,74 @@ export class ExpenseSPService {
         `SharePoint list '${listTitle}' does not have a ClaimStatus/Status column (available columns: ${schema.fields.map((f: any) => f.InternalName).join(', ')}).`
       );
     }
+    const colName = statusField.InternalName;
+
+    const numericId = itemId !== undefined && itemId !== null && !isNaN(Number(itemId)) && Number(itemId) > 0
+      ? Number(itemId)
+      : 0;
+
+    // Fetch EVERY row sharing the same claim ID (Title), regardless of ExpenseType
+    let fetchedRows: Array<{ id: number; prevStatus: any; prevNotify: boolean }> = [];
+    if (claimReference && claimReference.trim()) {
+      const escRef = claimReference.trim().replace(/'/g, "''");
+      const queryUrl = `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items?$select=Id,Title,${encodeURIComponent(colName)},${encodeURIComponent(notifyCol)}&$filter=Title eq '${escRef}'&$top=200`;
+      const qResp = await this.context.spHttpClient.get(queryUrl, SPHttpClient.configurations.v1);
+      if (qResp.ok) {
+        const qJson = await qResp.json();
+        const rows: any[] = qJson.value || (qJson.d && qJson.d.results) || [];
+        fetchedRows = rows
+          .map(r => ({
+            id: Number(r?.Id),
+            prevStatus: r?.[colName],
+            prevNotify: r?.[notifyCol] === true || String(r?.[notifyCol]).toLowerCase() === 'true'
+          }))
+          .filter(r => !isNaN(r.id) && r.id > 0);
+      }
+    }
+
+    if (numericId > 0 && !fetchedRows.some(r => r.id === numericId)) {
+      const singleResp = await this.context.spHttpClient.get(
+        `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${numericId})?$select=Id,Title,${encodeURIComponent(colName)},${encodeURIComponent(notifyCol)}`,
+        SPHttpClient.configurations.v1
+      );
+      if (singleResp.ok) {
+        const r = await singleResp.json();
+        const rid = Number(r?.Id);
+        if (!isNaN(rid) && rid > 0) {
+          fetchedRows.push({
+            id: rid,
+            prevStatus: r?.[colName],
+            prevNotify: r?.[notifyCol] === true || String(r?.[notifyCol]).toLowerCase() === 'true'
+          });
+        }
+      }
+    }
+
+    if (fetchedRows.length === 0) {
+      throw new Error(
+        `Claim '${claimReference || itemId || 'Unknown'}' does not exist in SharePoint list '${listTitle}' (only cached locally). Submit a claim to SharePoint first.`
+      );
+    }
+
+    // Deduplicate and sort by Id ascending
+    const uniqueMap: { [id: number]: { id: number; prevStatus: any; prevNotify: boolean } } = {};
+    fetchedRows.forEach(r => { uniqueMap[r.id] = r; });
+    const sortedRows = Object.keys(uniqueMap)
+      .map(k => uniqueMap[Number(k)])
+      .sort((a, b) => a.id - b.id);
+
+    // Guarantee EXACTLY ONE notify row: prefer the highest-Id row already marked true; otherwise highest-Id row
+    const existingNotifyRows = sortedRows.filter(r => r.prevNotify);
+    const notifyRowId =
+      existingNotifyRows.length > 0
+        ? existingNotifyRows[existingNotifyRows.length - 1].id
+        : sortedRows[sortedRows.length - 1].id;
+
+    // Order strictly: all non-notify rows FIRST, the single notify row LAST
+    const orderedRows = [
+      ...sortedRows.filter(r => r.id !== notifyRowId),
+      ...sortedRows.filter(r => r.id === notifyRowId)
+    ];
 
     // Resolve exact Choice value if ClaimStatus/Status is a Choice column
     let valueToWrite = newStatus;
@@ -2836,9 +2943,15 @@ export class ExpenseSPService {
       }
     }
 
-    const colName = statusField.InternalName;
-    const payloadObj: any = {};
-    payloadObj[colName] = statusField.TypeAsString === 'MultiChoice' ? { results: [valueToWrite] } : valueToWrite;
+    const basePayload: any = {};
+    if (extraFields) {
+      Object.keys(extraFields).forEach(k => {
+        if (k.toLowerCase() !== 'lastnotifiedstatus') {
+          basePayload[k] = extraFields[k];
+        }
+      });
+    }
+    basePayload[colName] = statusField.TypeAsString === 'MultiChoice' ? { results: [valueToWrite] } : valueToWrite;
 
     const digest = await this.getRequestDigest(siteUrl);
     const headers: { [key: string]: string } = {
@@ -2850,23 +2963,64 @@ export class ExpenseSPService {
     };
     if (digest) headers['X-RequestDigest'] = digest;
 
-    for (let i = 0; i < targetIds.length; i++) {
-      const id = targetIds[i];
-      const url = `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${id})`;
-      const res = await this.context.spHttpClient.post(url, SPHttpClient.configurations.v1, {
-        headers,
-        body: JSON.stringify(payloadObj)
-      });
+    const updatedBackups: Array<{ id: number; prevStatus: any; prevNotify: boolean }> = [];
+    const targetIds = orderedRows.map(r => r.id);
 
-      if (!res.ok) {
-        const errText = await res.text();
-        const errMsg = `SharePoint status update failed on item #${id} (${colName}='${valueToWrite}') (HTTP ${res.status}): ${this.extractSPErrorMessage(errText)}`;
-        console.error(`[SPService] ${errMsg}`, { url, payloadObj, status: res.status, responseBody: errText });
-        throw new Error(errMsg);
+    try {
+      for (let i = 0; i < orderedRows.length; i++) {
+        const row = orderedRows[i];
+        const isNotifyRow = row.id === notifyRowId;
+        const rowPayload: any = {
+          ...basePayload,
+          [notifyCol]: isNotifyRow
+        };
+
+        const url = `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${row.id})`;
+        const res = await this.context.spHttpClient.post(url, SPHttpClient.configurations.v1, {
+          headers,
+          body: JSON.stringify(rowPayload)
+        });
+
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error(
+            `SharePoint status update failed on item #${row.id} (${colName}='${valueToWrite}') (HTTP ${res.status}): ${this.extractSPErrorMessage(errText)}`
+          );
+        }
+        updatedBackups.push(row);
       }
+    } catch (updateErr: any) {
+      // Stop immediately (notify row not touched if an earlier row failed) and roll back updated rows
+      const rollbackErrors: string[] = [];
+      for (let r = updatedBackups.length - 1; r >= 0; r--) {
+        const b = updatedBackups[r];
+        try {
+          const revertBody: any = {
+            [colName]: b.prevStatus,
+            [notifyCol]: b.prevNotify
+          };
+          const rbResp = await this.context.spHttpClient.post(
+            `${siteUrl}/_api/web/lists/getByTitle('${escTitle}')/items(${b.id})`,
+            SPHttpClient.configurations.v1,
+            { headers, body: JSON.stringify(revertBody) }
+          );
+          if (!rbResp.ok) {
+            rollbackErrors.push(`item #${b.id} (HTTP ${rbResp.status})`);
+          }
+        } catch (rbErr: any) {
+          rollbackErrors.push(`item #${b.id} (${rbErr?.message || rbErr})`);
+        }
+      }
+      const rbNote =
+        rollbackErrors.length > 0
+          ? ` Rollback errors: ${rollbackErrors.join('; ')}.`
+          : updatedBackups.length > 0
+          ? ' Previously updated rows were rolled back.'
+          : ' Notify row was not updated.';
+      throw new Error(`${updateErr?.message || updateErr}.${rbNote}`);
     }
 
-    console.log(`[SPService] Updated ${targetIds.length} row(s) [${targetIds.join(', ')}] (${claimReference || ''}) ${colName} to '${valueToWrite}' in '${listTitle}'`);
+    console.log(`[SPService] Updated ${targetIds.length} row(s) [${targetIds.join(', ')}] (notify row last: #${notifyRowId}) (${claimReference || ''}) ${colName} to '${valueToWrite}' in '${listTitle}'`);
     return {
       ok: true,
       itemId: targetIds[0],

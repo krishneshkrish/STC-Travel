@@ -4,7 +4,7 @@ import { Endpoints } from '../../../../constants/endpoints';
 import { ExpenseService, IExpensePayload } from '../../../../services/ExpenseService';
 import { ExpenseSPService } from '../../../../services/ExpenseSPService';
 import { TravelSPService, ITravelRequest } from '../../../../services/TravelSPService';
-import { appendAuditEntry } from '../../../../services/AuditTrailHelper';
+import { appendAuditEntry, parseAuditTrail } from '../../../../services/AuditTrailHelper';
 import {
   ExpenseWorkflowStatus,
   isFinalApprovedExpenseStatus,
@@ -450,15 +450,44 @@ export class ExpenseFinanceService {
       (claim as any).raisedMode === 'OnBehalf' ||
       Boolean((claim as any).raisedOnBehalfOf);
 
+    const isManagerRoleName = (roleVal?: string): boolean => {
+      const r = String(roleVal || '').toLowerCase().trim();
+      return (
+        r === 'reporting manager' ||
+        r === 'reportingmanager' ||
+        r === 'project manager' ||
+        r === 'projectmanager'
+      );
+    };
+
+    const auditEntries = parseAuditTrail((claim as any).auditTrail as string | undefined);
+    const submitAuditEntry = auditEntries.find(entry => {
+      const action = String((entry as any)?.action || '').toLowerCase();
+      return action.indexOf('submit') !== -1;
+    }) || auditEntries[0];
+
+    const submitterRoleFromClaim =
+      (claim as any).submitterRole ||
+      (claim.claimant as any)?.role ||
+      (submitAuditEntry as any)?.actorRole ||
+      '';
+
+    const skipReportingManager =
+      isOnBehalf ||
+      (claim as any).skipReportingManagerApproval === true ||
+      isManagerRoleName(submitterRoleFromClaim);
+
     let nextStatus: string;
     let actionLabel: string;
 
     if (isPendingFinanceExpenseStatus(claim.status)) {
-      nextStatus = isOnBehalf
+      nextStatus = skipReportingManager
         ? ExpenseWorkflowStatus.PendingPurchaseAdmin
         : ExpenseWorkflowStatus.PendingReportingManager;
       actionLabel = isOnBehalf
         ? 'Finance Manager (PurchasePerson) verified on-behalf claim, forwarded to Purchase Admin'
+        : skipReportingManager
+        ? `Finance Manager (PurchasePerson) verified ${submitterRoleFromClaim || 'Manager'} claim, forwarded directly to Purchase Admin (Reporting Manager approval skipped)`
         : 'Finance Manager (PurchasePerson) verified bills & net payable, forwarded to Reporting Manager';
     } else if (claim.status === ExpenseWorkflowStatus.PendingReportingManager) {
       nextStatus = ExpenseWorkflowStatus.PendingPurchaseAdmin;

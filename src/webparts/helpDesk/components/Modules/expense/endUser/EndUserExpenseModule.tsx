@@ -1,6 +1,8 @@
 import * as React from 'react';
 import { WebPartContext } from '@microsoft/sp-webpart-base';
 import { IUserInfo } from '../../../../services/AuthService';
+import { UserRole } from '../../../../services/RoleHelper';
+import { appendAuditEntry } from '../../../../services/AuditTrailHelper';
 import { TravelSPService, ITravelRequest } from '../../../../services/TravelSPService';
 import { ExpenseService, IExpenseItem, IExpensePayload, ExpenseCategoryKey } from '../../../../services/ExpenseService';
 import { ExpenseSPService } from '../../../../services/ExpenseSPService';
@@ -10,6 +12,7 @@ import { IEmployeeProfile } from '../../../../types/directory';
 import { isTravelApprovedForExpense } from '../../TravelModule';
 import { LocationAutocomplete } from '../../LocationAutocomplete';
 import { DownloadClaimFormModal } from '../../DownloadClaimFormModal';
+import { ExpenseResponsiveStyles } from '../components/ExpenseResponsiveStyles';
 import styles from '../../../wireframe.module.scss';
 
 export interface IExpenseModuleProps {
@@ -21,13 +24,19 @@ export interface IExpenseModuleProps {
 interface ILinkedTravelContext {
   id: string;
   ref: string;
+  origin?: string;
   destination: string;
   purpose: string;
   currency: string;
   advance: number;
+  anticipatedCost?: number;
   status: string;
   departureDate?: string;
   returnDate?: string;
+  tripType?: string;
+  travelType?: string;
+  modeOfTransport?: string;
+  travelClass?: string;
   employeeName: string;
   employeeEmail: string;
   department: string;
@@ -48,6 +57,14 @@ const ACCOMMODATION_TYPES: AccommodationType[] = [
 const FOOD_TYPES: FoodType[] = ['Per Diem', 'Food with Bill'];
 
 const TRAVEL_MODES = ['Flight', 'Train', 'Bus', 'Cab'] as const;
+const TRAVEL_CLASSES_BY_MODE: Record<string, string[]> = {
+  Flight: ['Economy', 'Premium Economy', 'Business', 'First Class'],
+  Train: ['Sleeper (SL)', 'AC 3 Tier (3A)', 'AC 2 Tier (2A)', 'AC 1st Class (1A)', 'Chair Car (CC)', 'Executive Chair Car (EC)'],
+  Bus: ['Non-AC', 'AC Seater', 'AC Sleeper', 'Volvo / Semi-Sleeper'],
+  Cab: ['Hatchback', 'Sedan', 'SUV', 'Executive']
+};
+const getClassesForTravelMode = (mode: string): string[] =>
+  TRAVEL_CLASSES_BY_MODE[mode] || ['Economy', 'Business'];
 const LOCAL_MODES = ['Cab', 'Auto', 'Metro', 'Bus'] as const;
 const OTHER_EXPENSE_TYPES = ['Customer Meeting', 'Event Ticket', 'Laundry', 'Parking', 'Other'] as const;
 
@@ -222,13 +239,19 @@ const readLinkedTravelFromSession = (user: IUserInfo): ILinkedTravelContext | nu
     return {
       id,
       ref: sessionStorage.getItem('active_expense_travel_ref') || id,
+      origin: sessionStorage.getItem('active_expense_travel_origin') || '',
       destination: sessionStorage.getItem('active_expense_travel_destination') || '',
       purpose: sessionStorage.getItem('active_expense_travel_purpose') || '',
       currency: sessionStorage.getItem('active_expense_travel_currency') || 'INR',
       advance: parseFloat(sessionStorage.getItem('active_expense_travel_advance') || '0') || 0,
+      anticipatedCost: parseFloat(sessionStorage.getItem('active_expense_travel_anticipated') || '0') || 0,
       status: sessionStorage.getItem('active_expense_travel_status') || '',
       departureDate: sessionStorage.getItem('active_expense_travel_departure') || '',
       returnDate: sessionStorage.getItem('active_expense_travel_return') || '',
+      tripType: sessionStorage.getItem('active_expense_travel_trip_type') || '',
+      travelType: sessionStorage.getItem('active_expense_travel_type') || '',
+      modeOfTransport: sessionStorage.getItem('active_expense_travel_mode') || '',
+      travelClass: sessionStorage.getItem('active_expense_travel_class') || '',
       employeeName: sessionStorage.getItem('active_expense_employee_name') || user.displayName || '',
       employeeEmail: sessionStorage.getItem('active_expense_employee_email') || user.email || '',
       department: sessionStorage.getItem('active_expense_employee_department') || user.department || ''
@@ -252,6 +275,7 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
   const [viewMode, setViewMode] = React.useState<'main' | 'detail'>('main');
   const [selectedClaim, setSelectedClaim] = React.useState<IExpensePayload | null>(null);
   const [selectedEntryId, setSelectedEntryId] = React.useState<string>('');
+  const [expandedDetailGroup, setExpandedDetailGroup] = React.useState<string>('');
   const [selectedBillIndex, setSelectedBillIndex] = React.useState<number>(0);
   const [resolvedBillUrls, setResolvedBillUrls] = React.useState<Record<string, string>>({});
   const [detailLinkedTravel, setDetailLinkedTravel] = React.useState<ITravelRequest | null>(null);
@@ -264,9 +288,11 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
   const [expenseDate, setExpenseDate] = React.useState<string>('');
   const [amountInput, setAmountInput] = React.useState<string>('');
   const [invoiceNumber, setInvoiceNumber] = React.useState<string>('');
+  const [merchantInput, setMerchantInput] = React.useState<string>('');
   const [detailsInput, setDetailsInput] = React.useState<string>('');
   // Travel / Local / Other fields (wireframe dynamic fields)
   const [travelMode, setTravelMode] = React.useState<string>('Flight');
+  const [travelClass, setTravelClass] = React.useState<string>('Economy');
   const [localMode, setLocalMode] = React.useState<string>('Cab');
   const [fromLocationInput, setFromLocationInput] = React.useState<string>('');
   const [toLocationInput, setToLocationInput] = React.useState<string>('');
@@ -286,9 +312,12 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
   const [entryBillsByItemId, setEntryBillsByItemId] = React.useState<Record<string, File[]>>({});
   const [billInputKey, setBillInputKey] = React.useState<number>(0);
   const [items, setItems] = React.useState<IExpenseItem[]>([]);
+  const [editingItemId, setEditingItemId] = React.useState<string | null>(null);
   const [formError, setFormError] = React.useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = React.useState<IExpensePayload | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState<boolean>(false);
+  const [showSubmitConfirm, setShowSubmitConfirm] = React.useState<boolean>(false);
+  const [claimSummaryInput, setClaimSummaryInput] = React.useState<string>('');
 
   const clearSubTypeFields = React.useCallback((preserveSubTypeSelection: boolean = false): void => {
     if (!preserveSubTypeSelection) {
@@ -296,6 +325,7 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
       setFoodType('');
     }
     setTravelMode('Flight');
+    setTravelClass('Economy');
     setLocalMode('Cab');
     setFromLocationInput('');
     setToLocationInput('');
@@ -313,6 +343,7 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
     setExpenseDate('');
     setAmountInput('');
     setInvoiceNumber('');
+    setMerchantInput('');
     setDetailsInput('');
   }, []);
 
@@ -321,7 +352,11 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
     try {
       const sessionTrip = readLinkedTravelFromSession(user);
       const userTrips = await travelSPService.getTravelRequests(user.email, false).catch(() => []);
-      const approved = userTrips.filter(t => isTravelApprovedForExpense(t.status));
+      const approved = userTrips.filter(
+        t =>
+          isTravelApprovedForExpense(t.status) &&
+          String(t.raisedMode || '').toLowerCase().trim() !== 'onbehalf'
+      );
       setApprovedTrips(approved);
 
       if (sessionTrip) {
@@ -336,16 +371,22 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
           setLinkedTrip({
             id: String(matched.id),
             ref: matched.travelNumber,
+            origin: matched.origin || sessionTrip.origin || '',
             destination: matched.destination,
             purpose: matched.purpose,
             currency: matched.forexExchange || matched.currency || 'INR',
             advance: Number(matched.advanceAmount || 0),
+            anticipatedCost: Number(matched.anticipatedCost ?? matched.estimatedCost ?? 0),
             status: matched.status,
             departureDate: matched.departureDate || sessionTrip.departureDate || '',
             returnDate: matched.returnDate || sessionTrip.returnDate || '',
-            employeeName: matched.requestedBy || matched.employeeName || sessionTrip.employeeName,
-            employeeEmail: matched.authorEmail || sessionTrip.employeeEmail,
-            department: matched.department || sessionTrip.department
+            tripType: matched.tripType || sessionTrip.tripType || '',
+            travelType: matched.travelType || matched.typeOfTravel || sessionTrip.travelType || '',
+            modeOfTransport: matched.modeOfTransport || sessionTrip.modeOfTransport || '',
+            travelClass: matched.travelClass || sessionTrip.travelClass || '',
+            employeeName: matched.groupEmployees ? (user.displayName || matched.requestedBy || sessionTrip.employeeName) : (matched.requestedBy || matched.employeeName || sessionTrip.employeeName),
+            employeeEmail: matched.groupEmployees ? (user.email || matched.authorEmail || sessionTrip.employeeEmail) : (matched.authorEmail || sessionTrip.employeeEmail),
+            department: matched.groupEmployees ? (user.department || matched.department || sessionTrip.department) : (matched.department || sessionTrip.department)
           });
         } else {
           setLinkedTrip(sessionTrip);
@@ -360,8 +401,55 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
         spClaims = [];
       }
 
+      // Group multiple SharePoint rows sharing the same Claim Reference (Title) into one claim payload
+      const groupedSpMap: { [ref: string]: IExpensePayload[] } = {};
+      const groupedSpOrder: string[] = [];
+      spClaims.forEach(row => {
+        const key = String(row.claimReference || (row.id !== undefined ? row.id : '')).trim();
+        if (!key) return;
+        if (!groupedSpMap[key]) {
+          groupedSpMap[key] = [];
+          groupedSpOrder.push(key);
+        }
+        groupedSpMap[key].push(row);
+      });
+
+      const groupedSpClaims: IExpensePayload[] = groupedSpOrder.map(ref => {
+        const rows = groupedSpMap[ref].slice().sort((a, b) => Number(a.id || 0) - Number(b.id || 0));
+        if (rows.length === 1) return rows[0];
+        const first = rows[0];
+        const mergedExpenses: IExpenseItem[] = [];
+        let mergedAttachments: any[] = [];
+        let sumTotal = 0;
+        const itemIds: number[] = [];
+        rows.forEach(r => {
+          const rid = Number(r.id || 0);
+          if (rid > 0 && itemIds.indexOf(rid) === -1) itemIds.push(rid);
+          if (Array.isArray(r.expenses)) {
+            r.expenses.forEach(ex => mergedExpenses.push(ex));
+          }
+          sumTotal += Number(r.financials?.totalClaim ?? r.totalAmount ?? 0);
+          mergedAttachments = ExpenseService.mergeAttachments(mergedAttachments, r.attachments);
+        });
+        const advance = Number(first.financials?.advanceDeducted ?? 0);
+        return {
+          ...first,
+          id: first.id,
+          itemIds,
+          totalAmount: parseFloat(sumTotal.toFixed(2)),
+          expenses: mergedExpenses,
+          financials: {
+            totalClaim: parseFloat(sumTotal.toFixed(2)),
+            advanceDeducted: advance,
+            netPayable: parseFloat((sumTotal - advance).toFixed(2)),
+            currency: first.financials?.currency || first.linkedTravel?.currency || 'INR'
+          },
+          attachments: mergedAttachments
+        };
+      });
+
       const combined = [...localClaims];
-      spClaims.forEach(sc => {
+      groupedSpClaims.forEach(sc => {
         const matchIdx = combined.findIndex(
           lc =>
             (sc.claimReference && lc.claimReference === sc.claimReference) ||
@@ -370,22 +458,40 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
         if (matchIdx === -1) {
           combined.push(sc);
         } else {
-          // Keep rich local entry breakdown while syncing live SharePoint status, id, and attachment URLs
+          // Keep rich local entry breakdown when it has at least as many entries; otherwise use grouped SharePoint rows
           const localItem = combined[matchIdx];
+          const useSpExpenses =
+            Array.isArray(sc.expenses) &&
+            sc.expenses.length > (Array.isArray(localItem.expenses) ? localItem.expenses.length : 0);
           combined[matchIdx] = {
             ...localItem,
             id: sc.id ?? localItem.id,
+            itemIds: sc.itemIds || localItem.itemIds,
             status: sc.status || localItem.status,
+            expenses: useSpExpenses ? sc.expenses : localItem.expenses,
+            totalAmount: useSpExpenses ? sc.totalAmount : localItem.totalAmount,
+            financials: useSpExpenses ? sc.financials : localItem.financials,
             attachments: ExpenseService.mergeAttachments(sc.attachments, localItem.attachments)
           };
         }
       });
 
       const lowerEmail = (user.email || '').toLowerCase().trim();
+      const userTravelRefMap: { [ref: string]: boolean } = {};
+      userTrips.forEach(t => {
+        const ref = String(t.travelNumber || '').toLowerCase().trim();
+        if (ref) userTravelRefMap[ref] = true;
+      });
       const filteredClaims = combined.filter(c => {
-        if (!lowerEmail) return true;
+        if (!lowerEmail) return false;
         const ce = (c.claimant?.email || c.requesterEmail || '').toLowerCase().trim();
-        return !ce || ce === lowerEmail || ce.indexOf(lowerEmail) !== -1;
+        if (ce) {
+          return ce === lowerEmail;
+        }
+        const claimTravelRef = String(c.travelNumber || c.linkedTravel?.travelReference || '')
+          .toLowerCase()
+          .trim();
+        return Boolean(claimTravelRef && userTravelRefMap[claimTravelRef]);
       });
       setMyClaims(filteredClaims);
     } finally {
@@ -402,30 +508,46 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
       setFormError('Expense claims can only be created for Approved travel requests.');
       return;
     }
+    if (String(trip.raisedMode || '').toLowerCase().trim() === 'onbehalf') {
+      setFormError('On-Behalf travel expense claims must be submitted by the Travel Desk.');
+      return;
+    }
     const nextCtx: ILinkedTravelContext = {
       id: String(trip.id),
       ref: trip.travelNumber,
+      origin: trip.origin || '',
       destination: trip.destination,
       purpose: trip.purpose,
       currency: trip.forexExchange || trip.currency || 'INR',
       advance: Number(trip.advanceAmount || 0),
+      anticipatedCost: Number(trip.anticipatedCost ?? trip.estimatedCost ?? 0),
       status: trip.status,
       departureDate: trip.departureDate || '',
       returnDate: trip.returnDate || '',
-      employeeName: trip.requestedBy || trip.employeeName || user.displayName || '',
-      employeeEmail: trip.authorEmail || user.email || '',
-      department: trip.department || user.department || ''
+      tripType: trip.tripType || '',
+      travelType: trip.travelType || trip.typeOfTravel || '',
+      modeOfTransport: trip.modeOfTransport || '',
+      travelClass: trip.travelClass || '',
+      employeeName: trip.groupEmployees ? (user.displayName || trip.requestedBy || '') : (trip.requestedBy || trip.employeeName || user.displayName || ''),
+      employeeEmail: trip.groupEmployees ? (user.email || trip.authorEmail || '') : (trip.authorEmail || user.email || ''),
+      department: trip.groupEmployees ? (user.department || trip.department || '') : (trip.department || user.department || '')
     };
     try {
       sessionStorage.setItem('active_expense_travel_id', nextCtx.id);
       sessionStorage.setItem('active_expense_travel_ref', nextCtx.ref);
+      sessionStorage.setItem('active_expense_travel_origin', nextCtx.origin || '');
       sessionStorage.setItem('active_expense_travel_destination', nextCtx.destination);
       sessionStorage.setItem('active_expense_travel_purpose', nextCtx.purpose);
       sessionStorage.setItem('active_expense_travel_currency', nextCtx.currency);
       sessionStorage.setItem('active_expense_travel_advance', String(nextCtx.advance));
+      sessionStorage.setItem('active_expense_travel_anticipated', String(nextCtx.anticipatedCost || 0));
       sessionStorage.setItem('active_expense_travel_status', nextCtx.status);
       sessionStorage.setItem('active_expense_travel_departure', nextCtx.departureDate || '');
       sessionStorage.setItem('active_expense_travel_return', nextCtx.returnDate || '');
+      sessionStorage.setItem('active_expense_travel_trip_type', nextCtx.tripType || '');
+      sessionStorage.setItem('active_expense_travel_type', nextCtx.travelType || '');
+      sessionStorage.setItem('active_expense_travel_mode', nextCtx.modeOfTransport || '');
+      sessionStorage.setItem('active_expense_travel_class', nextCtx.travelClass || '');
       sessionStorage.setItem('active_expense_employee_name', nextCtx.employeeName);
       sessionStorage.setItem('active_expense_employee_email', nextCtx.employeeEmail);
       sessionStorage.setItem('active_expense_employee_department', nextCtx.department);
@@ -448,6 +570,7 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
 
   const handleCategoryChange = (nextCategory: ExpenseCategoryKey): void => {
     setFormError(null);
+    setEditingItemId(null);
     setCategoryKey(nextCategory);
     clearSubTypeFields(false);
   };
@@ -455,14 +578,27 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
   const handleAddLineItem = (): void => {
     setFormError(null);
     const catObj = EXPENSE_CATEGORIES.find(c => c.key === categoryKey) || EXPENSE_CATEGORIES[0];
-    const itemId = `item-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const isEditing = Boolean(editingItemId);
+    const itemId = editingItemId || `item-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const attachedBillNames = itemBillFiles.map(f => f.name);
 
     const commitItem = (newItem: IExpenseItem, filesForEntry: File[]): void => {
-      setItems(prev => [...prev, newItem]);
+      if (isEditing) {
+        setItems(prev => prev.map(x => (x.id === itemId ? newItem : x)));
+      } else {
+        setItems(prev => [...prev, newItem]);
+      }
       if (filesForEntry.length > 0) {
         setEntryBillsByItemId(prev => ({ ...prev, [newItem.id]: [...filesForEntry] }));
+      } else if (isEditing) {
+        setEntryBillsByItemId(prev => {
+          if (!prev[newItem.id]) return prev;
+          const copy = { ...prev };
+          delete copy[newItem.id];
+          return copy;
+        });
       }
+      setEditingItemId(null);
       clearSubTypeFields(false);
     };
 
@@ -684,24 +820,40 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
         setFormError('Please select the Travel Date.');
         return;
       }
+      if (!travelMode) {
+        setFormError('Please select a Mode of Travel.');
+        return;
+      }
+      if (!travelClass) {
+        setFormError('Please select a Travel Class.');
+        return;
+      }
       if (!fromLocationInput.trim() || !toLocationInput.trim()) {
         setFormError('Please enter both Origin and Destination.');
         return;
       }
+      if (itemBillFiles.length > 0 && !invoiceNumber.trim()) {
+        setFormError('Please enter the Invoice # because a supporting bill is attached.');
+        return;
+      }
+      const travelMerchant = merchantInput.trim() || `${travelMode} (${travelClass})`;
       commitItem(
         {
           id: itemId,
           category: catObj.label,
           categoryKey,
-          details: `${travelMode}: ${fromLocationInput.trim()} → ${toLocationInput.trim()}`,
+          details: `${travelMode} (${travelClass}): ${fromLocationInput.trim()} → ${toLocationInput.trim()}`,
           amount: amt,
           date: expenseDate,
           meta: {
             travelDate: expenseDate,
             mode: travelMode,
+            travelClass,
+            class: travelClass,
             origin: fromLocationInput.trim(),
             destination: toLocationInput.trim(),
-            merchant: travelMode,
+            merchant: travelMerchant,
+            ...(invoiceNumber.trim() ? { invoice: invoiceNumber.trim() } : {}),
             ...(attachedBillNames.length > 0
               ? { billFiles: attachedBillNames, billFile: attachedBillNames.join(', ') }
               : {})
@@ -721,6 +873,11 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
         setFormError('Please enter both From and To locations.');
         return;
       }
+      if (itemBillFiles.length > 0 && !invoiceNumber.trim()) {
+        setFormError('Please enter the Invoice # because a supporting bill is attached.');
+        return;
+      }
+      const localMerchant = merchantInput.trim() || localMode;
       commitItem(
         {
           id: itemId,
@@ -734,7 +891,8 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
             mode: localMode,
             from: fromLocationInput.trim(),
             to: toLocationInput.trim(),
-            merchant: localMode,
+            merchant: localMerchant,
+            ...(invoiceNumber.trim() ? { invoice: invoiceNumber.trim() } : {}),
             ...(attachedBillNames.length > 0
               ? { billFiles: attachedBillNames, billFile: attachedBillNames.join(', ') }
               : {})
@@ -754,6 +912,10 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
       setFormError('Please enter Description for Other Expenses.');
       return;
     }
+    if (itemBillFiles.length > 0 && !invoiceNumber.trim()) {
+      setFormError('Please enter the Invoice # because a supporting bill is attached.');
+      return;
+    }
 
     commitItem(
       {
@@ -767,7 +929,8 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
           date: expenseDate,
           type: otherExpenseType,
           description: detailsInput.trim(),
-          merchant: otherExpenseType,
+          merchant: merchantInput.trim() || otherExpenseType,
+          ...(invoiceNumber.trim() ? { invoice: invoiceNumber.trim() } : {}),
           ...(attachedBillNames.length > 0
             ? { billFiles: attachedBillNames, billFile: attachedBillNames.join(', ') }
             : {})
@@ -775,6 +938,54 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
       },
       itemBillFiles
     );
+  };
+
+  const handleEditDraftItem = (item: IExpenseItem): void => {
+    setFormError(null);
+    const meta = item.meta || {};
+    const nextCat = (item.categoryKey || 'travel') as ExpenseCategoryKey;
+    setEditingItemId(item.id);
+    setCategoryKey(nextCat);
+    setExpenseDate(meta.travelDate || item.date || '');
+    setAmountInput(String(item.amount || ''));
+    setInvoiceNumber(meta.invoice || '');
+    setMerchantInput(meta.merchant || meta.restaurant || '');
+    setItemBillFiles(entryBillsByItemId[item.id] ? [...entryBillsByItemId[item.id]] : []);
+    setBillInputKey(k => k + 1);
+
+    if (nextCat === 'travel') {
+      const modeVal = meta.mode || 'Flight';
+      const classes = getClassesForTravelMode(modeVal);
+      setTravelMode(modeVal);
+      setTravelClass(meta.travelClass || meta.class || classes[0] || 'Economy');
+      setFromLocationInput(meta.origin || '');
+      setToLocationInput(meta.destination || '');
+    } else if (nextCat === 'local') {
+      setLocalMode(meta.mode || 'Cab');
+      setFromLocationInput(meta.origin || meta.from || '');
+      setToLocationInput(meta.destination || meta.to || '');
+    } else if (nextCat === 'accommodation') {
+      setAccommodationType((meta.type as AccommodationType) || '');
+      setCheckInDate(meta.checkIn || '');
+      setCheckOutDate(meta.checkOut || '');
+      setLocationInput(meta.location || '');
+      setHotelInput(meta.hotel || meta.merchant || '');
+    } else if (nextCat === 'perdiem') {
+      setFoodType((meta.type as FoodType) || '');
+      setFoodStartDate(meta.startDate || '');
+      setFoodEndDate(meta.endDate || '');
+      setBillDate(meta.billDate || item.date || '');
+      setRestaurantInput(meta.restaurant || meta.merchant || '');
+    } else if (nextCat === 'other') {
+      setOtherExpenseType(meta.type || 'Customer Meeting');
+      setDetailsInput(meta.description || item.details || '');
+    }
+  };
+
+  const handleCancelEdit = (): void => {
+    setFormError(null);
+    setEditingItemId(null);
+    clearSubTypeFields(false);
   };
 
   const handleRemoveDraftItem = (itemId: string): void => {
@@ -785,13 +996,17 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
       delete copy[itemId];
       return copy;
     });
+    if (editingItemId === itemId) {
+      setEditingItemId(null);
+      clearSubTypeFields(false);
+    }
   };
 
   const totalClaimAmount = items.reduce((sum, x) => sum + x.amount, 0);
   const linkedAdvanceAmount = Number(linkedTrip?.advance || 0);
   const netPayableAmount = totalClaimAmount - linkedAdvanceAmount;
 
-  const handleSubmitClaim = async (e: React.FormEvent): Promise<void> => {
+  const handleSubmitClaim = (e: React.FormEvent): void => {
     e.preventDefault();
     setFormError(null);
 
@@ -804,6 +1019,26 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
       setFormError('Please add at least one expense line item before submitting.');
       return;
     }
+
+    setShowSubmitConfirm(true);
+  };
+
+  const performSubmitClaim = async (): Promise<void> => {
+    setFormError(null);
+
+    if (!linkedTrip || !isTravelApprovedForExpense(linkedTrip.status)) {
+      setShowSubmitConfirm(false);
+      setFormError('Expense creation is only allowed for Approved travel requests.');
+      return;
+    }
+
+    if (items.length === 0) {
+      setShowSubmitConfirm(false);
+      setFormError('Please add at least one expense line item before submitting.');
+      return;
+    }
+
+    const trimmedSummary = claimSummaryInput.trim();
 
     const perEntryUploadQueue: Array<{ file: File; invoiceNumber: string }> = [];
     items.forEach(it => {
@@ -832,6 +1067,21 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
         })
       );
 
+      const isManagerSubmitter =
+        user.role === UserRole.ReportingManager || user.role === UserRole.ProjectManager;
+
+      const initialAudit = appendAuditEntry(undefined, {
+        actorName: linkedTrip.employeeName || user.displayName || 'Employee',
+        actorEmail: linkedTrip.employeeEmail || user.email || '',
+        actorRole: user.role,
+        action: isManagerSubmitter
+          ? `Submitted expense claim (${user.role} - Reporting Manager approval skipped)`
+          : 'Submitted expense claim',
+        fromStatus: 'Draft',
+        toStatus: 'Pending Travel Desk',
+        comment: trimmedSummary || undefined
+      });
+
       const payload: IExpensePayload = {
         claimReference: claimRef,
         travelNumber: linkedTrip.ref,
@@ -859,7 +1109,13 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
           netPayable: parseFloat(netPayableAmount.toFixed(2)),
           currency: linkedTrip.currency || 'INR'
         },
-        attachments: attachmentsWithData
+        attachments: attachmentsWithData,
+        ...(trimmedSummary ? ({ claimSummary: trimmedSummary, remarks: trimmedSummary } as any) : {}),
+        ...({
+          submitterRole: user.role,
+          skipReportingManagerApproval: isManagerSubmitter,
+          auditTrail: initialAudit
+        } as any)
       };
 
       // Persist to SharePoint if available, preserving real CLM reference if generated
@@ -871,22 +1127,31 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
           payload.id = spRes.itemId;
         }
         if (perEntryUploadQueue.length > 0) {
-          await expenseSPService.uploadFilesToExpenseDocs(
-            perEntryUploadQueue.map(({ file, invoiceNumber: inv }) => ({
-              file,
-              name: file.name,
-              size: file.size,
-              type: file.type,
-              invoiceNumber: inv
-            })),
-            linkedTrip.id,
-            linkedTrip.ref,
-            claimRef,
-            spRes?.resolvedTravelId,
-            payload.claimant.email,
-            perEntryUploadQueue[0]?.invoiceNumber || '',
-            spRes?.itemId
-          );
+          for (let ei = 0; ei < items.length; ei++) {
+            const it = items[ei];
+            const filesForIt = entryBillsByItemId[it.id] || [];
+            if (filesForIt.length === 0) continue;
+            const inv = (it.meta && it.meta.invoice) || '';
+            const rowItemId =
+              (spRes?.itemIdByEntryId && spRes.itemIdByEntryId[String(it.id)]) ||
+              spRes?.itemId;
+            await expenseSPService.uploadFilesToExpenseDocs(
+              filesForIt.map(file => ({
+                file,
+                name: file.name,
+                size: file.size,
+                type: file.type,
+                invoiceNumber: inv
+              })),
+              linkedTrip.id,
+              linkedTrip.ref,
+              claimRef,
+              spRes?.resolvedTravelId,
+              payload.claimant.email,
+              inv,
+              rowItemId
+            );
+          }
         }
       } catch (spErr) {
         console.warn('[ExpenseModule] SharePoint expense save skipped/fallback to local store:', spErr);
@@ -896,10 +1161,13 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
       setSubmitSuccess(payload);
       setItems([]);
       setEntryBillsByItemId({});
+      setClaimSummaryInput('');
+      setShowSubmitConfirm(false);
       clearSubTypeFields(false);
       await loadExpenseContext();
       openClaimDetail(payload);
     } catch (err: any) {
+      setShowSubmitConfirm(false);
       setFormError(err?.message || 'Failed to submit expense claim.');
     } finally {
       setIsSubmitting(false);
@@ -911,6 +1179,7 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
       const entries = Array.isArray(claim.expenses) ? claim.expenses : [];
       setSelectedClaim(claim);
       setSelectedEntryId(entries[0]?.id || '');
+      setExpandedDetailGroup(entries[0]?.category || 'Other Expenses');
       setSelectedBillIndex(0);
       setDetailKekaProfile(null);
       setViewMode('detail');
@@ -1194,7 +1463,8 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
     };
 
     return (
-      <div style={{ maxWidth: '1240px', margin: '0 auto' }}>
+      <div className="hd-exp-container" style={{ maxWidth: '1240px', margin: '0 auto', padding: '4px', boxSizing: 'border-box' }}>
+        <ExpenseResponsiveStyles />
         {/* Detail Header */}
         <div
           className={styles.pageHeader}
@@ -1213,26 +1483,6 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
             </div>
           </div>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => setShowDownloadFormModal(true)}
-              style={{
-                padding: '8px 14px',
-                borderRadius: '6px',
-                border: '1.5px solid #cbd5e1',
-                backgroundColor: '#ffffff',
-                color: '#0f172a',
-                fontWeight: 600,
-                fontSize: '13px',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}
-            >
-              <span>📥</span>
-              <span>Download Claim Form</span>
-            </button>
             <button
               type="button"
               onClick={() => {
@@ -1256,24 +1506,16 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
           </div>
         </div>
 
-        {/* Responsive Main Detail Layout (stacks on narrow screens) */}
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '20px',
-            alignItems: 'flex-start',
-            width: '100%'
-          }}
-        >
+        {/* Responsive Main Detail Layout (matches Travel Desk layout across all roles) */}
+        <div className="hd-exp-detail-layout">
           {/* Left + Middle Panel: Grouped Entries & Bill Preview */}
           <div
+            className="hd-exp-bill-card"
             style={{
-              flex: '999 1 580px',
               minWidth: 0,
               maxWidth: '100%',
               backgroundColor: '#ffffff',
-              borderRadius: '10px',
+              borderRadius: '12px',
               border: '1px solid #e2e8f0',
               boxShadow: '0 1px 3px rgba(0, 0, 0, 0.05)',
               padding: '20px',
@@ -1327,9 +1569,9 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
             </div>
 
             {/* Inner 2-column (Left Entries Group List + Middle Bill Preview & Selected Entry) */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'flex-start' }}>
+            <div className="hd-exp-bill-layout">
               {/* Left Column: Entries Grouped by Expense Type */}
-              <div style={{ flex: '1 1 240px', minWidth: 0, maxWidth: '100%' }}>
+              <div style={{ minWidth: 0, maxWidth: '100%' }}>
                 {groupOrder.length === 0 ? (
                   <div
                     style={{
@@ -1348,6 +1590,7 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
                   groupOrder.map(groupName => {
                     const grpItems = groupedMap[groupName];
                     const subtotal = grpItems.reduce((sum, x) => sum + Number(x.amount || 0), 0);
+                    const isExpanded = (expandedDetailGroup || groupOrder[0] || '') === groupName;
                     return (
                       <div
                         key={groupName}
@@ -1359,28 +1602,43 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
                           backgroundColor: '#ffffff'
                         }}
                       >
-                        <div
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isExpanded) {
+                              setExpandedDetailGroup('__NONE__');
+                            } else {
+                              setExpandedDetailGroup(groupName);
+                              if (grpItems[0]) {
+                                setSelectedEntryId(grpItems[0].id);
+                              }
+                            }
+                          }}
                           style={{
+                            width: '100%',
+                            border: 'none',
                             backgroundColor: '#f8fafc',
-                            padding: '8px 12px',
-                            fontSize: '12px',
+                            padding: '10px 14px',
+                            fontSize: '12.5px',
                             fontWeight: 700,
-                            color: '#1e293b',
+                            color: '#0f172a',
                             display: 'flex',
                             justifyContent: 'space-between',
                             alignItems: 'center',
-                            borderBottom: '1px solid #e2e8f0',
-                            gap: '8px'
+                            borderBottom: isExpanded ? '1px solid #e2e8f0' : 'none',
+                            gap: '8px',
+                            cursor: 'pointer',
+                            textAlign: 'left'
                           }}
                         >
                           <span>
                             {groupName} ({grpItems.length})
                           </span>
-                          <span>
+                          <span style={{ color: '#0f172a', fontWeight: 700 }}>
                             {detailCurrency} {subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </span>
-                        </div>
-                        {grpItems.map(entry => {
+                        </button>
+                        {isExpanded && grpItems.map(entry => {
                           const isSelected = Boolean(selectedEntry && selectedEntry.id === entry.id);
                           const eBills = getEntryBillList(entry);
                           const eMeta = entry.meta || {};
@@ -2043,7 +2301,7 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
               <div style={{ backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '14px 16px', marginBottom: '16px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '8px' }}>
                   <div style={{ fontSize: '14.5px', fontWeight: 800, color: '#1e3a8a' }}>
-                    Linked Travel Request: {linkedTrip.ref} (ID: {linkedTrip.id})
+                    Linked Travel Request: {linkedTrip.ref}
                   </div>
                   <span style={{ padding: '3px 10px', borderRadius: '999px', backgroundColor: '#dcfce7', color: '#15803d', fontSize: '11px', fontWeight: 700 }}>
                     {linkedTrip.status}
@@ -2053,14 +2311,20 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
                   <div><strong>Employee:</strong> {linkedTrip.employeeName}</div>
                   <div><strong>Email:</strong> {linkedTrip.employeeEmail}</div>
                   <div><strong>Department:</strong> {linkedTrip.department || 'N/A'}</div>
-                  <div><strong>Destination:</strong> {linkedTrip.destination}</div>
+                  <div><strong>Start Destination:</strong> {linkedTrip.origin || 'N/A'}</div>
+                  <div><strong>End Destination:</strong> {linkedTrip.destination || 'N/A'}</div>
+                  <div><strong>Trip Type:</strong> {linkedTrip.tripType || 'N/A'}</div>
+                  <div><strong>Travel Type:</strong> {linkedTrip.travelType || 'N/A'}</div>
                   {(linkedTrip.departureDate || linkedTrip.returnDate) && (
                     <div>
                       <strong>Trip Dates:</strong>{' '}
                       {[linkedTrip.departureDate, linkedTrip.returnDate].filter(Boolean).join(' to ')}
                     </div>
                   )}
+                  <div><strong>Mode of Travel:</strong> {linkedTrip.modeOfTransport || 'N/A'}</div>
+                  <div><strong>Class:</strong> {linkedTrip.travelClass || 'N/A'}</div>
                   <div><strong>Currency:</strong> {linkedTrip.currency}</div>
+                  <div><strong>Anticipated Amount:</strong> {linkedTrip.currency} {Number(linkedTrip.anticipatedCost || 0).toFixed(2)}</div>
                   <div><strong>Advance Taken:</strong> {linkedTrip.currency} {linkedAdvanceAmount.toFixed(2)}</div>
                 </div>
               </div>
@@ -2230,14 +2494,14 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
                         {categoryKey === 'perdiem' && foodType === 'Per Diem' ? (
                           <>
                             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                              Amount ({linkedTrip.currency}) ({PER_DIEM_RATE}/day)
+                              Approved Amount ({linkedTrip.currency}) ({PER_DIEM_RATE}/day)
                             </label>
                             <input
                               type="text"
                               readOnly
-                              value={perDiemAmount.toFixed(2)}
+                              value={perDiemDays > 0 ? perDiemAmount.toFixed(2) : PER_DIEM_RATE.toFixed(2)}
                               className={styles.input}
-                              style={{ marginBottom: 0, padding: '8px 10px', fontSize: '13px', backgroundColor: '#f1f5f9', color: '#0f172a', fontWeight: 700 }}
+                              style={{ marginBottom: 0, padding: '8px 10px', fontSize: '13px', backgroundColor: '#f1f5f9', color: '#0f172a', fontWeight: 700, cursor: 'not-allowed' }}
                             />
                           </>
                         ) : (
@@ -2283,16 +2547,36 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
                             />
                           </div>
                           <div>
-                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Travel Mode *</label>
+                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Mode of Travel *</label>
                             <select
                               value={travelMode}
-                              onChange={e => setTravelMode(e.target.value)}
+                              onChange={e => {
+                                const nextMode = e.target.value;
+                                setTravelMode(nextMode);
+                                const classes = getClassesForTravelMode(nextMode);
+                                setTravelClass(classes[0] || '');
+                              }}
                               className={styles.input}
                               style={{ marginBottom: 0, padding: '8px 10px', fontSize: '13px' }}
                             >
                               {TRAVEL_MODES.map(m => (
                                 <option key={m} value={m}>
                                   {m}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Class *</label>
+                            <select
+                              value={travelClass}
+                              onChange={e => setTravelClass(e.target.value)}
+                              className={styles.input}
+                              style={{ marginBottom: 0, padding: '8px 10px', fontSize: '13px' }}
+                            >
+                              {getClassesForTravelMode(travelMode).map(cls => (
+                                <option key={cls} value={cls}>
+                                  {cls}
                                 </option>
                               ))}
                             </select>
@@ -2313,6 +2597,30 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
                               value={toLocationInput}
                               onChange={setToLocationInput}
                               placeholder="e.g., Bengaluru"
+                              className={styles.input}
+                              style={{ marginBottom: 0, padding: '8px 10px', fontSize: '13px' }}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Merchant / Airline / Operator</label>
+                            <input
+                              type="text"
+                              value={merchantInput}
+                              onChange={e => setMerchantInput(e.target.value)}
+                              placeholder="e.g., IndiGo Airlines, KSRTC"
+                              className={styles.input}
+                              style={{ marginBottom: 0, padding: '8px 10px', fontSize: '13px' }}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                              Invoice # {itemBillFiles.length > 0 ? '*' : ''}
+                            </label>
+                            <input
+                              type="text"
+                              value={invoiceNumber}
+                              onChange={e => setInvoiceNumber(e.target.value)}
+                              placeholder={itemBillFiles.length > 0 ? 'Required when bill is uploaded' : 'Optional if no bill'}
                               className={styles.input}
                               style={{ marginBottom: 0, padding: '8px 10px', fontSize: '13px' }}
                             />
@@ -2365,6 +2673,30 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
                               value={toLocationInput}
                               onChange={e => setToLocationInput(e.target.value)}
                               placeholder="e.g., Office"
+                              className={styles.input}
+                              style={{ marginBottom: 0, padding: '8px 10px', fontSize: '13px' }}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Merchant / Provider</label>
+                            <input
+                              type="text"
+                              value={merchantInput}
+                              onChange={e => setMerchantInput(e.target.value)}
+                              placeholder="e.g., Uber, Ola, Metro"
+                              className={styles.input}
+                              style={{ marginBottom: 0, padding: '8px 10px', fontSize: '13px' }}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                              Invoice # {itemBillFiles.length > 0 ? '*' : ''}
+                            </label>
+                            <input
+                              type="text"
+                              value={invoiceNumber}
+                              onChange={e => setInvoiceNumber(e.target.value)}
+                              placeholder={itemBillFiles.length > 0 ? 'Required when bill is uploaded' : 'Optional if no bill'}
                               className={styles.input}
                               style={{ marginBottom: 0, padding: '8px 10px', fontSize: '13px' }}
                             />
@@ -2607,6 +2939,30 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
                               ))}
                             </select>
                           </div>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Merchant / Vendor</label>
+                            <input
+                              type="text"
+                              value={merchantInput}
+                              onChange={e => setMerchantInput(e.target.value)}
+                              placeholder="Enter merchant or vendor"
+                              className={styles.input}
+                              style={{ marginBottom: 0, padding: '8px 10px', fontSize: '13px' }}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                              Invoice # {itemBillFiles.length > 0 ? '*' : ''}
+                            </label>
+                            <input
+                              type="text"
+                              value={invoiceNumber}
+                              onChange={e => setInvoiceNumber(e.target.value)}
+                              placeholder={itemBillFiles.length > 0 ? 'Required when bill is uploaded' : 'Optional if no bill'}
+                              className={styles.input}
+                              style={{ marginBottom: 0, padding: '8px 10px', fontSize: '13px' }}
+                            />
+                          </div>
                           <div style={{ gridColumn: '1 / -1' }}>
                             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Description *</label>
                             <input
@@ -2622,22 +2978,42 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
                       )}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={handleAddLineItem}
-                      style={{
-                        padding: '8px 16px',
-                        borderRadius: '6px',
-                        border: 'none',
-                        backgroundColor: '#2563eb',
-                        color: '#ffffff',
-                        fontWeight: 600,
-                        fontSize: '13px',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      + Add Expense to Claim
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={handleAddLineItem}
+                        style={{
+                          padding: '8px 16px',
+                          borderRadius: '6px',
+                          border: 'none',
+                          backgroundColor: editingItemId ? '#0f766e' : '#2563eb',
+                          color: '#ffffff',
+                          fontWeight: 600,
+                          fontSize: '13px',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {editingItemId ? 'Update Expense Entry' : '+ Add Expense to Claim'}
+                      </button>
+                      {editingItemId && (
+                        <button
+                          type="button"
+                          onClick={handleCancelEdit}
+                          style={{
+                            padding: '8px 14px',
+                            borderRadius: '6px',
+                            border: '1px solid #cbd5e1',
+                            backgroundColor: '#ffffff',
+                            color: '#334155',
+                            fontWeight: 600,
+                            fontSize: '13px',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Cancel Edit
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -2723,7 +3099,7 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
                           <th>Date</th>
                           <th>Bill</th>
                           <th>Amount</th>
-                          <th>Remove</th>
+                          <th>Actions</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -2768,22 +3144,40 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
                                   <strong>{linkedTrip.currency} {it.amount.toFixed(2)}</strong>
                                 </td>
                                 <td>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRemoveDraftItem(it.id)}
-                                    style={{
-                                      backgroundColor: '#dc2626',
-                                      color: '#ffffff',
-                                      border: 'none',
-                                      padding: '5px 10px',
-                                      borderRadius: '6px',
-                                      cursor: 'pointer',
-                                      fontWeight: 600,
-                                      fontSize: '12px'
-                                    }}
-                                  >
-                                    Remove
-                                  </button>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleEditDraftItem(it)}
+                                      style={{
+                                        backgroundColor: '#2563eb',
+                                        color: '#ffffff',
+                                        border: 'none',
+                                        padding: '5px 10px',
+                                        borderRadius: '6px',
+                                        cursor: 'pointer',
+                                        fontWeight: 600,
+                                        fontSize: '12px'
+                                      }}
+                                    >
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveDraftItem(it.id)}
+                                      style={{
+                                        backgroundColor: '#dc2626',
+                                        color: '#ffffff',
+                                        border: 'none',
+                                        padding: '5px 10px',
+                                        borderRadius: '6px',
+                                        cursor: 'pointer',
+                                        fontWeight: 600,
+                                        fontSize: '12px'
+                                      }}
+                                    >
+                                      Remove
+                                    </button>
+                                  </div>
                                 </td>
                               </tr>
                             );
@@ -2878,6 +3272,138 @@ export const EndUserExpenseModule: React.FC<IExpenseModuleProps> = ({ user, cont
                 </table>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {showSubmitConfirm && linkedTrip && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.6)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10000,
+            padding: '16px'
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm Expense Claim Submission"
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '10px',
+              border: '1px solid #cbd5e1',
+              width: '100%',
+              maxWidth: '480px',
+              padding: '22px',
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.15)'
+            }}
+          >
+            <h3 style={{ margin: '0 0 8px 0', fontSize: '17px', fontWeight: 700, color: '#0f172a' }}>
+              Confirm Expense Claim Submission
+            </h3>
+            <p style={{ margin: '0 0 12px 0', fontSize: '13px', color: '#475569', lineHeight: 1.5 }}>
+              Please review the claim summary below before submitting to Travel Desk.
+            </p>
+            <div
+              style={{
+                backgroundColor: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: '8px',
+                padding: '12px 14px',
+                marginBottom: '14px',
+                fontSize: '12.5px',
+                color: '#1e293b',
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: '6px 12px'
+              }}
+            >
+              <div><strong>Travel Request:</strong> {linkedTrip.ref}</div>
+              <div><strong>Items:</strong> {items.length}</div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <strong>Route:</strong> {linkedTrip.origin || 'N/A'} → {linkedTrip.destination || 'N/A'}
+              </div>
+              <div><strong>Total Claim:</strong> {linkedTrip.currency} {totalClaimAmount.toFixed(2)}</div>
+              <div><strong>Advance:</strong> {linkedTrip.currency} {linkedAdvanceAmount.toFixed(2)}</div>
+              <div style={{ gridColumn: '1 / -1', borderTop: '1px solid #e2e8f0', paddingTop: '6px', marginTop: '2px' }}>
+                <strong>{netPayableAmount < 0 ? 'To Be Returned:' : 'Net Payable:'}</strong>{' '}
+                <span style={{ color: netPayableAmount < 0 ? '#b91c1c' : '#2563eb', fontWeight: 700 }}>
+                  {netPayableAmount < 0 ? '-' : ''}
+                  {linkedTrip.currency} {Math.abs(netPayableAmount).toFixed(2)}
+                </span>
+              </div>
+            </div>
+            <div style={{ marginBottom: '18px' }}>
+              <label
+                htmlFor="expense-claim-summary-input"
+                style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '5px' }}
+              >
+                Short Claim Summary (Optional)
+              </label>
+              <textarea
+                id="expense-claim-summary-input"
+                rows={2}
+                maxLength={200}
+                value={claimSummaryInput}
+                disabled={isSubmitting}
+                onChange={e => setClaimSummaryInput(e.target.value)}
+                placeholder="Enter a brief summary for this expense claim..."
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '8px 10px',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '13px',
+                  fontFamily: 'inherit',
+                  resize: 'vertical'
+                }}
+              />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => setShowSubmitConfirm(false)}
+                style={{
+                  backgroundColor: '#ffffff',
+                  color: '#0f172a',
+                  border: '1px solid #cbd5e1',
+                  padding: '8px 14px',
+                  borderRadius: '6px',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: isSubmitting ? 'not-allowed' : 'pointer'
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => {
+                  performSubmitClaim().catch(console.error);
+                }}
+                style={{
+                  backgroundColor: '#16a34a',
+                  color: '#ffffff',
+                  border: 'none',
+                  padding: '8px 16px',
+                  borderRadius: '6px',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: isSubmitting ? 'not-allowed' : 'pointer',
+                  opacity: isSubmitting ? 0.7 : 1
+                }}
+              >
+                {isSubmitting ? 'Submitting...' : 'Confirm & Submit'}
+              </button>
+            </div>
           </div>
         </div>
       )}

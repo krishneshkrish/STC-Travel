@@ -257,9 +257,17 @@ export class TravelDeskExpenseService {
       const serverRel = row.File?.ServerRelativeUrl || row.FileRef || '';
       if (!fileName || !serverRel) return;
 
-      const travelNum = row.TravelNumber || row.Travel_x0020_Number || '';
-      const claimRef = row.ClaimReference || row.Claim_x0020_Reference || '';
-      const rawExpId = row.ExpenseID ?? row.Expense_x0020_ID ?? row.ExpenseId ?? '';
+      const travelNum = row.TravelNumber || row.Travel_x0020_Number || row.TravelId || row.TravelIDId || row.TravelIdId || '';
+      const claimRef = row.ClaimReference || row.Claim_x0020_Reference || row.ClaimRef || '';
+      const rawExpId =
+        row.ExpenseIDId ??
+        row.ExpenseIdId ??
+        row.Expense_x0020_IDId ??
+        row.Expense_x0020_IdId ??
+        row.ExpenseID ??
+        row.Expense_x0020_ID ??
+        row.ExpenseId ??
+        '';
       const expIdStr = typeof rawExpId === 'object' ? String(rawExpId?.Title || rawExpId?.Id || '') : String(rawExpId || '');
 
       docs.push({
@@ -401,8 +409,8 @@ export class TravelDeskExpenseService {
       itemId: Number(item.Id),
       title,
       expenseType,
-      merchant: String(pick(['Merchant']) || pick(['HotelName']) || '').trim(),
-      invoiceNumber: String(pick(['InvoiceNumber']) || '').trim(),
+      merchant: String(pick(['Merchant', 'Vendor', 'VendorName', 'Restaurant']) || pick(['HotelName']) || '').trim(),
+      invoiceNumber: String(pick(['InvoiceNumber', 'Invoice']) || '').trim(),
       hotelName: String(pick(['HotelName']) || '').trim(),
       fromLocation: String(pick(['FromLocation']) || '').trim(),
       toLocation: String(pick(['ToLocation']) || '').trim(),

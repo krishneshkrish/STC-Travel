@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { IUserInfo } from '../../../../services/AuthService';
+import { UserRole } from '../../../../services/RoleHelper';
 import { IExpensePayload } from '../../../../services/ExpenseService';
 import { DownloadClaimFormModal } from '../../DownloadClaimFormModal';
 import {
@@ -9,8 +10,10 @@ import {
   IExpenseEntryRow,
   formatDateShort,
   formatINR,
+  isFinalApprovedExpenseStatus,
   isPdfFile,
-  isPendingTravelDesk
+  isPendingTravelDesk,
+  isSettledExpenseStatus
 } from '../types/expenseTypes';
 import { TravelDeskExpenseService } from '../services/TravelDeskExpenseService';
 import { ExpenseStatusTimeline } from '../components/ExpenseStatusTimeline';
@@ -163,6 +166,14 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
       subtotal: map[cat].reduce((s, x) => s + (x.amount || 0), 0)
     }));
   }, [claim.entries]);
+
+  const [expandedGroup, setExpandedGroup] = React.useState<string>('');
+
+  React.useEffect(() => {
+    if (groupedEntries.length > 0 && !groupedEntries.some(g => g.category === expandedGroup)) {
+      setExpandedGroup(groupedEntries[0].category);
+    }
+  }, [groupedEntries, expandedGroup]);
 
   const handleApproveBills = async (): Promise<void> => {
     if (isApproving || isRejecting || !canAct) return;
@@ -321,13 +332,16 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
           </p>
         </div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={() => setShowClaimFormModal(true)}
-            style={secondaryBtnStyle}
-          >
-            Download Claim Form
-          </button>
+          {user.role === UserRole.TravelPerson &&
+            (isFinalApprovedExpenseStatus(claim.claimStatus) || isSettledExpenseStatus(claim.claimStatus)) && (
+              <button
+                type="button"
+                onClick={() => setShowClaimFormModal(true)}
+                style={secondaryBtnStyle}
+              >
+                Download Claim Form
+              </button>
+            )}
           <button type="button" onClick={onBack} style={secondaryBtnStyle}>
             ← Back to List
           </button>
@@ -386,7 +400,9 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
             <div className="hd-exp-bill-layout">
               {/* Left list: grouped by ExpenseType */}
               <div>
-                {groupedEntries.map(group => (
+                {groupedEntries.map(group => {
+                  const isExpanded = expandedGroup === group.category;
+                  return (
                   <div
                     key={group.category}
                     style={{
@@ -396,24 +412,40 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
                       overflow: 'hidden'
                     }}
                   >
-                    <div
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isExpanded) {
+                          setExpandedGroup('');
+                        } else {
+                          setExpandedGroup(group.category);
+                          if (group.items[0]) {
+                            setSelectedItemId(group.items[0].itemId);
+                          }
+                        }
+                      }}
                       style={{
+                        width: '100%',
+                        border: 'none',
                         backgroundColor: '#f8fafc',
-                        padding: '8px 12px',
-                        fontSize: '12px',
+                        padding: '10px 14px',
+                        fontSize: '12.5px',
                         fontWeight: 700,
-                        color: '#1e293b',
+                        color: '#0f172a',
                         display: 'flex',
                         justifyContent: 'space-between',
-                        borderBottom: '1px solid #e2e8f0'
+                        alignItems: 'center',
+                        borderBottom: isExpanded ? '1px solid #e2e8f0' : 'none',
+                        cursor: 'pointer',
+                        textAlign: 'left'
                       }}
                     >
                       <span>
                         {group.category} ({group.items.length})
                       </span>
-                      <span>{formatINR(group.subtotal, claim.currency)}</span>
-                    </div>
-                    {group.items.map(item => {
+                      <span style={{ color: '#0f172a', fontWeight: 700 }}>{formatINR(group.subtotal, claim.currency)}</span>
+                    </button>
+                    {isExpanded && group.items.map(item => {
                       const isSelected = selectedEntry?.itemId === item.itemId;
                       return (
                         <div
@@ -434,12 +466,34 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
                         >
                           <div style={{ minWidth: 0 }}>
                             <div style={{ fontWeight: 700, color: '#0f172a' }}>
-                              {item.merchant || item.hotelName || item.expenseType}
+                              {(() => {
+                                const t = (item.expenseType || '').toLowerCase();
+                                const isTravelRow = t.indexOf('travel') !== -1 || t.indexOf('conveyance') !== -1;
+                                const isFoodRow = t.indexOf('food') !== -1 || t.indexOf('per diem') !== -1;
+                                const isAccomRow = t.indexOf('accommodation') !== -1 || t.indexOf('hotel') !== -1;
+                                if (isTravelRow && item.fromLocation && item.toLocation) {
+                                  return `${item.modeOfTransport ? item.modeOfTransport + ' ' : ''}${item.fromLocation} → ${item.toLocation}`;
+                                }
+                                if (isFoodRow) {
+                                  return item.foodType || item.merchant || item.expenseType;
+                                }
+                                if (isAccomRow) {
+                                  return item.hotelName || item.merchant || item.expenseType;
+                                }
+                                return item.otherExpenseType || item.merchant || item.expenseType;
+                              })()}
                             </div>
                             <div style={{ fontSize: '11px', color: '#64748b' }}>
-                              {item.invoiceNumber ? `Inv: ${item.invoiceNumber} • ` : ''}
-                              {item.bills.length} {item.bills.length === 1 ? 'bill' : 'bills'}
-                              {item.hasMissingBill ? ' (Missing!)' : ''}
+                              {[
+                                item.merchant || item.hotelName || (item.invoiceNumber ? `Inv: ${item.invoiceNumber}` : ''),
+                                item.bills.length > 0
+                                  ? item.bills.map(b => b.name).join(', ')
+                                  : item.hasMissingBill
+                                  ? 'Missing bill'
+                                  : 'No bill'
+                              ]
+                                .filter(Boolean)
+                                .join(' • ')}
                             </div>
                           </div>
                           <strong style={{ whiteSpace: 'nowrap' }}>{formatINR(item.amount, claim.currency)}</strong>
@@ -447,7 +501,8 @@ export const TravelDeskExpenseDetailView: React.FC<ITravelDeskExpenseDetailViewP
                       );
                     })}
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Right panel: selected entry's own fields & bills */}

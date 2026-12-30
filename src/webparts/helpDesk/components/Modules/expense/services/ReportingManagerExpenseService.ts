@@ -245,9 +245,27 @@ export class ReportingManagerExpenseService implements IDocumentBlobFetcher {
       const serverRelativeUrl = String(row.File?.ServerRelativeUrl || row.FileRef || '').trim();
       if (!name || !serverRelativeUrl) return;
 
-      const travelRaw = row.TravelId || row.TravelNumber || row.Travel_x0020_Number || '';
-      const claimRaw = row.ClaimReference || row.Claim_x0020_Reference || row.Title || '';
-      const expenseIdRaw = row.ExpenseID || row.ExpenseId || row.Expense_x0020_ID || '';
+      const travelRaw =
+        row.TravelId ||
+        row.TravelNumber ||
+        row.Travel_x0020_Number ||
+        row.TravelIDId ||
+        row.TravelIdId ||
+        '';
+      const claimRaw = row.ClaimReference || row.Claim_x0020_Reference || row.ClaimRef || row.Title || '';
+      const expenseIdRaw =
+        row.ExpenseIDId ??
+        row.ExpenseIdId ??
+        row.Expense_x0020_IDId ??
+        row.Expense_x0020_IdId ??
+        row.ExpenseID ??
+        row.ExpenseId ??
+        row.Expense_x0020_ID ??
+        '';
+      const expenseIdStr =
+        typeof expenseIdRaw === 'object'
+          ? String(expenseIdRaw?.Id ?? expenseIdRaw?.Title ?? '').trim()
+          : String(expenseIdRaw ?? '').trim();
 
       docs.push({
         name,
@@ -257,7 +275,7 @@ export class ReportingManagerExpenseService implements IDocumentBlobFetcher {
         type: this.inferMimeType(name),
         travelNumber: travelRaw && typeof travelRaw !== 'object' ? String(travelRaw).trim() : undefined,
         claimReference: claimRaw && typeof claimRaw !== 'object' ? String(claimRaw).trim() : undefined,
-        expenseId: expenseIdRaw && typeof expenseIdRaw !== 'object' ? String(expenseIdRaw).trim() : undefined
+        expenseId: expenseIdStr || undefined
       });
     });
 

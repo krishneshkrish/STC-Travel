@@ -97,190 +97,463 @@ export class ClaimFormGenerator {
     const advanceDrawn = claim.financials?.advanceDeducted !== undefined
       ? Number(claim.financials.advanceDeducted)
       : (linkedTravel?.advanceAmount ? Number(linkedTravel.advanceAmount) : 0);
-    const netPayable = Math.max(0, totalClaim - advanceDrawn);
 
-    const entryRowsHtml = items.length > 0
-      ? items.map((item, idx) => {
-          const meta = item.meta || {};
-          const merchant = meta.merchant || meta.hotel || meta.restaurant || meta.location || '-';
-          const invoice = meta.invoice || '-';
-          const dateRaw = meta.checkIn || meta.startDate || meta.travelDate || meta.localDate || item.date || '';
-          const dateStr = dateRaw ? this.formatFormDate(dateRaw) : '-';
-          const billName =
-            meta.billFileName ||
-            meta.billFile ||
-            (Array.isArray(meta.billFiles) && meta.billFiles.length > 0 ? meta.billFiles.join(', ') : '') ||
-            '-';
-          const amt = Number(item.amount || 0).toFixed(2);
+    const classify = (item: IExpenseItem): 'travel' | 'local' | 'accommodation' | 'food' | 'other' => {
+      const k = String(item.categoryKey || '').toLowerCase();
+      const c = String(item.category || '').toLowerCase();
+      if (k === 'local' || c.indexOf('local') !== -1 || c.indexOf('conveyance') !== -1) return 'local';
+      if (k === 'travel' || c.indexOf('travel') !== -1) return 'travel';
+      if (k === 'accommodation' || c.indexOf('accommodation') !== -1 || c.indexOf('hotel') !== -1) return 'accommodation';
+      if (k === 'perdiem' || c.indexOf('food') !== -1 || c.indexOf('per diem') !== -1) return 'food';
+      return 'other';
+    };
+
+    const travelItems = items.filter(i => classify(i) === 'travel');
+    const localItems = items.filter(i => classify(i) === 'local');
+    const accomItems = items.filter(i => classify(i) === 'accommodation');
+    const foodItems = items.filter(i => classify(i) === 'food');
+    const otherItems = items.filter(i => classify(i) === 'other');
+
+    const sumOf = (arr: IExpenseItem[]): number => arr.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+    const travelSum = sumOf(travelItems);
+    const localSum = sumOf(localItems);
+    const accomSum = sumOf(accomItems);
+    const foodSum = sumOf(foodItems);
+    const otherSum = sumOf(otherItems);
+
+    const fmtAmt = (val: number): string => (val ? val.toFixed(2) : '0.00');
+
+    const emptyRows = (cols: number, count: number = 2): string => {
+      let out = '';
+      for (let i = 0; i < count; i++) {
+        out += '<tr>' + new Array(cols + 1).join('<td class="cell">&nbsp;</td>') + '</tr>';
+      }
+      return out;
+    };
+
+    const travelRowsHtml = travelItems.length > 0
+      ? travelItems.map(it => {
+          const m = it.meta || {};
+          const d = this.formatFormDate(m.travelDate || it.date);
+          const origin = m.origin || m.from || '-';
+          const dest = m.destination || m.to || '-';
+          const mode = [m.mode, m.travelClass || m.class].filter(Boolean).join(' ') || '-';
           return `<tr>
-            <td style="border: 1px solid #000; padding: 6px 8px; text-align: center;">${idx + 1}</td>
-            <td style="border: 1px solid #000; padding: 6px 8px;">${escapeHtml(item.category || '-')}</td>
-            <td style="border: 1px solid #000; padding: 6px 8px;">${escapeHtml(merchant)}</td>
-            <td style="border: 1px solid #000; padding: 6px 8px; text-align: center;">${escapeHtml(invoice)}</td>
-            <td style="border: 1px solid #000; padding: 6px 8px; text-align: center;">${escapeHtml(dateStr)}</td>
-            <td style="border: 1px solid #000; padding: 6px 8px; text-align: right;">${escapeHtml(currency)} ${amt}</td>
-            <td style="border: 1px solid #000; padding: 6px 8px; word-break: break-word;">${escapeHtml(billName)}</td>
+            <td class="cell">${escapeHtml(d)}</td>
+            <td class="cell">${escapeHtml(origin)}</td>
+            <td class="cell">${escapeHtml(dest)}</td>
+            <td class="cell">${escapeHtml(mode)}</td>
+            <td class="cell right">${escapeHtml(fmtAmt(Number(it.amount || 0)))}</td>
           </tr>`;
         }).join('')
-      : `<tr>
-          <td colspan="7" style="border: 1px solid #000; padding: 10px; text-align: center; color: #64748b;">
-            No saved expense entries found.
-          </td>
-        </tr>`;
+      : emptyRows(5, 2);
+
+    const localRowsHtml = localItems.length > 0
+      ? localItems.map(it => {
+          const m = it.meta || {};
+          const d = this.formatFormDate(m.localDate || it.date);
+          const start = m.origin || m.from || '-';
+          const end = m.destination || m.to || '-';
+          const by = m.mode || '-';
+          return `<tr>
+            <td class="cell">${escapeHtml(d)}</td>
+            <td class="cell">${escapeHtml(start)}</td>
+            <td class="cell">${escapeHtml(end)}</td>
+            <td class="cell">${escapeHtml(by)}</td>
+            <td class="cell right">${escapeHtml(fmtAmt(Number(it.amount || 0)))}</td>
+          </tr>`;
+        }).join('')
+      : emptyRows(5, 2);
+
+    const accomRowsHtml = accomItems.length > 0
+      ? accomItems.map(it => {
+          const m = it.meta || {};
+          const checkIn = this.formatFormDate(m.checkIn || it.date);
+          const checkOut = this.formatFormDate(m.checkOut);
+          const hotel = m.hotel || m.merchant || m.location || '-';
+          const inv = m.invoice || '-';
+          return `<tr>
+            <td class="cell">${escapeHtml(checkIn)}</td>
+            <td class="cell">${escapeHtml(checkOut)}</td>
+            <td class="cell">${escapeHtml(hotel)}</td>
+            <td class="cell">${escapeHtml(inv)}</td>
+            <td class="cell right">${escapeHtml(fmtAmt(Number(it.amount || 0)))}</td>
+          </tr>`;
+        }).join('')
+      : emptyRows(5, 2);
+
+    const foodRowsHtml = foodItems.length > 0
+      ? foodItems.map(it => {
+          const m = it.meta || {};
+          const d = m.startDate && m.endDate
+            ? `${this.formatFormDate(m.startDate)} to ${this.formatFormDate(m.endDate)}`
+            : this.formatFormDate(m.billDate || it.date);
+          const particulars = m.restaurant || m.merchant || it.details || '-';
+          const fType = m.type || 'Per Diem';
+          const eligible = String(fType).toLowerCase().indexOf('diem') !== -1
+            ? fmtAmt(Number(it.amount || 0))
+            : '-';
+          return `<tr>
+            <td class="cell">${escapeHtml(d)}</td>
+            <td class="cell">${escapeHtml(particulars)}</td>
+            <td class="cell">${escapeHtml(fType)}</td>
+            <td class="cell right">${escapeHtml(eligible)}</td>
+            <td class="cell right">${escapeHtml(fmtAmt(Number(it.amount || 0)))}</td>
+          </tr>`;
+        }).join('')
+      : emptyRows(5, 2);
+
+    const otherRowsHtml = otherItems.length > 0
+      ? otherItems.map(it => {
+          const m = it.meta || {};
+          const d = this.formatFormDate(it.date);
+          const oType = m.type || it.category || 'Other';
+          const particulars = m.description || it.details || '-';
+          const extra = m.invoice ? `Inv: ${m.invoice}` : '';
+          return `<tr>
+            <td class="cell">${escapeHtml(d)}</td>
+            <td class="cell">${escapeHtml(oType)}</td>
+            <td class="cell">${escapeHtml(particulars)}</td>
+            <td class="cell">${escapeHtml(extra)}</td>
+            <td class="cell right">${escapeHtml(fmtAmt(Number(it.amount || 0)))}</td>
+          </tr>`;
+        }).join('')
+      : emptyRows(5, 2);
+
+    // Pull approval names/dates from AuditTrail if present
+    let auditArr: any[] = [];
+    try {
+      const rawAudit = (claim as any).auditTrail;
+      if (typeof rawAudit === 'string' && rawAudit.trim()) {
+        const parsed = JSON.parse(rawAudit);
+        if (Array.isArray(parsed)) auditArr = parsed;
+      } else if (Array.isArray(rawAudit)) {
+        auditArr = rawAudit;
+      }
+    } catch {
+      auditArr = [];
+    }
+    const findAuditLine = (roleMatch: string[], actionHint?: string): string => {
+      const hit = auditArr.find(a => {
+        const r = String(a?.actorRole || '').toLowerCase();
+        const act = String(a?.action || '').toLowerCase();
+        const roleOk = roleMatch.some(rm => r.indexOf(rm) !== -1);
+        const actOk = !actionHint || act.indexOf(actionHint) !== -1;
+        return roleOk && actOk && act.indexOf('reject') === -1;
+      });
+      if (!hit) return '';
+      const nm = hit.actorName || hit.actorEmail || '';
+      const dt = hit.timestamp ? this.formatFormDate(hit.timestamp) : '';
+      return [nm, dt].filter(Boolean).join(' — ');
+    };
+
+    const rmLine = findAuditLine(['reporting manager']);
+    const travelLine =
+      findAuditLine(['travel']) ||
+      (claim.travelApproval?.approvedBy
+        ? `${claim.travelApproval.approvedBy}${claim.travelApproval.approvedAt ? ' — ' + this.formatFormDate(claim.travelApproval.approvedAt) : ''}`
+        : '');
+    const financeLine =
+      findAuditLine(['finance team']) ||
+      (claim.financeApproval?.approvedBy
+        ? `${claim.financeApproval.approvedBy}${claim.financeApproval.approvedAt ? ' — ' + this.formatFormDate(claim.financeApproval.approvedAt) : ''}`
+        : '');
+    const finalLine = findAuditLine(['admin head', 'purchase admin', 'purchase person', 'finance manager']);
 
     return `<!DOCTYPE html>
 <html>
   <head>
     <meta charset="utf-8" />
-    <title>Helpdesk Expense Claim Form - ${escapeHtml(claimRef)}</title>
+    <title>Expense Claim Form - ${escapeHtml(claimRef)}</title>
     <style>
       * { box-sizing: border-box; }
       body {
-        font-family: Arial, sans-serif;
-        margin: 20px;
-        color: #000;
+        font-family: Arial, Helvetica, sans-serif;
+        margin: 0;
+        padding: 20px;
+        color: #111827;
         background-color: #f8fafc;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
       }
-      .page-container {
+      .page {
         width: 100%;
-        max-width: 900px;
+        max-width: 820px;
+        margin: 0 auto 24px auto;
         background-color: #fff;
-        padding: 28px 34px;
+        padding: 30px 36px;
         border: 1px solid #cbd5e1;
       }
-      .section-banner {
-        background-color: #f1f5f9;
-        padding: 7px 12px;
-        font-weight: bold;
-        font-size: 13px;
-        border: 1px solid #cbd5e1;
-        margin-top: 16px;
-        margin-bottom: 8px;
+      .header-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 18px;
       }
-      .meta-table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-bottom: 8px;
+      .doc-title {
+        font-size: 20px;
+        font-weight: 700;
+        margin: 0 0 4px 0;
+        color: #000;
+      }
+      .doc-sub {
         font-size: 11.5px;
+        color: #374151;
+        margin: 0;
       }
-      .meta-table td {
-        padding: 4px 6px;
-        vertical-align: middle;
+      .brand-box {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        text-align: left;
       }
-      .meta-label { color: #475569; }
-      .meta-val { color: #000; font-weight: bold; }
-      .grid-table {
+      .brand-divider {
+        width: 1.5px;
+        height: 28px;
+        background-color: #334155;
+      }
+      .section-bar {
+        background-color: #f3f4f6;
+        padding: 7px 12px;
+        font-weight: 700;
+        font-size: 12.5px;
+        color: #111827;
+        margin-top: 16px;
+        margin-bottom: 10px;
+      }
+      .meta-grid {
         width: 100%;
         border-collapse: collapse;
         font-size: 11px;
-        margin-bottom: 12px;
+        margin-bottom: 6px;
       }
-      .grid-table th {
-        border: 1px solid #000;
-        padding: 7px 8px;
-        background-color: #f8fafc;
-        font-weight: bold;
+      .meta-grid td {
+        padding: 5px 8px;
+        vertical-align: top;
+        width: 25%;
+      }
+      .lbl {
+        color: #6b7280;
+        font-size: 10px;
+        margin-bottom: 2px;
+      }
+      .val {
+        color: #111827;
+        font-weight: 700;
+        font-size: 11px;
+      }
+      .tbl-title {
+        font-size: 12px;
+        font-weight: 700;
+        color: #111827;
+        margin: 14px 0 4px 0;
+      }
+      .form-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 10.5px;
+        margin-bottom: 10px;
+      }
+      .form-table th {
+        border: 1px solid #111827;
+        padding: 6px 8px;
+        text-align: left;
+        font-weight: 700;
+        background-color: #fff;
+      }
+      .form-table .cell {
+        border: 1px solid #111827;
+        padding: 6px 8px;
+        min-height: 22px;
+      }
+      .right { text-align: right !important; }
+      .center { text-align: center !important; }
+      .sig-line {
+        font-size: 11.5px;
+        color: #111827;
+        margin: 10px 0;
+      }
+      .footer-note {
+        margin-top: 28px;
+        font-size: 10.5px;
+        color: #374151;
+      }
+      .page-break {
+        page-break-before: always;
       }
       @media print {
-        @page { size: A4 landscape; margin: 10mm; }
-        body { margin: 0; padding: 0; background-color: #fff; }
-        .page-container { border: none; padding: 0; max-width: 100%; }
+        @page { size: A4 portrait; margin: 12mm; }
+        body { background-color: #fff; padding: 0; }
+        .page { border: none; padding: 0; margin: 0; max-width: 100%; }
         .no-print { display: none !important; }
       }
     </style>
   </head>
   <body>
-    <div class="no-print" style="width: 100%; max-width: 900px; text-align: right; margin-bottom: 12px;">
-      <button onclick="window.print();" style="padding: 9px 18px; font-size: 13px; background-color: #0f172a; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
+    <div class="no-print" style="max-width: 820px; margin: 0 auto 12px auto; text-align: right;">
+      <button onclick="window.print();" style="padding: 9px 18px; font-size: 13px; background-color: #0f172a; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 700;">
         Print / Save as PDF
       </button>
     </div>
 
-    <div class="page-container">
-      <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 14px;">
+    <!-- PAGE 1 -->
+    <div class="page">
+      <div class="header-row">
         <div>
-          <h1 style="margin: 0 0 4px 0; font-size: 20px;">Helpdesk — Expense Claim Form</h1>
-          <div style="font-size: 12px; color: #475569;">Claim Reference: <strong>${escapeHtml(claimRef)}</strong> • Submitted on ${escapeHtml(subDate)}</div>
+          <div class="doc-title">Expense Claim ID: ${escapeHtml(claimRef)}</div>
+          <p class="doc-sub">Submitted by <strong>${escapeHtml(claimantName)}</strong> on <strong>${escapeHtml(subDate)}</strong></p>
         </div>
-        <div style="text-align: right; font-size: 12px;">
-          <div><strong>Status:</strong> ${escapeHtml(status)}</div>
-          <div><strong>Linked Travel #:</strong> ${escapeHtml(travelId)}</div>
+        <div class="brand-box">
+          <div style="display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;border:2px solid #dc2626;color:#1e3a8a;font-weight:800;font-size:9px;">NeST</div>
+          <div style="font-size:13px;font-weight:800;color:#1e293b;line-height:1.1;">NeST<br/><span style="color:#2563eb;font-weight:700;">DIGITAL</span></div>
+          <div class="brand-divider"></div>
+          <div style="font-size:10.5px;font-weight:700;color:#334155;line-height:1.15;">SMART<br/>TECHNOLOGY<br/>CENTER</div>
         </div>
       </div>
 
-      <div class="section-banner">Employee &amp; Claim Details</div>
-      <table class="meta-table">
+      <div class="section-bar">Employee Details</div>
+      <table class="meta-grid">
         <tr>
-          <td class="meta-label" style="width: 18%;">Employee Name</td>
-          <td class="meta-val" style="width: 32%;">${escapeHtml(claimantName)}</td>
-          <td class="meta-label" style="width: 18%;">Employee Email</td>
-          <td class="meta-val" style="width: 32%;">${escapeHtml(claimantEmail)}</td>
+          <td><div class="lbl">Employee Number</div><div class="val">${escapeHtml(employeeNumber)}</div></td>
+          <td><div class="lbl">Employee Name</div><div class="val">${escapeHtml(claimantName)}</div></td>
+          <td><div class="lbl">Designation</div><div class="val">${escapeHtml(designation)}</div></td>
+          <td><div class="lbl">Business Unit</div><div class="val">${escapeHtml(businessUnit)}</div></td>
         </tr>
         <tr>
-          <td class="meta-label">Employee Number</td>
-          <td class="meta-val">${escapeHtml(employeeNumber)}</td>
-          <td class="meta-label">Department</td>
-          <td class="meta-val">${escapeHtml(department)}</td>
-        </tr>
-        <tr>
-          <td class="meta-label">Designation</td>
-          <td class="meta-val">${escapeHtml(designation)}</td>
-          <td class="meta-label">Business Unit</td>
-          <td class="meta-val">${escapeHtml(businessUnit)}</td>
-        </tr>
-        <tr>
-          <td class="meta-label">Reporting Manager</td>
-          <td class="meta-val">${escapeHtml(reportingManager)}</td>
-          <td class="meta-label">Location</td>
-          <td class="meta-val">${escapeHtml(location)}</td>
-        </tr>
-        <tr>
-          <td class="meta-label">Project Code</td>
-          <td class="meta-val" colspan="3">${escapeHtml(projectCode)}</td>
+          <td><div class="lbl">Department</div><div class="val">${escapeHtml(department)}</div></td>
+          <td><div class="lbl">Location</div><div class="val">${escapeHtml(location)}</div></td>
+          <td><div class="lbl">Reporting Manager</div><div class="val">${escapeHtml(reportingManager)}</div></td>
+          <td><div class="lbl">Email</div><div class="val">${escapeHtml(claimantEmail)}</div></td>
         </tr>
       </table>
 
-      <div class="section-banner">Itemized Expense Entries</div>
-      <table class="grid-table">
+      <div class="section-bar">Claim Details</div>
+      <table class="meta-grid">
+        <tr>
+          <td><div class="lbl">Travel Id</div><div class="val">${escapeHtml(travelId)}</div></td>
+          <td><div class="lbl">Claim Amount</div><div class="val">${escapeHtml(currency)} ${escapeHtml(totalClaim.toFixed(2))}</div></td>
+          <td><div class="lbl">Submitted By</div><div class="val">${escapeHtml(claimantName)}</div></td>
+          <td><div class="lbl">Submitted On</div><div class="val">${escapeHtml(subDate)}</div></td>
+        </tr>
+        <tr>
+          <td><div class="lbl">Status</div><div class="val">${escapeHtml(status)}</div></td>
+          <td><div class="lbl">Project Code</div><div class="val">${escapeHtml(projectCode)}</div></td>
+          <td colspan="2"></td>
+        </tr>
+      </table>
+
+      <div class="tbl-title">1. Travelling Expenses</div>
+      <table class="form-table">
         <thead>
           <tr>
-            <th style="width: 5%; text-align: center;">#</th>
-            <th style="width: 17%; text-align: left;">Expense Type</th>
-            <th style="width: 18%; text-align: left;">Merchant</th>
-            <th style="width: 13%; text-align: center;">Invoice Number</th>
-            <th style="width: 12%; text-align: center;">Date</th>
-            <th style="width: 13%; text-align: right;">Amount</th>
-            <th style="width: 22%; text-align: left;">Bill File Name</th>
+            <th style="width:16%;">Date</th>
+            <th style="width:22%;">Origin</th>
+            <th style="width:22%;">Destination</th>
+            <th style="width:22%;">Mode Of Transport</th>
+            <th style="width:18%;" class="right">Amount (${escapeHtml(currency)})</th>
+          </tr>
+        </thead>
+        <tbody>${travelRowsHtml}</tbody>
+      </table>
+
+      <div class="tbl-title">2. Local Conveyance</div>
+      <table class="form-table">
+        <thead>
+          <tr>
+            <th style="width:16%;">Date</th>
+            <th style="width:22%;">Starting Point</th>
+            <th style="width:22%;">Ending Point</th>
+            <th style="width:22%;">Travel By</th>
+            <th style="width:18%;" class="right">Amount (${escapeHtml(currency)})</th>
+          </tr>
+        </thead>
+        <tbody>${localRowsHtml}</tbody>
+      </table>
+
+      <div class="tbl-title">3. Accommodation</div>
+      <table class="form-table">
+        <thead>
+          <tr>
+            <th style="width:16%;">Check In Date</th>
+            <th style="width:16%;">Check Out Date</th>
+            <th style="width:30%;">Hotel Name</th>
+            <th style="width:20%;">Invoice Number</th>
+            <th style="width:18%;" class="right">Amount (${escapeHtml(currency)})</th>
+          </tr>
+        </thead>
+        <tbody>${accomRowsHtml}</tbody>
+      </table>
+
+      <div class="tbl-title">4. Food</div>
+      <table class="form-table">
+        <thead>
+          <tr>
+            <th style="width:20%;">Date</th>
+            <th style="width:28%;">Particulars</th>
+            <th style="width:18%;">Type</th>
+            <th style="width:16%;" class="right">Eligible Amount</th>
+            <th style="width:18%;" class="right">Amount (${escapeHtml(currency)})</th>
+          </tr>
+        </thead>
+        <tbody>${foodRowsHtml}</tbody>
+      </table>
+
+      <div class="tbl-title">5. Other Expenses</div>
+      <table class="form-table">
+        <thead>
+          <tr>
+            <th style="width:16%;">Date</th>
+            <th style="width:20%;">Type</th>
+            <th style="width:28%;">Particulars</th>
+            <th style="width:18%;"></th>
+            <th style="width:18%;" class="right">Amount (${escapeHtml(currency)})</th>
+          </tr>
+        </thead>
+        <tbody>${otherRowsHtml}</tbody>
+      </table>
+    </div>
+
+    <!-- PAGE 2 -->
+    <div class="page page-break">
+      <div class="tbl-title" style="font-size:13px;margin-top:0;margin-bottom:8px;">Claim Summary</div>
+      <table class="form-table">
+        <thead>
+          <tr>
+            <th style="width:12%;" class="center">Sl. No</th>
+            <th style="width:58%;" class="center">Details</th>
+            <th style="width:30%;" class="center">Amount (${escapeHtml(currency)})</th>
           </tr>
         </thead>
         <tbody>
-          ${entryRowsHtml}
+          <tr><td class="cell center">1</td><td class="cell center">Travelling Expenses</td><td class="cell right">${escapeHtml(fmtAmt(travelSum))}</td></tr>
+          <tr><td class="cell center">2</td><td class="cell center">Local Conveyance</td><td class="cell right">${escapeHtml(fmtAmt(localSum))}</td></tr>
+          <tr><td class="cell center">3</td><td class="cell center">Accommodation</td><td class="cell right">${escapeHtml(fmtAmt(accomSum))}</td></tr>
+          <tr><td class="cell center">4</td><td class="cell center">Per Diem / Food</td><td class="cell right">${escapeHtml(fmtAmt(foodSum))}</td></tr>
+          <tr><td class="cell center">5</td><td class="cell center">Other Expenses</td><td class="cell right">${escapeHtml(fmtAmt(otherSum))}</td></tr>
         </tbody>
       </table>
 
-      <div class="section-banner">Claim Summary</div>
-      <table class="grid-table" style="max-width: 420px; margin-left: auto;">
+      <table class="form-table" style="margin-top:18px;">
+        <thead>
+          <tr>
+            <th style="width:12%;" class="center">Sl. No</th>
+            <th style="width:58%;" class="center">Details</th>
+            <th style="width:30%;" class="center">Amount (${escapeHtml(currency)})</th>
+          </tr>
+        </thead>
         <tbody>
-          <tr>
-            <td style="border: 1px solid #000; padding: 6px 10px; font-weight: bold;">Total Claim</td>
-            <td style="border: 1px solid #000; padding: 6px 10px; text-align: right; font-weight: bold;">${escapeHtml(currency)} ${totalClaim.toFixed(2)}</td>
-          </tr>
-          <tr>
-            <td style="border: 1px solid #000; padding: 6px 10px;">Travel Advance Deducted</td>
-            <td style="border: 1px solid #000; padding: 6px 10px; text-align: right;">${escapeHtml(currency)} ${advanceDrawn.toFixed(2)}</td>
-          </tr>
-          <tr style="background-color: #f0fdf4;">
-            <td style="border: 1px solid #000; padding: 6px 10px; font-weight: bold; color: #166534;">Net Payable</td>
-            <td style="border: 1px solid #000; padding: 6px 10px; text-align: right; font-weight: bold; color: #166534;">${escapeHtml(currency)} ${netPayable.toFixed(2)}</td>
-          </tr>
+          <tr><td class="cell center">1</td><td class="cell center"><strong>Total Claim</strong></td><td class="cell right"><strong>${escapeHtml(fmtAmt(totalClaim))}</strong></td></tr>
+          <tr><td class="cell center">2</td><td class="cell center"><strong>Travel Advance Drawn</strong></td><td class="cell right"><strong>${escapeHtml(fmtAmt(advanceDrawn))}</strong></td></tr>
         </tbody>
       </table>
 
-      <div style="margin-top: 20px; font-size: 10.5px; color: #64748b; border-top: 1px solid #cbd5e1; padding-top: 8px;">
-        * This is a computer-generated Helpdesk document based on saved SharePoint records and does not require a physical signature.
+      <div style="margin-top:28px;">
+        <div class="sig-line"><strong>Approved by:</strong> Reporting Manager ${rmLine ? `(${escapeHtml(rmLine)})` : '(Name) date'}</div>
+        <div class="sig-line"><strong>Verified by:</strong> Travel Team ${travelLine ? `(${escapeHtml(travelLine)})` : '(Name and Date)'}</div>
+        <div class="sig-line"><strong>Finance:</strong> Finance Executive ${financeLine ? `(${escapeHtml(financeLine)})` : '(Name and date)'}</div>
+        <div class="sig-line"><strong>Final Approval/ Authorization:</strong> Admin Head and Finance Manager ${finalLine ? `(${escapeHtml(finalLine)})` : ''}</div>
+      </div>
+
+      <div class="footer-note">
+        * This is a computer generated document and does not require signature
       </div>
     </div>
   </body>

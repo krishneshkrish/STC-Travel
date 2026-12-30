@@ -86,17 +86,27 @@ export const ExpenseResponsiveStyles: React.FC = () => (
     .hd-exp-bill-card {
       container-type: inline-size;
       min-width: 0;
+      border-radius: 12px !important;
+      border: 1px solid #e2e8f0 !important;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05) !important;
+      transition: box-shadow 0.15s ease;
+    }
+    .hd-exp-bill-card:hover {
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07) !important;
+    }
+    .hd-exp-detail-layout > * {
+      min-width: 0;
     }
     .hd-exp-bill-layout {
       display: grid;
       grid-template-columns: 1fr;
-      gap: 16px;
+      gap: 18px;
       align-items: start;
       min-width: 0;
     }
     @container (min-width: 640px) {
       .hd-exp-bill-layout {
-        grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+        grid-template-columns: minmax(230px, 290px) minmax(0, 1fr);
       }
     }
     .hd-exp-create-builder {

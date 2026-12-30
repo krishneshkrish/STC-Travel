@@ -8,6 +8,7 @@ import { DownloadClaimFormModal } from '../../DownloadClaimFormModal';
 import { ExpenseFinanceService } from '../services/ExpenseFinanceService';
 import { ExpenseBillPreviewPanel } from '../components/ExpenseBillPreviewPanel';
 import { ExpenseStatusTimeline } from '../components/ExpenseStatusTimeline';
+import { ExpenseResponsiveStyles } from '../components/ExpenseResponsiveStyles';
 import {
   canRoleDownloadBill,
   isFinalApprovedExpenseStatus,
@@ -128,7 +129,8 @@ export const FinanceExpenseDetailView: React.FC<IFinanceExpenseDetailViewProps> 
   };
 
   return (
-    <div style={{ padding: '4px', width: '100%', boxSizing: 'border-box', fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif' }}>
+    <div className="hd-exp-container" style={{ padding: '4px', width: '100%', boxSizing: 'border-box', fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif' }}>
+      <ExpenseResponsiveStyles />
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
         <div>
@@ -141,22 +143,25 @@ export const FinanceExpenseDetailView: React.FC<IFinanceExpenseDetailViewProps> 
         </div>
 
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={() => setShowDownloadModal(true)}
-            style={{
-              backgroundColor: '#ffffff',
-              color: '#0f172a',
-              border: '1.5px solid #cbd5e1',
-              padding: '8px 14px',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              fontWeight: 600,
-              fontSize: '13px'
-            }}
-          >
-            📥 Download Claim Form
-          </button>
+          {(user.role === UserRole.PurchasePerson || user.role === UserRole.FinanceTeam) &&
+            (isFinalApprovedExpenseStatus(claim.status) || isSettledExpenseStatus(claim.status)) && (
+              <button
+                type="button"
+                onClick={() => setShowDownloadModal(true)}
+                style={{
+                  backgroundColor: '#ffffff',
+                  color: '#0f172a',
+                  border: '1.5px solid #cbd5e1',
+                  padding: '8px 14px',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                  fontSize: '13px'
+                }}
+              >
+                📥 Download Claim Form
+              </button>
+            )}
           <button
             type="button"
             onClick={onRefresh}
@@ -194,9 +199,9 @@ export const FinanceExpenseDetailView: React.FC<IFinanceExpenseDetailViewProps> 
       </div>
 
       {/* Main 2-column Detail Layout */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', alignItems: 'flex-start' }}>
+      <div className="hd-exp-detail-layout">
         {/* Left Main Column */}
-        <div style={{ flex: '1.45 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '18px' }}>
+        <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '18px' }}>
           {/* Financial Summary Card */}
           <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0', padding: '18px 20px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '14px' }}>
             <div>
@@ -417,7 +422,7 @@ export const FinanceExpenseDetailView: React.FC<IFinanceExpenseDetailViewProps> 
         </div>
 
         {/* Right Column: Vertical Status Timeline */}
-        <div style={{ flex: '0.95 1 310px', maxWidth: '420px', minWidth: '280px' }}>
+        <div style={{ minWidth: 0 }}>
           <ExpenseStatusTimeline
             status={claim.status}
             entryCount={(claim.expenses || []).length}

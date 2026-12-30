@@ -27,11 +27,11 @@ export interface ITravelModuleProps {
  */
 export const TravelModule: React.FC<ITravelModuleProps> = ({ user, context, onNavigate }) => {
   if (user.role === UserRole.ReportingManager) {
-    return <ReportingManagerTravelModule user={user} context={context} />;
+    return <ReportingManagerTravelModule user={user} context={context} onNavigate={onNavigate} />;
   }
 
   if (user.role === UserRole.ProjectManager) {
-    return <ProjectManagerTravelModule user={user} context={context} />;
+    return <ProjectManagerTravelModule user={user} context={context} onNavigate={onNavigate} />;
   }
 
   if (user.role === UserRole.HR) {

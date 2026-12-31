@@ -246,7 +246,42 @@ export class ExpenseFinanceService {
     localClaims.forEach(c => addOrMerge(c, false));
     groupedSpClaims.forEach(c => addOrMerge(c, true));
 
-    return orderedKeys.map(k => mergedMap[k]);
+    // Enrich claim currency from TravelRequest (matches TravelDeskExpenseService / ReportingManagerExpenseService)
+    // because the Expense SharePoint list does not persist Currency on items.
+    const travelCurrencyMap: { [key: string]: string } = {};
+    try {
+      const allTrips = await this.travelSP.getTravelRequests(undefined, true);
+      allTrips.forEach(t => {
+        const key = String(t.travelNumber || '').trim().toLowerCase();
+        const curr = String(t.forexExchange || t.currency || '').trim();
+        if (key && curr) {
+          travelCurrencyMap[key] = curr;
+        }
+      });
+    } catch (err) {
+      console.warn('[ExpenseFinanceService] Could not fetch TravelRequest currencies:', err);
+    }
+
+    return orderedKeys.map(k => {
+      const claim = mergedMap[k];
+      const travelKey = String(claim.linkedTravel?.travelReference || claim.travelNumber || '').trim().toLowerCase();
+      const travelCurr = travelKey ? travelCurrencyMap[travelKey] : '';
+      if (!travelCurr) return claim;
+
+      return {
+        ...claim,
+        financials: {
+          ...claim.financials,
+          totalClaim: claim.financials?.totalClaim ?? Number(claim.totalAmount || 0),
+          advanceDeducted: claim.financials?.advanceDeducted ?? 0,
+          netPayable: claim.financials?.netPayable ?? Number(claim.totalAmount || 0),
+          currency: travelCurr
+        },
+        linkedTravel: claim.linkedTravel
+          ? { ...claim.linkedTravel, currency: travelCurr }
+          : claim.linkedTravel
+      };
+    });
   }
 
   public async loadClaimDetailContext(claim: IExpensePayload): Promise<IFinanceExpenseDetailBundle> {
@@ -272,10 +307,28 @@ export class ExpenseFinanceService {
       refreshedAttachments = ExpenseService.mergeAttachments(attResult.attachments, claim.attachments);
     }
 
+    const resolvedCurrency = String(
+      linkedTravel?.forexExchange ||
+      linkedTravel?.currency ||
+      claim.financials?.currency ||
+      claim.linkedTravel?.currency ||
+      'INR'
+    ).trim() || 'INR';
+
     return {
       claim: {
         ...claim,
-        attachments: refreshedAttachments
+        attachments: refreshedAttachments,
+        financials: {
+          ...claim.financials,
+          totalClaim: claim.financials?.totalClaim ?? Number(claim.totalAmount || 0),
+          advanceDeducted: claim.financials?.advanceDeducted ?? 0,
+          netPayable: claim.financials?.netPayable ?? Number(claim.totalAmount || 0),
+          currency: resolvedCurrency
+        },
+        linkedTravel: claim.linkedTravel
+          ? { ...claim.linkedTravel, currency: resolvedCurrency }
+          : claim.linkedTravel
       },
       linkedTravel
     };

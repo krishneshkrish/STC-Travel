@@ -12,6 +12,7 @@ import { ExpenseAuditTrail } from '../components/ExpenseAuditTrail';
 import { ExpenseResponsiveStyles } from '../components/ExpenseResponsiveStyles';
 import {
   canRoleDownloadBill,
+  formatINR,
   isPendingPurchaseAdminExpenseStatus,
   isSettledExpenseStatus
 } from '../types/expenseTypes';
@@ -56,7 +57,12 @@ export const PurchaseAdminExpenseDetailView: React.FC<IPurchaseAdminExpenseDetai
     (user.role === UserRole.PurchaseAdmin || user.role === UserRole.SuperAdmin) &&
     isPendingPurchaseAdminExpenseStatus(claim.status);
 
-  const currency = claim.financials?.currency || claim.linkedTravel?.currency || 'INR';
+  const currency =
+    linkedTravel?.forexExchange ||
+    linkedTravel?.currency ||
+    claim.financials?.currency ||
+    claim.linkedTravel?.currency ||
+    'INR';
   const totalClaim = claim.financials?.totalClaim || 0;
   const advanceDeducted =
     linkedTravel?.advanceAmount !== undefined && linkedTravel?.advanceAmount !== null
@@ -162,13 +168,13 @@ export const PurchaseAdminExpenseDetailView: React.FC<IPurchaseAdminExpenseDetai
             <div>
               <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Total Claim</div>
               <div style={{ fontSize: '20px', fontWeight: 700, color: '#0f172a', marginTop: '4px' }}>
-                {currency} {totalClaim.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {formatINR(totalClaim, currency)}
               </div>
             </div>
             <div>
               <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Travel Advance (TravelRequest)</div>
               <div style={{ fontSize: '20px', fontWeight: 700, color: '#d97706', marginTop: '4px' }}>
-                {currency} {advanceDeducted.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {formatINR(advanceDeducted, currency)}
               </div>
             </div>
             <div>
@@ -177,7 +183,7 @@ export const PurchaseAdminExpenseDetailView: React.FC<IPurchaseAdminExpenseDetai
               </div>
               <div style={{ fontSize: '20px', fontWeight: 800, color: netPayable < 0 ? '#dc2626' : '#059669', marginTop: '4px' }}>
                 {netPayable < 0 ? '-' : ''}
-                {currency} {Math.abs(netPayable).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {formatINR(Math.abs(netPayable), currency)}
               </div>
             </div>
           </div>

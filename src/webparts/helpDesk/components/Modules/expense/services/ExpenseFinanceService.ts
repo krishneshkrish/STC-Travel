@@ -398,11 +398,59 @@ export class ExpenseFinanceService {
   }
 
   /**
+   * Ensures only the authorized role can act on the claim's current stage:
+   * - Pending Finance -> Finance Manager / PurchasePerson only
+   * - Pending Purchase Admin -> Purchase Admin / Admin Head only
+   * - Pending Reporting Manager -> rejected here (handled by ReportingManagerExpenseService)
+   */
+  private assertRoleMatchesStage(
+    claimRef: string,
+    status: string,
+    actorRole: string | undefined,
+    actionVerb: 'approved' | 'rejected'
+  ): void {
+    const normalizedRole = String(actorRole || '').toLowerCase().trim().replace(/[\s_-]+/g, '');
+    const isFinanceManager =
+      normalizedRole === 'purchaseperson' || normalizedRole === 'financemanager';
+    const isPurchaseAdmin =
+      normalizedRole === 'adminhead' || normalizedRole === 'purchaseadmin';
+
+    if (isPendingFinanceExpenseStatus(status)) {
+      if (!isFinanceManager) {
+        throw new Error(
+          `Role '${actorRole || 'Unknown'}' cannot perform this action on claim '${claimRef}' while it is in status '${status}'. Only Finance Manager can act at this stage.`
+        );
+      }
+      return;
+    }
+
+    if (status === ExpenseWorkflowStatus.PendingPurchaseAdmin) {
+      if (!isPurchaseAdmin) {
+        throw new Error(
+          `Role '${actorRole || 'Unknown'}' cannot perform this action on claim '${claimRef}' while it is in status '${status}'. Only Purchase Admin can act at this stage.`
+        );
+      }
+      return;
+    }
+
+    throw new Error(
+      `Claim '${claimRef}' is in status '${status}' and cannot be ${actionVerb} through ExpenseFinanceService.`
+    );
+  }
+
+  /**
    * BRD v1.1 Finance Team Action:
    * Verifies bills & net payable, then approves to 'Pending Reporting Manager'.
    */
   public async approveToReportingManager(params: IFinanceExpenseApproveParams): Promise<IExpensePayload> {
     const { claim, remarks, actorName, actorEmail, actorRole } = params;
+
+    this.assertRoleMatchesStage(
+      claim.claimReference,
+      claim.status,
+      actorRole || 'PurchasePerson',
+      'approved'
+    );
 
     const isOnBehalf =
       (claim as any).raisedMode === 'OnBehalf' ||
@@ -447,9 +495,6 @@ export class ExpenseFinanceService {
         : skipReportingManager
         ? `Finance Manager (PurchasePerson) verified ${submitterRoleFromClaim || 'Manager'} claim, forwarded directly to Purchase Admin (Reporting Manager approval skipped)`
         : 'Finance Manager (PurchasePerson) verified bills & net payable, forwarded to Reporting Manager';
-    } else if (claim.status === ExpenseWorkflowStatus.PendingReportingManager) {
-      nextStatus = ExpenseWorkflowStatus.PendingPurchaseAdmin;
-      actionLabel = 'Reporting Manager approved claim, forwarded to Purchase Admin';
     } else if (claim.status === ExpenseWorkflowStatus.PendingPurchaseAdmin) {
       nextStatus = ExpenseWorkflowStatus.Approved;
       actionLabel = 'Purchase Admin gave final approval';
@@ -516,16 +561,12 @@ export class ExpenseFinanceService {
       throw new Error('Please provide a rejection reason before rejecting this expense claim.');
     }
 
-    const canRejectStage =
-      isPendingFinanceExpenseStatus(claim.status) ||
-      claim.status === ExpenseWorkflowStatus.PendingReportingManager ||
-      claim.status === ExpenseWorkflowStatus.PendingPurchaseAdmin;
-
-    if (!canRejectStage) {
-      throw new Error(
-        `Claim '${claim.claimReference}' is in status '${claim.status}' and cannot be rejected at this stage.`
-      );
-    }
+    this.assertRoleMatchesStage(
+      claim.claimReference,
+      claim.status,
+      actorRole || 'PurchasePerson',
+      'rejected'
+    );
 
     const opt = await this.detectOptionalColumns();
     const existingAudit = (claim as any).auditTrail as string | undefined;

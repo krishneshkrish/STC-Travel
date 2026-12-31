@@ -133,6 +133,7 @@ const REQUIRED_STATUS_CHOICES: string[] = [
   TRAVEL_STATUS.PendingFinanceReview,
   TRAVEL_STATUS.PendingPurchaseAdmin,
   TRAVEL_STATUS.AdminApproved,
+  TRAVEL_STATUS.PendingMDApproval,
   TRAVEL_STATUS.Approved,
   TRAVEL_STATUS.Rejected,
   TRAVEL_STATUS.Cancelled

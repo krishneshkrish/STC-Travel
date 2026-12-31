@@ -47,9 +47,9 @@ export class RoleHelper {
   private static readonly TRAVEL_PERSON_GROUP_ID = '03f34204-f275-44cc-9072-6266588587c3';
   private static readonly FINANCE_TEAM_GROUP_ID = '6b7d48ce-b82a-4928-b182-e94c8bbce86f';
   // TODO(Open Question): Replace placeholder Entra ID Object IDs with production group IDs
-  private static readonly REPORTING_MANAGER_GROUP_ID = '00000000-0000-0000-0000-000000000001';
-  private static readonly HR_GROUP_ID = '00000000-0000-0000-0000-000000000002';
-  private static readonly PROJECT_MANAGER_GROUP_ID = '00000000-0000-0000-0000-000000000003';
+  private static readonly REPORTING_MANAGER_GROUP_ID = '1a876026-9de4-457d-9748-a5e67a1b5bc8';
+  private static readonly HR_GROUP_ID = 'b6fa5217-7ecf-46c5-a6bf-25abc15158bb';
+  private static readonly PROJECT_MANAGER_GROUP_ID = '33a5c335-d6e2-4725-96c0-a8df09dc6156';
   private static readonly PURCHASE_REQUESTER_GROUP_ID = '4fdc0cc0-9e15-4586-9da6-45682ee8019b';
   private static readonly END_USER_GROUP_ID = 'bc0ad99a-e905-4d37-8219-4eb77e4593bc';
 
